@@ -108,3 +108,14 @@ as $$ begin
   delete from auth.users where id = auth.uid();
 end $$;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- 5. Table access for signed-in users (newer Supabase projects do not grant this automatically).
+--    The row-level security rules above still decide which rows each person may see or change.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.docs to authenticated;
+grant select, delete on public.members to authenticated;
+revoke all on public.app_config from anon, authenticated;
+revoke execute on function public.join_group(text) from public, anon;
+grant execute on function public.join_group(text) to authenticated;
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
