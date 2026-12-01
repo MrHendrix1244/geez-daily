@@ -1,0 +1,724 @@
+// Zema & Aquaquam: content, pitch lab (YIN pitch detection + DTW contour comparison), ear quiz, rhythm trainer, reference library.
+var ZEMA = (function(){
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const z = {sub:"priest", voice:"mid", res:null, guess:null, busy:"", micBlocked:false, refs:[], calib:{n:0, ok:0}, quiz:null, rhythm:{stage:1, pat:0, res:null}, pendingDel:null, form:{name:"", kind:"zema", mode:"ግዕዝ"}};
+  try { const c = JSON.parse(localStorage.getItem("geez-zema-calib") || "null"); if (c) z.calib = c; } catch(e) {}
+  let root = null, ac = null, live = null;
+  const audio = () => {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {}
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      // iOS: playing a media element once moves audio to the media channel, so the ring/silent switch no longer mutes it
+      try { const el = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); el.play().catch(() => {}); } catch(e) {}
+    }
+    if (ac.state !== "running") ac.resume().catch(() => {});
+    return ac;
+  };
+  const micAllowed = (() => { try { const p = document.permissionsPolicy || document.featurePolicy; return p && p.allowsFeature ? p.allowsFeature("microphone") : true; } catch(e) { return true; } })();
+  const hasMic = () => micAllowed && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !z.micBlocked;
+
+  // ---------- content ----------
+  const TERMS = [["ዜማ","chant, melody"],["ዐቋቋም","aquaquam: chant with movement"],["መቋሚያ","prayer staff"],["ጸናጽል","sistrum"],["ከበሮ","drum"],["ማኅሌት","night hymnody (mahlet)"],["ደብተራ","debtera, trained cantor"],["መሪጌታ","mergeta, master of chant"],["ድጓ","Deggwa, hymnary"],["ምልክት","sign; notation mark"],["ግዕዝ","Ge'ez mode"],["ዕዝል","Ezel mode"],["አራራይ","Araray mode"],["ቅኔ","qene, sacred poetry"],["ወረብ","wereb, short antiphon with movement"]];
+  const LEARN = `
+  <div class="card"><h3>What zema is</h3><p>Zema (ዜማ) is the chant of the Ethiopian Church. Tradition credits it to <b>St Yared</b> (6th century, Aksum) and teaches that he received it by divine inspiration. It is learned orally in <b>Zema bet</b> (chant school) from a <b>mergeta</b> over many years. <span class="ev">Tradition</span></p>
+  <p>Three modes (ዜማ ሦስቱ): <b class="gz">ግዕዝ</b> Ge'ez (plain, used on ordinary days), <b class="gz">ዕዝል</b> Ezel (solemn, for fasts and mourning), <b class="gz">አራራይ</b> Araray (lighter, for joy). Scholars describe the modes by their stock melodic formulas rather than as fixed Western scales. <span class="ev">Scholarly</span></p>
+  <p>Main books: <b class="gz">ድጓ</b> Deggwa (hymns for the year), <b class="gz">ጾመ ድጓ</b> Tsome Deggwa (Lent), <b class="gz">ምዕራፍ</b> Mi'eraf (chants for the Psalter and offices), <b class="gz">ዝማሬ</b> Zimmare and <b class="gz">መዋሥዕት</b> Mewasit (Eucharistic and memorial chants).</p></div>
+  <div class="card"><h3>Melekket: how zema is written</h3><p>Chant books carry small signs (<span class="gz">ምልክት</span>) written above the words. Most are abbreviated syllables from a model hymn and stand for a whole melodic phrase, not a single note. A small set of graphic signs is also taught; examples include <span class="gz">ይዘት</span>, <span class="gz">ደረት</span>, <span class="gz">ቅናት</span>, <span class="gz">ጭረት</span>, <span class="gz">ድፋት</span>, <span class="gz">ሂደት</span>, <span class="gz">ርክርክ</span>. The signs only remind a singer of what a teacher has already taught. That is why this app cannot replace a teacher, and why the pitch lab compares you against <b>a teacher's recording</b>. <span class="ev">Scholarly</span></p></div>
+  <div class="card"><h3>What aquaquam is</h3><p>Aquaquam (<span class="gz">ዐቋቋም</span>, 'standing, posture') is the art of performing zema with ordered movement, especially in the night <b>mahlet</b> before feasts. Debteras stand in rows and keep time with the <b>mequamia</b> (T-shaped prayer staff) and <b>tsenatsil</b> (sistrum), with the <b>kebero</b> (drum) at festive moments. <span class="ev">Scholarly</span></p>
+  <p>A chant passes through stages that grow faster and more animated. Teachers name stages such as <b class="gz">ዝማሜ</b> zimame (slow, swaying with staff and sistrum), <b class="gz">መረግድ</b> meregd (faster) and <b class="gz">ጽፋት</b> tsifat (fastest, often with drum and clapping). Regional schools differ; traditions associated with Gondar, Bethlehem (Begemder) and Tegulet (Shewa) are commonly named. <span class="ev">Tradition</span> Check the stage names and order with your mergeta: practice varies by school.</p></div>
+  <div class="card"><h3>Words</h3><div class="wl">${TERMS.map(t => `<div><span class="gz">${t[0]}</span><span class="note">${t[1]}</span></div>`).join("")}</div><button class="btn" data-z="termlesson">Practise these words</button></div>
+  <div class="card"><h3>How to use the practice tools</h3><ol style="padding-left:20px;margin:0">
+  <li><b>Pitch lab:</b> warm up by holding notes and echoing short patterns. These are voice-training patterns, <i>not</i> zema melodies.</li>
+  <li><b>My references:</b> ask your mergeta or a cantor to sing a line, record it, and save it here. Then practise against it: the app compares the shape of your melody to theirs and tells you where you went higher or lower.</li>
+  <li><b>Ear check:</b> train your ability to hear small pitch differences, then judge your own singing before the app tells you.</li>
+  <li><b>Aquaquam rhythm:</b> keep steady time with staff and drum through slow, medium and fast stages.</li></ol>
+  <p class="note" style="margin-top:8px">Sources: Shelemay, K. K. & Jeffery, P. (eds.) (1993–97), <i>Ethiopian Christian Liturgical Chant: An Anthology</i>, 3 vols, A-R Editions; Shelemay, K. K. (1982) 'Zema: A Concept of Sacred Music in Ethiopia', <i>The World of Music</i> 24(3), 52–67.</p></div>`;
+
+  // ---------- pitch detection ----------
+  function yin(x, sr) { // x: Float32Array, already downsampled; returns Hz or 0
+    let rms = 0; for (let i = 0; i < x.length; i++) rms += x[i]*x[i]; rms = Math.sqrt(rms / x.length);
+    if (rms < 0.008) return 0;
+    const W = Math.floor(x.length / 2), tMin = Math.floor(sr / 1000), tMax = Math.min(W - 1, Math.floor(sr / 65));
+    const d = new Float32Array(tMax + 2); let run = 0;
+    for (let t = 1; t <= tMax + 1; t++) { let s = 0; for (let i = 0; i < W; i++) { const v = x[i] - x[i+t]; s += v*v; } run += s; d[t] = run ? s * t / run : 1; }
+    let tau = -1;
+    for (let t = tMin; t <= tMax; t++) if (d[t] < 0.15) { while (t + 1 <= tMax && d[t+1] < d[t]) t++; tau = t; break; }
+    if (tau < 0) return 0;
+    const a = d[tau-1], b = d[tau], c = d[tau+1], den = a + c - 2*b, sh = den ? (a - c) / (2*den) : 0;
+    return sr / (tau + sh);
+  }
+  const midi = hz => 69 + 12 * Math.log2(hz / 440);
+  const NOTE = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
+  const nName = m => NOTE[((Math.round(m) % 12) + 12) % 12] + (Math.floor(Math.round(m) / 12) - 1);
+  function down2(x) { const y = new Float32Array(x.length >> 1); for (let i = 0; i < y.length; i++) y[i] = (x[2*i] + x[2*i+1]) / 2; return y; }
+  function smooth(c) { // median of 5 over voiced values
+    return c.map((p, i) => { if (p[1] == null) return p; const w = []; for (let k = i-2; k <= i+2; k++) if (c[k] && c[k][1] != null) w.push(c[k][1]); w.sort((a,b) => a-b); return [p[0], w[w.length >> 1]]; });
+  }
+  async function contourFromBuffer(buf) {
+    const ch = buf.getChannelData(0), sr = buf.sampleRate / 2, x = down2(ch), N = 1024, hop = Math.max(64, Math.round(sr * 0.02)), out = [];
+    for (let s = 0; s + N < x.length; s += hop) { const f = yin(x.subarray(s, s + N), sr); out.push([s / sr, f > 60 && f < 1100 ? midi(f) : null]); if (out.length % 200 === 0) await new Promise(r => setTimeout(r)); }
+    return trim(smooth(out));
+  }
+  function trim(c) { let a = c.findIndex(p => p[1] != null), b = c.length - 1; while (b > a && c[b][1] == null) b--; if (a < 0) return []; const t0 = c[a][0]; return c.slice(a, b + 1).map(p => [p[0] - t0, p[1]]); }
+  async function decodeFile(file) {
+    const ab = await file.arrayBuffer(), A = audio();
+    return await new Promise((res, rej) => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+  }
+
+  // ---------- live mic ----------
+  async function recordLive(seconds, onFrame) {
+    const A = audio();
+    const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+    const src = A.createMediaStreamSource(stream), an = A.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    const buf = new Float32Array(an.fftSize), out = [], t0 = A.currentTime;
+    let rec = null, chunks = [];
+    try { rec = new MediaRecorder(stream); rec.ondataavailable = e => chunks.push(e.data); rec.start(); } catch(e) { rec = null; }
+    return new Promise(resolve => {
+      live = {stop:false};
+      const tick = () => {
+        an.getFloatTimeDomainData(buf); const t = A.currentTime - t0;
+        const f = yin(down2(buf), A.sampleRate / 2); const m = f > 60 && f < 1100 ? midi(f) : null; out.push([t, m]); onFrame && onFrame(t, m);
+        if (t < seconds && !live.stop) requestAnimationFrame(tick);
+        else { stream.getTracks().forEach(tr => tr.stop()); live = null;
+          const done = () => resolve({contour:trim(smooth(out)), blob:chunks.length ? new Blob(chunks, {type:chunks[0].type}) : null});
+          if (rec && rec.state !== "inactive") { rec.onstop = done; rec.stop(); } else done(); }
+      };
+      tick();
+    });
+  }
+
+  // ---------- synth ----------
+  const BASE = {low:45, mid:50, high:57}; // A2, D3, A3
+  function playNotes(notes, base) {
+    const A = audio(), o = A.createOscillator(), g = A.createGain(), v = A.createOscillator(), vg = A.createGain();
+    o.type = "triangle"; v.frequency.value = 5; vg.gain.value = 3; v.connect(vg); vg.connect(o.frequency);
+    o.connect(g); g.connect(A.destination);
+    let t = A.currentTime + 0.05; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.06);
+    const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+    notes.forEach(n => { if (n.glide) o.frequency.linearRampToValueAtTime(hz(base + n.st), t + n.d); else o.frequency.setValueAtTime(hz(base + n.st), t); t += n.d; });
+    g.gain.setValueAtTime(0.25, t - 0.06); g.gain.linearRampToValueAtTime(0, t);
+    o.start(); v.start(); o.stop(t + 0.05); v.stop(t + 0.05);
+    return t - A.currentTime;
+  }
+  function synthContour(notes, base) { const c = []; let t = 0, prev = base + notes[0].st; notes.forEach(n => { const tgt = base + n.st; for (let k = 0; k < n.d; k += 0.02) c.push([t + k, n.glide ? prev + (tgt - prev) * (k / n.d) : tgt]); t += n.d; prev = tgt; }); return c; }
+  const EX = [
+    {id:"hold", name:"Hold one note", abs:true, desc:"Listen, then sing the same note on 'ah' and hold it steady.", notes:[{st:0,d:3}]},
+    {id:"step", name:"Three-step echo", desc:"Echo a rising and falling step pattern.", notes:[{st:0,d:.6},{st:2,d:.6},{st:4,d:.6},{st:2,d:.6},{st:0,d:1}]},
+    {id:"penta", name:"Pentatonic echo", desc:"A five-note pattern of the kind common in Ethiopian music.", notes:[{st:0,d:.5},{st:3,d:.5},{st:5,d:.5},{st:7,d:.7},{st:5,d:.5},{st:3,d:.5},{st:0,d:1}]},
+    {id:"glide", name:"Melisma glide", desc:"Slide smoothly up and back down on one vowel, as zema stretches syllables over many notes.", notes:[{st:0,d:.4},{st:5,d:1.2,glide:1},{st:5,d:.3},{st:0,d:1.2,glide:1}]},
+    {id:"turn", name:"Ornament turn", desc:"A small turn around one note: up, back, down, back.", notes:[{st:0,d:.6},{st:2,d:.3},{st:0,d:.3},{st:-1,d:.3},{st:0,d:1}]}
+  ];
+
+  // ---------- comparison ----------
+  const median = a => { const s = a.slice().sort((x,y) => x-y); return s.length ? s[s.length >> 1] : 0; };
+  function resample(c, n) { const v = c.filter(p => p[1] != null); if (v.length <= n) return v; const out = []; for (let i = 0; i < n; i++) out.push(v[Math.floor(i * v.length / n)]); return out; }
+  function compare(ref, att, absolute) {
+    const R = resample(ref, 160), A = resample(att, 160);
+    if (A.length < 12) return {err:"No clear pitch found. Sing louder and closer to the phone, on an open vowel like 'ah', in a quiet room."};
+    const off = absolute ? 0 : bestOffset(R.map(p => p[1]), A.map(p => p[1]));
+    const a = A.map(p => p[1] - off), r = R.map(p => p[1]);
+    const n = r.length, m = a.length, D = Array.from({length:n+1}, () => new Float64Array(m+1).fill(Infinity)); D[0][0] = 0;
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) D[i][j] = Math.abs(r[i-1] - a[j-1]) + Math.min(D[i-1][j], D[i][j-1], D[i-1][j-1]);
+    const path = []; let i = n, j = m; while (i > 0 && j > 0) { path.push([i-1, j-1]); const c = [D[i-1][j-1], D[i-1][j], D[i][j-1]], k = c.indexOf(Math.min(...c)); if (k === 0) { i--; j--; } else if (k === 1) i--; else j--; }
+    path.reverse();
+    const diffs = path.map(([pi, pj]) => a[pj] - r[pi]), mAbs = diffs.reduce((s, d) => s + Math.abs(d), 0) / diffs.length;
+    const quarters = [0,1,2,3].map(q => { const ds = path.filter(([pi]) => Math.floor(pi / n * 4) === q).map(([pi, pj]) => a[pj] - r[pi]); return ds.length ? ds.reduce((s,d) => s+d, 0) / ds.length : 0; });
+    const endD = path.slice(-Math.max(3, Math.floor(path.length * .15))).map(([pi, pj]) => a[pj] - r[pi]);
+    const mean = absolute ? diffs.reduce((s,d) => s+d, 0) / diffs.length : 0;
+    const av = A.map(p => p[1]), mu = av.reduce((s,v) => s+v, 0) / av.length, sd = Math.sqrt(av.reduce((s,v) => s + (v-mu)**2, 0) / av.length) * 100;
+    const tempo = (att[att.length-1][0] || 1) / (ref[ref.length-1][0] || 1);
+    return {score:Math.max(0, Math.round(100 - mAbs * 55)), mAbs, off, quarters, end:endD.reduce((s,d) => s+d, 0) / endD.length, mean, sd, tempo, absolute, R, A, a};
+  }
+  function feedback(res, ex) {
+    const out = [], st = x => Math.abs(x).toFixed(1) + " semitone" + (Math.abs(x).toFixed(1) === "1.0" ? "" : "s");
+    if (res.absolute) {
+      const c = Math.round(res.mean * 100);
+      out.push(Math.abs(c) < 20 ? "On average you were on pitch (within 20 cents)." : `On average you were ${Math.abs(c)} cents ${c > 0 ? "sharp (too high)" : "flat (too low)"}.`);
+      if (ex && ex.id === "hold") out.push(res.sd < 25 ? `Steady: your note varied by about ±${Math.round(res.sd)} cents.` : `Your note wavered by about ±${Math.round(res.sd)} cents. Breathe low and keep the airflow even.`);
+    } else {
+      if (Math.abs(res.off) >= 0.5) out.push(`You sang about ${st(res.off)} ${res.off < 0 ? "lower" : "higher"} than the reference. In chant the shape matters more than the starting note, so this is not counted against you.`);
+      res.quarters.forEach((q, i) => { if (Math.abs(q) >= 0.5) out.push(`Part ${i+1} of the line: you were ${st(q)} too ${q > 0 ? "high" : "low"} compared to the reference's shape.`); });
+      if (res.quarters.every(q => Math.abs(q) < 0.5)) out.push("The shape of your line follows the reference closely in every part.");
+    }
+    if (res.tempo > 1.25) out.push(`You took about ${Math.round((res.tempo - 1) * 100)}% longer than the reference.`);
+    else if (res.tempo < 0.8) out.push(`You were about ${Math.round((1 - res.tempo) * 100)}% faster than the reference.`);
+    return out;
+  }
+  function plot(res) {
+    const all = res.R.map(p => p[1]).concat(res.a); const lo = Math.min(...all) - 1, hi = Math.max(...all) + 1;
+    const y = v => (200 - (v - lo) / (hi - lo) * 190 - 5).toFixed(1);
+    const line = (arr, col, w) => `<polyline fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${arr.map((v, i) => (i / Math.max(1, arr.length - 1) * 600).toFixed(1) + "," + y(v)).join(" ")}"/>`;
+    let grid = ""; for (let k = Math.ceil(lo); k <= hi; k++) grid += `<line x1="0" x2="600" y1="${y(k)}" y2="${y(k)}" stroke="var(--line)" stroke-width="${k % 12 === 0 ? 2 : 1}" vector-effect="non-scaling-stroke"/>`;
+    return `<svg viewBox="0 0 600 200" preserveAspectRatio="none" style="width:100%;height:180px;background:var(--bg);border-radius:12px">${grid}${line(res.R.map(p => p[1]), "var(--gold)", 4)}${line(res.a, "var(--red)", 2.5)}</svg><div class="note"><span style="color:var(--gold)">━</span> reference &nbsp; <span style="color:var(--red)">━</span> you${res.absolute ? "" : " (moved to the reference's key)"} · one line per semitone</div>`;
+  }
+
+  // ---------- reference library (IndexedDB, this device only) ----------
+  function idb() { return new Promise((res, rej) => { try { const r = indexedDB.open("geez-zema", 1); r.onupgradeneeded = () => r.result.createObjectStore("refs", {keyPath:"id"}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch(e) { rej(e); } }); }
+  async function dbAll() { try { const d = await idb(); return await new Promise(r => { const q = d.transaction("refs").objectStore("refs").getAll(); q.onsuccess = () => r(q.result || []); q.onerror = () => r([]); }); } catch(e) { return []; } }
+  async function dbPut(o) { try { const d = await idb(); await new Promise(r => { const t = d.transaction("refs", "readwrite"); t.objectStore("refs").put(o); t.oncomplete = r; t.onerror = r; }); return true; } catch(e) { return false; } }
+  async function dbDel(id) { try { const d = await idb(); await new Promise(r => { const t = d.transaction("refs", "readwrite"); t.objectStore("refs").delete(id); t.oncomplete = r; t.onerror = r; }); } catch(e) {} }
+
+  // ---------- shared chant library (shared database + recordings storage) ----------
+  // lines: {title, text, mode, occasion, created}
+  // recs:  {lineId, singer, role, assetUrl, assetId, c (contour, 20 fps, semitone*10 or -1), dur, created}
+  const L2 = {db:null, assets:null, ready:false, failed:false, lines:[], recs:[], line:null, unsubL:null, unsubR:null, busy:"", msg:"", form:{title:"", text:"", trans:"", kind:"wereb", mode:"ግዕዝ", occasion:""}, hideWords:false, rform:{singer:"", role:"mergeta"}, res:null, guess:null, pick:"all"};
+  const ROLES = {mergeta:"Mergeta", debtera:"Debtera / cantor", priest:"Priest", student:"Student"};
+  function encC(c) { if (!c.length) return []; const dur = c[c.length-1][0], out = []; let j = 0; for (let t = 0; t <= dur; t += 0.05) { while (j < c.length - 1 && c[j+1][0] <= t) j++; const m = c[j][1]; out.push(m == null ? -1 : Math.round(m * 10)); } return out; }
+  const decC = arr => arr.map((v, k) => [k * 0.05, v < 0 ? null : v / 10]);
+  async function libInit() {
+    if (L2.ready || L2.failed) return;
+    try {
+      const use = window.claude && window.claude.use;
+      if (!use) { L2.failed = true; return libDraw(); }
+      const [db, assets] = await Promise.all([use("db"), use("assets").catch(() => null)]);
+      if (!db) { L2.failed = true; return libDraw(); }
+      L2.db = db; L2.assets = assets; L2.ready = true;
+      const timer = setTimeout(() => { if (!L2.lines.length) { L2.msg = "The library is taking long to load. Check your connection."; libDraw(); } }, 10000);
+      L2.unsubL = db.collection("lines").orderBy("created", "desc").limit(300).onSnapshot(s => { clearTimeout(timer); L2.msg = ""; L2.lines = s.docs.map(d => Object.assign({id:d.id}, d.data())); libDraw(); }, e => { clearTimeout(timer); L2.msg = "Library unavailable (" + e.code + ")."; libDraw(); });
+      libDraw();
+    } catch(e) { L2.failed = true; libDraw(); }
+  }
+  function openLine(id) {
+    L2.line = id; L2.res = null; L2.guess = null; L2.recs = []; L2.pick = "all";
+    if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; }
+    if (L2.db) L2.unsubR = L2.db.collection("recs").where("lineId", "==", id).limit(100).onSnapshot(s => { L2.recs = s.docs.map(d => Object.assign({id:d.id}, d.data())).sort((a,b) => a.created - b.created); libDraw(); }, () => {});
+    libDraw();
+  }
+  function libDraw() { if (z.sub === "priest") return pDraw(); if (z.sub !== "lib" && z.sub !== "wereb") return; const a = document.activeElement; if (a && root && root.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "file") { clearTimeout(libDraw.t); libDraw.t = setTimeout(libDraw, 800); return; } draw(); }
+
+  function align(r, a) { // DTW path between two arrays of numbers
+    const n = r.length, m = a.length, D = Array.from({length:n+1}, () => new Float64Array(m+1).fill(Infinity)); D[0][0] = 0;
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) D[i][j] = Math.abs(r[i-1] - a[j-1]) + Math.min(D[i-1][j], D[i][j-1], D[i-1][j-1]);
+    const path = []; let i = n, j = m; while (i > 0 && j > 0) { path.push([i-1, j-1]); const c = [D[i-1][j-1], D[i-1][j], D[i][j-1]], k = c.indexOf(Math.min(...c)); if (k === 0) { i--; j--; } else if (k === 1) i--; else j--; }
+    path.reverse(); path.cost = D[n][m]; return path;
+  }
+  function bestOffset(base, other) { // key estimate robust to wrong notes: search around the median for the shift with lowest DTW cost
+    const m0 = median(other) - median(base); let best = m0, bc = Infinity;
+    for (let d = m0 - 3; d <= m0 + 3.001; d += 0.25) { const c = align(base, other.map(v => v - d)).cost; if (c < bc) { bc = c; best = d; } }
+    return best;
+  }
+  const voicedVals = (c, n) => resample(c, n).map(p => p[1]);
+  function mapOnto(base, other) { // returns array (len base) of other's values aligned to base, key-normalised
+    const off = bestOffset(base, other), o = other.map(v => v - off), out = base.map(() => []);
+    align(base, o).forEach(([i, j]) => out[i].push(o[j]));
+    return out.map(v => v.length ? v.reduce((s,x) => s+x, 0) / v.length : null);
+  }
+  function multiCompare(refs, att) {
+    const A = voicedVals(att, 160);
+    if (A.length < 12) return {err:"No clear pitch found. Sing louder and closer to the phone, on the vowels, in a quiet room."};
+    const base = voicedVals(refs[0].c, 160);
+    const lanes = refs.map((r, k) => k === 0 ? base.slice() : mapOnto(base, voicedVals(r.c, 160)));
+    const band = base.map((_, i) => { const v = lanes.map(l => l[i]).filter(x => x != null); return {lo:Math.min(...v), hi:Math.max(...v), mean:v.reduce((s,x) => s+x, 0) / v.length}; });
+    const off = bestOffset(base, A), me = mapOnto(base, A);
+    const tol = 0.35;
+    const dev = me.map((v, i) => v == null ? 0 : v > band[i].hi + tol ? v - band[i].hi - tol : v < band[i].lo - tol ? v - band[i].lo + tol : 0);
+    const quarters = [0,1,2,3].map(q => { const seg = dev.filter((_, i) => Math.floor(i / dev.length * 4) === q); return seg.reduce((s,d) => s+d, 0) / Math.max(1, seg.length); });
+    const meanAbs = dev.reduce((s,d) => s + Math.abs(d), 0) / dev.length;
+    const per = refs.map(r => { const c = compare(r.c, att, false); return {singer:r.singer, role:r.role, score:c.err ? 0 : c.score}; }).sort((a,b) => b.score - a.score);
+    const endSeg = dev.slice(-Math.max(3, Math.floor(dev.length * .15))), end = endSeg.reduce((s,d) => s+d, 0) / endSeg.length;
+    const dur = att[att.length-1][0], rdur = refs.reduce((s,r) => s + r.c[r.c.length-1][0], 0) / refs.length;
+    return {score:Math.max(0, Math.round(100 - meanAbs * 60)), band, me, dev, quarters, off, per, end, n:refs.length, tempo:dur / (rdur || 1)};
+  }
+  function bandPlot(r) {
+    const vals = r.band.flatMap(b => [b.lo, b.hi]).concat(r.me.filter(v => v != null)); const lo = Math.min(...vals) - 1, hi = Math.max(...vals) + 1;
+    const y = v => (200 - (v - lo) / (hi - lo) * 190 - 5).toFixed(1), x = i => (i / Math.max(1, r.band.length - 1) * 600).toFixed(1);
+    const poly = r.band.map((b, i) => x(i) + "," + y(b.hi + .35)).concat(r.band.map((b, i) => [i, b]).reverse().map(([i, b]) => x(i) + "," + y(b.lo - .35))).join(" ");
+    let grid = ""; for (let k = Math.ceil(lo); k <= hi; k++) grid += `<line x1="0" x2="600" y1="${y(k)}" y2="${y(k)}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`;
+    let flags = ""; r.dev.forEach((d, i) => { if (Math.abs(d) > 0.15) flags += `<line x1="${x(i)}" x2="${x(i)}" y1="0" y2="200" stroke="var(--red)" stroke-opacity=".12" stroke-width="4" vector-effect="non-scaling-stroke"/>`; });
+    const me = r.me.map((v, i) => v == null ? null : x(i) + "," + y(v)).filter(Boolean).join(" ");
+    return `<svg viewBox="0 0 600 200" preserveAspectRatio="none" style="width:100%;height:190px;background:var(--bg);border-radius:12px">${grid}${flags}<polygon points="${poly}" fill="var(--gold)" fill-opacity=".28"/><polyline fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" points="${r.band.map((b, i) => x(i) + "," + y(b.mean)).join(" ")}"/><polyline fill="none" stroke="var(--red)" stroke-width="3" vector-effect="non-scaling-stroke" points="${me}"/></svg><div class="note"><span style="color:var(--gold)">▮</span> range sung by ${r.n} reference singer${r.n>1?"s":""} &nbsp; <span style="color:var(--red)">━</span> you (moved to their key) &nbsp; red shading = outside the range</div>`;
+  }
+  function multiFeedback(r) {
+    const out = [], st = x => Math.abs(x).toFixed(1) + " semitones";
+    if (Math.abs(r.off) >= 0.5) out.push(`You sang about ${st(r.off)} ${r.off < 0 ? "lower" : "higher"} than the references. Starting pitch varies between singers, so this is not counted.`);
+    r.quarters.forEach((q, i) => { if (Math.abs(q) >= 0.15) out.push(`Part ${i+1} of the line: you went ${q > 0 ? "higher" : "lower"} than ${r.n > 1 ? "any of the " + r.n + " reference singers" : "the reference"} (by up to ${st(Math.max(...r.dev.filter((_, k) => Math.floor(k / r.dev.length * 4) === i).map(Math.abs)) )}).`); });
+    if (r.quarters.every(q => Math.abs(q) < 0.15)) out.push(`Your melody stays inside the range ${r.n > 1 ? "the " + r.n + " reference singers use" : "of the reference"} throughout.`);
+    if (r.per.length) out.push(`Closest to: ${r.per[0].singer} (${ROLES[r.per[0].role] || r.per[0].role}), ${r.per[0].score}/100.`);
+    if (r.tempo > 1.25) out.push(`You were about ${Math.round((r.tempo - 1) * 100)}% slower than the references on average.`); else if (r.tempo < 0.8) out.push(`You were about ${Math.round((1 - r.tempo) * 100)}% faster than the references on average.`);
+    return out;
+  }
+  const ta = (id, val, ph) => `<textarea id="${id}" rows="4" placeholder="${esc(ph)}" style="width:100%;font-size:18px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:'Abyssinica SIL',Inter,serif">${esc(val)}</textarea>`;
+  const inp = (id, val, ph) => `<input id="${id}" value="${esc(val)}" placeholder="${esc(ph)}" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">`;
+  const sel = (id, opts, val) => `<select id="${id}" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">${opts.map(o => `<option value="${esc(o[0])}" ${o[0]===val?"selected":""}>${esc(o[1])}</option>`).join("")}</select>`;
+  function vLib() {
+    if (!L2.ready && !L2.failed) { libInit(); return `<p class="mute">Loading the shared library…</p>`; }
+    if (L2.failed) return `<div class="card"><h3>Sign in to use the shared library</h3><p class="mute" style="margin:0">The mergeta library is shared with your parish group. Sign in and join with your group's code. Your device-only recordings are under <b>On this phone</b>.</p><div style="margin-top:12px"><button class="btn" data-account="1">Sign in or join</button></div></div>`;
+    if (L2.line) return vLine();
+    const f = L2.form, wer = z.sub === "wereb";
+    const shown = L2.lines.filter(l => wer ? l.kind === "wereb" : true);
+    const intro = wer ? `<p class="mute">Werebs (<span class="gz">ወረብ</span>) are short chants sung with staff and sistrum at feasts. Enter a wereb <b>exactly as written in your mergeta's book</b>; the app does not supply wereb texts, so that nothing you learn is wrong. For each wereb you can learn the words line by line, recite them from memory, and check your melody against your mergetas' recordings.</p>` : "";
+    return intro + `<p class="mute">${wer ? "" : "Lines of chant with recordings by mergetas and other trained singers. Upload yourself singing a line and the app compares you with <b>all</b> of them: it only marks you wrong where you leave the range they sing."}</p>${L2.msg ? `<div class="card" style="background:var(--bad)">${esc(L2.msg)}</div>` : ""}
+    ${shown.map(l => `<button class="card" data-zl="${esc(l.id)}" style="display:block;width:100%;text-align:left;border:0;color:inherit;cursor:pointer"><h3>${esc(l.title || "Untitled")}</h3>${l.text ? `<div class="gz" style="font-size:20px;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(l.text)}</div>` : ""}<div class="note">${l.kind === "wereb" ? "Wereb · " : ""}Mode <span class="gz">${esc(l.mode || "")}</span>${l.occasion ? " · " + esc(l.occasion) : ""}</div></button>`).join("") || `<div class="card"><b>${wer ? "No werebs yet." : "No lines yet."}</b><p class="mute" style="margin:0">Add ${wer ? "a wereb" : "the first line"} below, then ask your mergeta to record it.</p></div>`}
+    <details class="card"><summary style="font-weight:700;cursor:pointer">${wer ? "Add a wereb" : "Add a line of chant"}</summary><div style="display:grid;gap:10px;margin-top:12px">
+      <label>Title${inp("l_title", f.title, "e.g. Hidar Tsion mahlet, opening")}</label>
+      ${wer ? "" : `<label>Type${sel("l_kind", [["wereb","Wereb ወረብ"],["zema","Zema line"],["aquaquam","Aquaquam"]], f.kind)}</label>`}
+      <label>Ge'ez text, one line per row${ta("l_text", f.text, "copy exactly from the book")}</label>
+      <label>English meaning, one line per row (optional)${ta("l_trans", f.trans, "line-by-line translation")}</label>
+      <div class="grid2" style="gap:10px"><label>Mode${sel("l_mode", [["ግዕዝ","ግዕዝ Ge'ez"],["ዕዝል","ዕዝል Ezel"],["አራራይ","አራራይ Araray"],["—","Not sure"]], f.mode)}</label><label>Feast or book${inp("l_occ", f.occasion, "e.g. Deggwa, Timket")}</label></div>
+      <button class="btn" data-z="addline">Add line</button></div></details>`;
+  }
+  function vLine() {
+    const l = L2.lines.find(x => x.id === L2.line) || {title:"Line"}, rf = L2.rform;
+    const refs = L2.recs.filter(r => r.role !== "student" && r.c && r.c.length > 20);
+    return `<button class="btn ghost" data-z="lineback" style="min-height:40px;margin-bottom:12px">‹ All lines</button>
+    <div class="card"><h3>${esc(l.title || "")}</h3><div class="note">${l.kind === "wereb" ? "Wereb · " : ""}Mode <span class="gz">${esc(l.mode || "")}</span>${l.occasion ? " · " + esc(l.occasion) : ""}</div></div>
+    ${wordsCard(l)}
+    <h3>Reference singers (${refs.length})</h3>
+    ${L2.recs.map(r => `<div class="list-row" style="cursor:default"><span style="flex:1"><b>${esc(r.singer || "Unnamed")}</b><br><span class="note">${esc(ROLES[r.role] || r.role)} · ${(r.dur || 0).toFixed(1)} s${r.assetUrl ? "" : " · melody line only"}</span></span><button class="btn ghost" data-z="playrec" data-id="${esc(r.id)}" style="min-height:40px">▶</button></div>`).join("") || `<p class="mute">No recordings yet.</p>`}
+    <details class="card" style="margin-top:14px"><summary style="font-weight:700;cursor:pointer">Add a reference recording</summary><div style="display:grid;gap:10px;margin-top:12px">
+      <p class="note" style="margin:0">For mergetas, debteras and priests. One line, sung clearly, recorded close to the phone. Voice Memos files (.m4a) keep their audio; other formats keep the melody line only.</p>
+      <div class="grid2" style="gap:10px"><label>Singer's name${inp("r_singer", rf.singer, "e.g. Mergeta Kidane")}</label><label>Role${sel("r_role", Object.entries(ROLES), rf.role)}</label></div>
+      <label class="btn red" style="cursor:pointer">⇪ Upload reference recording<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-zlref="1"></label></div></details>
+    ${L2.busy ? `<p class="note">${esc(L2.busy)}</p>` : ""}${L2.msg ? `<div class="card" style="background:var(--bad)">${esc(L2.msg)}</div>` : ""}
+    <h3 style="margin-top:18px">Practise this line</h3>
+    ${refs.length ? `<div class="card"><p class="mute">Listen to a reference, record yourself in Voice Memos, then upload. You are compared with ${refs.length > 1 ? "all " + refs.length + " references" : "the reference"}.</p>
+      <label class="btn" style="cursor:pointer">⇪ Upload my singing<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-zlatt="1"></label>${libResult()}</div>` : `<p class="mute">Practice opens once at least one mergeta, debtera or priest recording is added.</p>`}`;
+  }
+  const translit = s => (window.__geez && window.__geez.translit) ? window.__geez.translit(s) : "";
+  const splitLines = s => String(s || "").split(/\n+/).map(x => x.trim()).filter(Boolean);
+  function wordsCard(l) {
+    const lines = splitLines(l.text), tr = splitLines(l.trans);
+    if (!lines.length) return `<div class="card"><p class="mute" style="margin:0">No text entered for this ${l.kind === "wereb" ? "wereb" : "line"} yet.</p></div>`;
+    const hide = L2.hideWords;
+    const word = w => hide ? `<span class="gz" data-zw="1" style="cursor:pointer;border-bottom:2px dotted var(--gold)">${esc([...w][0])}…</span>` : `<span class="gz">${esc(w)}</span>`;
+    return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">Words</h3><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost" data-z="hidewords" style="min-height:40px">${hide ? "Show all words" : "Recite from memory"}</button><button class="btn" data-z="wordlesson" style="min-height:40px">Practise the words</button></div></div>
+      ${hide ? `<p class="note" style="margin:8px 0 0">Say each word aloud, then tap it to check. Only the first letter is shown.</p>` : ""}
+      ${lines.map((ln, i) => `<div class="text-line" style="cursor:default"><div style="font-size:24px;line-height:1.5">${ln.split(/\s+/).map(w => `<span data-full="${esc(w)}">${word(w)}</span>`).join(" ")}</div>${hide ? "" : `<div class="tr">${esc(translit(ln))}</div>${tr[i] ? `<div class="en">${esc(tr[i])}</div>` : ""}`}</div>`).join("")}</div>`;
+  }
+  function libResult() {
+    const r = L2.res; if (!r) return "";
+    if (r.err) return `<div class="card" style="background:var(--bad);margin:12px 0 0">${esc(r.err)}</div>`;
+    if (L2.guess == null) return `<div class="card" style="margin:12px 0 0;background:var(--bg);border:2px solid var(--gold)"><b>Question your pitch first.</b><p class="mute">At the end of the line, did you finish higher, lower, or inside what the references sing?</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-zlg="1">Higher</button><button class="btn ghost" data-zlg="0">Inside</button><button class="btn ghost" data-zlg="-1">Lower</button></div></div>`;
+    const act = Math.abs(r.end) < 0.15 ? 0 : Math.sign(r.end), right = act === L2.guess, lbl = v => v === 0 ? "inside the range" : v > 0 ? "higher" : "lower";
+    return `<div style="margin-top:12px"><div style="display:flex;gap:14px;align-items:center;margin-bottom:8px"><div style="font-size:40px;font-weight:800;color:${r.score >= 80 ? "var(--green)" : r.score >= 55 ? "var(--gold)" : "var(--red)"}">${r.score}</div><div><b>${r.quarters.every(q => Math.abs(q) < 0.15) ? "Sung as the references sing it" : r.score >= 65 ? "Close, with departures marked below" : "Several departures from the references"}</b><div class="note">Compared with ${r.n} reference singer${r.n>1?"s":""}</div></div></div>
+      <div class="card" style="background:${right ? "var(--ok)" : "var(--bad)"};margin:0 0 10px;padding:12px"><b>Your judgement: ${right ? "correct" : "not quite"}.</b> You said ${lbl(L2.guess)}; you ended ${lbl(act)}.</div>
+      ${bandPlot(r)}<ul style="padding-left:20px;margin:10px 0 0">${multiFeedback(r).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
+  }
+  let synthStop = null;
+  function playContour(c) { // hear a melody line as a tone
+    const A = audio(); if (synthStop) synthStop();
+    const o = A.createOscillator(), g = A.createGain(); o.type = "triangle"; o.connect(g); g.connect(A.destination);
+    const t0 = A.currentTime + 0.05; g.gain.setValueAtTime(0, t0);
+    c.forEach(([t, m]) => { if (m == null) g.gain.setTargetAtTime(0, t0 + t, 0.02); else { o.frequency.setValueAtTime(440 * Math.pow(2, (m - 69) / 12), t0 + t); g.gain.setTargetAtTime(0.22, t0 + t, 0.02); } });
+    const end = t0 + (c.length ? c[c.length-1][0] : 0) + 0.1; g.gain.setTargetAtTime(0, end, 0.03); o.start(t0); o.stop(end + 0.2);
+    synthStop = () => { try { o.stop(); } catch(e) {} };
+  }
+  async function addRef(file) {
+    const rf = L2.rform;
+    if (!rf.singer.trim()) { L2.msg = "Enter the singer's name first."; return libDraw(); }
+    L2.msg = ""; L2.busy = "Analysing the recording…"; libDraw();
+    try {
+      const buf = await decodeFile(file), c = await contourFromBuffer(buf);
+      if (c.length < 20) throw new Error("No clear pitch found in that recording.");
+      let assetUrl = "", assetId = "";
+      if (L2.assets) {
+        const ext = ((file.name || "").split(".").pop() || "").toLowerCase();
+        const type = L2.assets.any ? (file.type || "audio/mp4") : /^video\//.test(file.type) ? file.type : (["m4a","mp4","aac"].includes(ext) || /mp4|m4a|aac/.test(file.type)) ? "video/mp4" : "";
+        if (type) { L2.busy = "Uploading audio…"; libDraw(); try { const up = await L2.assets.upload(file, {type}); assetUrl = up.url; assetId = up.id; } catch(e) { assetUrl = ""; } }
+      }
+      const enc = encC(c);
+      await L2.db.collection("recs").add({lineId:L2.line, singer:rf.singer.trim().slice(0, 80), role:rf.role, assetUrl, assetId, c:enc, dur:Math.round(c[c.length-1][0] * 10) / 10, created:Date.now()});
+      L2.rform.singer = ""; L2.busy = ""; L2.msg = assetUrl ? "" : "Saved the melody line. The audio itself could not be stored, so ▶ plays the melody as a tone.";
+    } catch(e) { L2.busy = ""; L2.msg = "Could not add that recording: " + ((e && (e.message || e.code)) || "unknown error"); }
+    libDraw();
+  }
+  async function practiseLib(file) {
+    L2.busy = "Analysing your singing…"; L2.res = null; libDraw();
+    try {
+      const c = await contourFromBuffer(await decodeFile(file));
+      const refs = L2.recs.filter(r => r.role !== "student" && r.c && r.c.length > 20).map(r => ({singer:r.singer, role:r.role, c:decC(r.c).filter(p => true)}));
+      L2.res = multiCompare(refs.map(r => Object.assign(r, {c:trim(r.c)})), c); L2.guess = null;
+    } catch(e) { L2.res = {err:"Could not read that audio file (" + ((e && e.message) || "decode failed") + "). Try .m4a, .mp3 or .wav."}; }
+    L2.busy = ""; libDraw();
+  }
+  function libClick(t) {
+    const d = t.dataset;
+    if (d.zl) { openLine(d.zl); return true; }
+    if (d.zlg !== undefined) { L2.guess = +d.zlg; libDraw(); return true; }
+    if (d.z === "hidewords") { L2.hideWords = !L2.hideWords; libDraw(); return true; }
+    if (d.zw) { const s = t.parentElement; s.innerHTML = `<span class="gz" style="color:var(--green)">${esc(s.dataset.full)}</span>`; return true; }
+    if (d.z === "wordlesson") { const l = L2.lines.find(x => x.id === L2.line); if (!l || !window.__geezLesson) return true; const lines = splitLines(l.text), tr = splitLines(l.trans); const items = lines.map((ln, i) => [ln, tr[i] || (l.title + ", line " + (i+1))]); const words = lines.flatMap(ln => ln.split(/\s+/)).filter((w, i, a) => a.indexOf(w) === i); if (items.length < 4) items.push(...words.slice(0, 8).map(w => [w, translit(w)])); window.__geezLesson(items); return true; }
+    if (d.z === "lineback") { L2.line = null; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } libDraw(); return true; }
+    if (d.z === "addline") {
+      const f = L2.form; if (!f.title.trim()) { L2.msg = "Give the line a title."; libDraw(); return true; }
+      L2.db.collection("lines").add({title:f.title.trim().slice(0, 120), text:f.text.trim().slice(0, 2000), trans:f.trans.trim().slice(0, 2000), kind:(z.sub === "wereb" ? "wereb" : f.kind), mode:f.mode, occasion:f.occasion.trim().slice(0, 80), created:Date.now()})
+        .then(ref => { L2.form = {title:"", text:"", trans:"", kind:"wereb", mode:"ግዕዝ", occasion:""}; L2.msg = ""; openLine(ref.id); })
+        .catch(e => { L2.msg = "Could not add the line (" + (e.code || "error") + "). You may need edit access from the owner."; libDraw(); });
+      return true;
+    }
+    if (d.z === "playrec") { const r = L2.recs.find(x => x.id === d.id); if (!r) return true; audio(); if (r.assetUrl) { Promise.resolve(window.__mediaUrl ? window.__mediaUrl(r.assetUrl) : r.assetUrl).then(u => new Audio(u).play()).catch(() => playContour(trim(decC(r.c)))); } else playContour(trim(decC(r.c))); return true; }
+    return false;
+  }
+  function libChange(t, e) {
+    const m = {l_title:["form","title"], l_text:["form","text"], l_trans:["form","trans"], l_kind:["form","kind"], l_mode:["form","mode"], l_occ:["form","occasion"], r_singer:["rform","singer"], r_role:["rform","role"]}[t.id];
+    if (m) { L2[m[0]][m[1]] = t.value; return true; }
+    if (e.type === "change" && t.dataset && t.dataset.zlref && t.files[0]) { addRef(t.files[0]); return true; }
+    if (e.type === "change" && t.dataset && t.dataset.zlatt && t.files[0]) { practiseLib(t.files[0]); return true; }
+    return false;
+  }
+
+  // ---------- My priest: teacher records, student imitates and is scored ----------
+  const P = {mode:"student", name:"", title:"", text:"", busy:"", msg:"", res:null, guess:null, del:null, take:0, live:""};
+  // live singing (works where the page may use the microphone, e.g. the installed app)
+  const liveBox = () => `<div style="margin-top:10px"><div class="note" id="livenote">Listening… sing now</div><svg viewBox="0 0 600 120" preserveAspectRatio="none" style="width:100%;height:110px;background:var(--bg);border-radius:12px"><polyline id="livepl" fill="none" stroke="var(--red)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg></div>`;
+  async function pLive(kind, seconds, done) {
+    if (P.live) { if (live) live.stop = true; return; }
+    P.live = kind; P.msg = ""; P.res = null; pDraw();
+    const pts = [];
+    try {
+      const out = await recordLive(seconds, (t, m) => {
+        if (m != null) pts.push([t, m]);
+        const pl = document.getElementById("livepl"), nt = document.getElementById("livenote");
+        if (pl && pts.length > 1) { const span = Math.max(4, t), lo = Math.min(...pts.map(p => p[1])) - 1, hi = Math.max(...pts.map(p => p[1])) + 1; pl.setAttribute("points", pts.map(p => (p[0] / span * 600).toFixed(1) + "," + (115 - (p[1] - lo) / (hi - lo) * 110).toFixed(1)).join(" ")); }
+        if (nt) nt.textContent = (m != null ? "Hearing " + nName(m) : "Listening…") + " · " + t.toFixed(0) + " s · tap Stop when you finish";
+      });
+      P.live = "";
+      if (!out.blob) { P.msg = "This phone could not save the recording. Use Upload instead."; return pDraw(); }
+      const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : "m4a";
+      done(new File([out.blob], "recording." + ext, {type:out.blob.type || "audio/mp4"}));
+    } catch(e) { P.live = ""; z.micBlocked = true; P.msg = "The microphone is not available (" + ((e && (e.message || e.name)) || "blocked") + "). Allow microphone access for this app in Settings, or use Upload."; pDraw(); }
+  }
+  try { P.mode = localStorage.getItem("geez-p-mode") || "student"; P.name = localStorage.getItem("geez-p-name") || ""; } catch(e) {}
+  const pSave = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
+  function pHist() { try { return JSON.parse(localStorage.getItem("geez-p-hist") || "{}"); } catch(e) { return {}; } }
+  function pDraw() { if (z.sub !== "priest") return; const a = document.activeElement; if (a && root && root.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== "file") { clearTimeout(pDraw.t); pDraw.t = setTimeout(pDraw, 800); return; } draw(); }
+  function fileToB64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(file); }); }
+  const CH = 170000;
+  async function storeChunks(file, recId) {
+    if (file.size > 1.8e6) return 0;
+    const b = await fileToB64(file), n = Math.ceil(b.length / CH);
+    for (let i = 0; i < n; i++) await L2.db.collection("audio").add({recId, i, n, d:b.slice(i * CH, (i + 1) * CH)});
+    return n;
+  }
+  const urlCache = {};
+  async function recUrl(r) {
+    if (r.assetUrl) return window.__mediaUrl ? await window.__mediaUrl(r.assetUrl) : r.assetUrl;
+    if (!r.chunks) return "";
+    if (urlCache[r.id]) return urlCache[r.id];
+    const s = await L2.db.collection("audio").where("recId", "==", r.id).limit(20).get();
+    const parts = s.docs.map(d => d.data()).sort((a, b) => a.i - b.i);
+    if (parts.length < r.chunks) return "";
+    const bin = atob(parts.map(p => p.d).join("")), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return urlCache[r.id] = URL.createObjectURL(new Blob([u8], {type:r.mime || "audio/mp4"}));
+  }
+  async function playRec(r) {
+    audio(); P.msg = "";
+    try { const u = await recUrl(r); if (u) { const el = new Audio(u); await el.play(); return; } } catch(e) {}
+    playContour(trim(decC(r.c))); P.msg = "Playing his melody as a tone (the audio itself could not be played on this device)."; pDraw();
+  }
+  async function teacherAdd(file) {
+    if (!P.name.trim()) { P.msg = "Enter your name first."; return pDraw(); }
+    if (!P.title.trim()) { P.msg = "Give the chant a title first."; return pDraw(); }
+    P.msg = ""; P.busy = "Analysing your recording…"; pDraw();
+    try {
+      const c = await contourFromBuffer(await decodeFile(file));
+      if (c.length < 20) throw new Error("no clear pitch was found. Record closer to the phone in a quiet room");
+      let assetUrl = "";
+      if (L2.assets) { const ext = ((file.name || "").split(".").pop() || "").toLowerCase(); const type = L2.assets.any ? (file.type || "audio/mp4") : /^video\//.test(file.type) ? file.type : (["m4a","mp4","aac"].includes(ext) || /mp4|m4a|aac/.test(file.type)) ? "video/mp4" : ""; if (type) { P.busy = "Uploading audio…"; pDraw(); try { assetUrl = (await L2.assets.upload(file, {type})).url; } catch(e) {} } }
+      const line = await L2.db.collection("lines").add({title:P.title.trim().slice(0, 120), text:P.text.trim().slice(0, 2000), kind:"teacher", teacher:P.name.trim().slice(0, 80), created:Date.now()});
+      const rec = await L2.db.collection("recs").add({lineId:line.id, singer:P.name.trim().slice(0, 80), role:"priest", assetUrl, c:encC(c), dur:Math.round(c[c.length-1][0] * 10) / 10, mime:file.type || "audio/mp4", created:Date.now()});
+      if (!assetUrl) { P.busy = "Saving audio…"; pDraw(); const n = await storeChunks(file, rec.id).catch(() => 0); if (n) await L2.db.doc("recs/" + rec.id).update({chunks:n}); else P.msg = "Saved. The recording was too large to store as audio, so students will hear the melody as a tone. Keep recordings under about 1 minute."; }
+      P.title = ""; P.text = ""; P.busy = ""; if (!P.msg) P.msg = "Saved. Your student can now practise it.";
+    } catch(e) { P.busy = ""; P.msg = "Could not save: " + ((e && (e.message || e.code)) || "unknown error") + "."; }
+    pDraw();
+  }
+  function detailed(refC, att) {
+    const base = compare(refC, att, false); if (base.err) return base;
+    const R = voicedVals(refC, 160), A = voicedVals(att, 160).map(v => v - base.off);
+    const path = align(R, A), n = R.length, m = A.length;
+    const drift = path.reduce((s, [i, j]) => s + Math.abs(i / (n - 1) - j / (m - 1)), 0) / path.length;
+    const rhythm = Math.max(0, Math.round(100 - drift * 600 - Math.abs(Math.log2(base.tempo || 1)) * 40));
+    // ornament energy: how far the voice moves around its local median (0.25 s window), both on the same 20 fps grid
+    const orE = c => { const v = decC(encC(c)).map(p => p[1]); let s = 0, k = 0; for (let i = 0; i < v.length; i++) { if (v[i] == null) continue; const w = []; for (let j = i - 3; j <= i + 3; j++) if (v[j] != null) w.push(v[j]); w.sort((a, b) => a - b); const d = Math.abs(v[i] - w[w.length >> 1]); if (d < 1.5) { s += d; k++; } } return k ? s / k : 0; };
+    const ornRatio = (orE(att) + 0.02) / (orE(refC) + 0.02), orn = Math.max(0, Math.round(100 - Math.abs(Math.log2(ornRatio)) * 55));
+    const fold = base.off - 12 * Math.round(base.off / 12), key = Math.max(0, Math.round(100 - Math.abs(fold) * 25));
+    const overall = Math.round(base.score * .5 + rhythm * .25 + orn * .15 + key * .1);
+    return Object.assign(base, {rhythm, orn, ornRatio, key, fold, overall, drift});
+  }
+  function detailFeedback(r) {
+    const out = feedback(r).filter(t => !/starting note/.test(t));
+    const f = Math.abs(r.fold);
+    out.unshift(f < 0.5 ? "Pitch level: you sang in his key (or the same key an octave apart)." : `Pitch level: you were ${f.toFixed(1)} semitones ${r.fold < 0 ? "lower" : "higher"} than his key${Math.abs(r.off) >= 6 ? " (allowing for the octave)" : ""}. To match him exactly, start ${r.fold < 0 ? "higher" : "lower"}.`);
+    if (r.rhythm < 80) out.push("Rhythm: some notes were held for different lengths than his. Listen to where he lingers and where he moves on.");
+    if (r.ornRatio < 0.7) out.push("Ornaments: he moves more within the notes than you did. Copy the small turns and slides he makes.");
+    else if (r.ornRatio > 1.4) out.push("Ornaments: your voice moved around more than his. Hold the notes steadier where he does.");
+    return out;
+  }
+  const bar = (label, v) => `<div style="display:grid;grid-template-columns:96px minmax(0,1fr) 40px;gap:8px;align-items:center;margin:6px 0"><span class="note" style="color:var(--ink);font-weight:600">${label}</span><span style="height:10px;border-radius:99px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${v}%;background:${v >= 80 ? "var(--green)" : v >= 55 ? "var(--gold)" : "var(--red)"}"></i></span><b style="text-align:right;font-variant-numeric:tabular-nums">${v}</b></div>`;
+  function wordsBox(w) {
+    if (!w) return "";
+    const head = `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>Words</b><span class="ev">Experimental</span></div>`;
+    if (w.err) return `<div class="card" style="background:var(--bg);margin:0 0 10px;padding:12px">${head}<p class="note" style="margin:6px 0 0">${esc(w.err)}</p></div>`;
+    if (w.ratio > 0.88) return `<div class="card" style="background:var(--bad);margin:0 0 10px;padding:12px">${head}<p style="margin:6px 0 0">These do not sound like the same words as his recording. Check you are singing the right chant, from the beginning.</p></div>`;
+    const flagged = new Set(w.spans.flatMap(s => s.words)), words = String(w.text || "").split(/\s+/).filter(Boolean);
+    const textRow = words.length ? `<div style="font-size:24px;line-height:1.6;margin:8px 0">${words.map(x => flagged.has(x) ? `<span class="gz" style="color:var(--red);text-decoration:underline wavy;text-underline-offset:5px">${esc(x)}</span>` : `<span class="gz" style="color:var(--green)">${esc(x)}</span>`).join(" ")}</div>` : "";
+    const fmt = s => s.a.toFixed(1) + "–" + s.b.toFixed(1) + " s";
+    return `<div class="card" style="background:var(--bg);margin:0 0 10px;padding:12px">${head}${textRow}
+      ${w.spans.length ? `<p style="margin:6px 0">Your sounds differed from his ${w.spans.length === 1 ? "in one place" : "in " + w.spans.length + " places"}. Listen to him there, then try again:</p>${w.spans.map(s => `<button class="btn ghost" data-pseg="${s.a},${s.b}" style="min-height:40px;margin:0 6px 6px 0">▶ ${s.words.length ? `<span class="gz">${esc(s.words.join(" "))}</span>` : fmt(s)}</button>`).join("")}` : `<p style="margin:6px 0;color:var(--green);font-weight:700">✓ Every part of your words matched his sounds.</p>`}
+      <p class="note" style="margin:6px 0 0">Compares the sounds of your words with his recording, ignoring melody and voice. It finds where you differ from him; it does not understand Ge'ez. ${words.length ? "Word positions are estimated, so a flag may fall on the word next to the real one." : "Add the Ge'ez words to the chant to see which word was flagged."}</p></div>`;
+  }
+  function playSeg(a, b) {
+    if (!P.segUrl) return; audio();
+    const el = new Audio(P.segUrl); const s = Math.max(0, a - 0.4), e = b + 0.3;
+    el.addEventListener("loadedmetadata", () => { el.currentTime = s; el.play().catch(() => {}); }, {once:true});
+    el.addEventListener("timeupdate", () => { if (el.currentTime >= e) el.pause(); });
+    el.load();
+  }
+  function pResult(lineId) {
+    const r = P.res; if (!r) return "";
+    if (r.err) return `<div class="card" style="background:var(--bad);margin:12px 0 0">${esc(r.err)}</div>`;
+    if (P.guess == null) return `<div class="card" style="margin:12px 0 0;background:var(--bg);border:2px solid var(--gold)"><b>Question yourself first.</b><p class="mute">How close do you think you were to him?</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-pg="90">Very close</button><button class="btn ghost" data-pg="70">Fairly close</button><button class="btn ghost" data-pg="45">Not close</button></div></div>`;
+    const band = v => v >= 80 ? 90 : v >= 58 ? 70 : 45, right = band(r.overall) === P.guess;
+    const h = (pHist()[lineId] || []).slice(-8), best = Math.max(...h.map(x => x.s));
+    return `<div style="margin-top:12px"><div style="display:flex;gap:14px;align-items:center"><div style="font-size:46px;font-weight:800;color:${r.overall >= 80 ? "var(--green)" : r.overall >= 58 ? "var(--gold)" : "var(--red)"}">${r.overall}</div><div><b>${r.overall >= 85 ? "Very close to him" : r.overall >= 70 ? "Close" : r.overall >= 55 ? "Getting there" : "Keep listening and trying"}</b><div class="note">${right ? "You judged yourself correctly." : "Your own judgement was " + (P.guess > band(r.overall) ? "too generous." : "too harsh.")}</div></div></div>
+      <div class="card" style="background:var(--bg);margin:10px 0;padding:12px">${bar("Melody", r.score)}${bar("Rhythm", r.rhythm)}${bar("Ornaments", r.orn)}${bar("Pitch level", r.key)}</div>
+      ${wordsBox(r.words)}
+      ${plot(r)}<ul style="padding-left:20px;margin:10px 0">${detailFeedback(r).map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+      ${window.__geezSendForReview && P.lastFile ? `<button class="btn red" data-psend="1" style="margin:4px 0 10px">Send this attempt to my priest for review</button>` : ""}
+      ${h.length > 1 ? `<div class="note">Your attempts on this chant: ${h.map(x => x.s).join(" → ")} · best ${best}</div>` : ""}</div>`;
+  }
+  async function studentTry(file, rec) {
+    P.busy = "Comparing you with him…"; P.res = null; P.guess = null; pDraw();
+    try {
+      P.lastFile = file;
+      const sbuf = await decodeFile(file), att = await contourFromBuffer(sbuf), r = detailed(trim(decC(rec.c)), att);
+      if (!r.err && window.WORDS) {
+        P.busy = "Checking the words…"; pDraw(); await new Promise(res => setTimeout(res, 30));
+        const line = L2.lines.find(x => x.id === rec.lineId) || {};
+        try {
+          const url = await recUrl(rec);
+          if (!url) r.words = {err:"His audio is not stored for this chant (only its melody), so the words cannot be compared."};
+          else {
+            const ab = await (await fetch(url)).arrayBuffer(), A = audio();
+            const hbuf = await new Promise((res, rej) => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+            r.words = WORDS.compare(hbuf.getChannelData(0), hbuf.sampleRate, sbuf.getChannelData(0), sbuf.sampleRate, line.text || "");
+            r.words.text = line.text || ""; P.segUrl = url;
+          }
+        } catch(e) { r.words = {err:"Could not compare the words (" + ((e && e.message) || "error") + ")."}; }
+      }
+      if (!r.err) { const H = pHist(); (H[rec.lineId] = H[rec.lineId] || []).push({t:Date.now(), s:r.overall}); H[rec.lineId] = H[rec.lineId].slice(-30); pSave("geez-p-hist", JSON.stringify(H)); }
+      P.res = r;
+    } catch(e) { P.res = {err:"Could not read that audio file (" + ((e && e.message) || "decode failed") + "). Try .m4a, .mp3 or .wav."}; }
+    P.busy = ""; pDraw();
+  }
+  function vPriest() {
+    if (!L2.ready && !L2.failed) { libInit(); return `<p class="mute">Loading…</p>`; }
+    if (L2.failed) return `<div class="card"><h3>Sign in to practise with your priest</h3><p class="mute" style="margin:0">Your priest's recordings are shared with your parish group. Sign in and join with your group's code.</p><div style="margin-top:12px"><button class="btn" data-account="1">Sign in or join</button></div></div>`;
+    const mine = L2.lines.filter(l => l.kind === "teacher");
+    const modeSeg = `<div class="seg"><button data-pm="student" aria-pressed="${P.mode==="student"}">I'm practising</button><button data-pm="teacher" aria-pressed="${P.mode==="teacher"}">I'm the priest / teacher</button></div>`;
+    const msg = P.msg ? `<div class="card" style="background:${/Saved\./.test(P.msg) ? "var(--ok)" : "var(--bad)"}">${esc(P.msg)}</div>` : "", busy = P.busy ? `<p class="note">${esc(P.busy)}</p>` : "";
+    if (P.mode === "teacher") return modeSeg + `<p class="mute">Record one chant or one line at a time, slowly and clearly, with the phone about 30 cm away. Your student will try to copy it and be scored against you.</p>${msg}
+      <div class="card"><div style="display:grid;gap:10px">
+        <label>Your name${inp("p_name", P.name, "e.g. Kesis Tesfaye")}</label>
+        <label>Title of the chant${inp("p_title", P.title, "e.g. Genna wereb, line 1")}</label>
+        <label>Words in Ge'ez (optional)${ta("p_text", P.text, "so the student can read along")}</label>
+        ${hasMic() ? `<button class="btn red" data-plive="teacher">${P.live === "teacher" ? "■ Stop and save" : "● Record now"}</button>${P.live === "teacher" ? liveBox() : ""}` : ""}
+        <label class="btn ${hasMic() ? "ghost" : "red"}" style="cursor:pointer">⇪ Upload a recording and save<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-pfile="1"></label>${busy}</div></div>
+      <h3>Already added (${mine.length})</h3>${mine.map(l => `<div class="list-row" style="cursor:default"><span style="flex:1"><b>${esc(l.title)}</b><br><span class="note">${esc(l.teacher || "")}</span></span><button class="btn ghost" data-pdel="${esc(l.id)}" style="min-height:40px;color:var(--red)">${P.del === l.id ? "Confirm remove" : "Remove"}</button></div>`).join("") || `<p class="mute">Nothing yet.</p>`}`;
+    if (L2.line) {
+      const l = L2.lines.find(x => x.id === L2.line) || {}, takes = L2.recs.filter(r => r.role === "priest"), rec = takes[Math.min(P.take, takes.length - 1)];
+      return modeSeg + `<button class="btn ghost" data-z="lineback" style="min-height:40px;margin-bottom:12px">‹ All chants</button>
+        <div class="card"><h3>${esc(l.title || "")}</h3><div class="note">Sung by ${esc(l.teacher || "")}</div>${l.text ? `<div class="gz" style="font-size:24px;line-height:1.5;white-space:pre-line;margin-top:8px">${esc(l.text)}</div><div class="tr" style="color:var(--mute);font-style:italic;white-space:pre-line">${esc(String(l.text).split("\n").map(translit).join("\n"))}</div>` : ""}</div>
+        ${rec ? `<div class="card"><b>1. Listen to him</b><p class="mute" style="margin:4px 0 10px">Listen several times. Notice where he goes up, where he holds, and the small turns.</p><button class="btn" data-pplay="1">▶ Play his recording</button>${takes.length > 1 ? `<div class="seg" style="margin-top:10px">${takes.map((t, i) => `<button data-ptake="${i}" aria-pressed="${i === Math.min(P.take, takes.length - 1)}">Take ${i+1}</button>`).join("")}</div>` : ""}</div>
+        <div class="card"><b>2. Sing it back</b><p class="mute" style="margin:4px 0 10px">Same distance from the phone as him. You may sing in your own key; the score separates melody from pitch level.</p><div style="display:flex;gap:8px;flex-wrap:wrap">${hasMic() ? `<button class="btn red" data-plive="student">${P.live === "student" ? "■ Stop" : "● Sing now"}</button>` : ""}<label class="btn ${hasMic() ? "ghost" : "red"}" style="cursor:pointer">⇪ Upload a recording<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-patt="1"></label></div>${P.live === "student" ? liveBox() : ""}${busy}${msg}${pResult(L2.line)}</div>` : `<p class="mute">Loading his recording…</p>`}`;
+    }
+    const H = pHist();
+    return modeSeg + `<p class="mute">Chants your priest has recorded for you. Listen, try to copy him, and see how close you are in melody, rhythm, ornaments, pitch and words.</p>${msg}` +
+      (mine.map(l => { const h = H[l.id] || []; return `<button class="card" data-zl="${esc(l.id)}" style="display:block;width:100%;text-align:left;border:0;color:inherit;cursor:pointer"><h3>${esc(l.title)}</h3><div class="note">${esc(l.teacher || "")}${h.length ? ` · best ${Math.max(...h.map(x => x.s))} · ${h.length} attempt${h.length > 1 ? "s" : ""}` : " · not tried yet"}</div></button>`; }).join("") ||
+      `<div class="card"><b>No chants yet.</b><p class="mute">Send your priest the app link and your group's join code. He signs in, opens Zema → My priest → "I'm the priest / teacher" and adds a recording.</p></div>`);
+  }
+  function priestClick(t) {
+    const d = t.dataset;
+    if (d.plive === "teacher") { if (!P.live && (!P.name.trim() || !P.title.trim())) { P.msg = !P.name.trim() ? "Enter your name first." : "Give the chant a title first."; pDraw(); return true; } pLive("teacher", 180, f => teacherAdd(f)); return true; }
+    if (d.plive === "student") { pLive("student", 180, f => { const takes = L2.recs.filter(r => r.role === "priest"), r = takes[Math.min(P.take, takes.length - 1)]; if (r) studentTry(f, r); }); return true; }
+    if (d.pm) { P.mode = d.pm; pSave("geez-p-mode", d.pm); P.msg = ""; L2.line = null; pDraw(); return true; }
+    if (d.pg) { P.guess = +d.pg; pDraw(); return true; }
+    if (d.psend && P.res && P.lastFile) { const r = P.res, l = L2.lines.find(x => x.id === L2.line) || {}, w = r.words; window.__geezSendForReview({title:l.title || "Practice attempt", file:P.lastFile, auto:{overall:r.overall, melody:r.score, rhythm:r.rhythm, orn:r.orn, key:r.key, words:w && !w.err ? (w.ratio > 0.88 ? "different words" : w.spans.length ? w.spans.length + " place(s) differ" : "all matched") : ""}}); return true; }
+    if (d.pseg) { const [a, b] = d.pseg.split(",").map(Number); playSeg(a, b); return true; }
+    if (d.ptake) { P.take = +d.ptake; P.res = null; pDraw(); return true; }
+    if (d.pplay) { const takes = L2.recs.filter(r => r.role === "priest"), r = takes[Math.min(P.take, takes.length - 1)]; if (r) playRec(r); return true; }
+    if (d.pdel) {
+      if (P.del !== d.pdel) { P.del = d.pdel; pDraw(); return true; }
+      const id = d.pdel; P.del = null;
+      L2.db.collection("recs").where("lineId", "==", id).limit(50).get().then(s => Promise.all(s.docs.map(x => L2.db.doc("recs/" + x.id).delete()))).then(() => L2.db.doc("lines/" + id).delete()).catch(e => { P.msg = "Could not remove (" + (e.code || "error") + ")."; pDraw(); });
+      return true;
+    }
+    if (d.zl && z.sub === "priest") { P.res = null; P.guess = null; P.take = 0; P.msg = ""; openLine(d.zl); return true; }
+    if (d.z === "lineback" && z.sub === "priest") { L2.line = null; P.res = null; P.msg = ""; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } pDraw(); return true; }
+    return false;
+  }
+  function priestChange(t, e) {
+    const m = {p_name:"name", p_title:"title", p_text:"text"}[t.id];
+    if (m) { P[m] = t.value; if (m === "name") pSave("geez-p-name", t.value); return true; }
+    if (e.type === "change" && t.dataset && t.dataset.pfile && t.files[0]) { teacherAdd(t.files[0]); return true; }
+    if (e.type === "change" && t.dataset && t.dataset.patt && t.files[0]) { const takes = L2.recs.filter(r => r.role === "priest"), r = takes[Math.min(P.take, takes.length - 1)]; if (r) studentTry(t.files[0], r); return true; }
+    return false;
+  }
+
+  // ---------- ear quiz ----------
+  function quizNext() { const q = z.quiz; q.base = 48 + Math.floor(Math.random() * 10); q.dir = Math.random() < .5 ? 1 : -1; q.ans = null; }
+  function quizPlay() { const q = z.quiz; playNotes([{st:0, d:.7}, {st:q.dir * q.cents / 100, d:.7}], q.base); }
+
+  // ---------- rhythm ----------
+  const STAGES = [{g:"ዝማሜ", n:"Zimame", bpm:56, d:"slow sway with staff and sistrum"}, {g:"መረግድ", n:"Meregd", bpm:84, d:"faster, steps on the beat"}, {g:"ጽፋት", n:"Tsifat", bpm:120, d:"fastest, with drum and clapping"}];
+  const PATS = [{n:"Steady pulse", p:"DtDt"}, {n:"Accent on one", p:"Dttt"}, {n:"Long-short", p:"D.tt"}];
+  function hit(t, low, A) {
+    const o = A.createOscillator(), g = A.createGain();
+    o.frequency.setValueAtTime(low ? 110 : 320, t); o.frequency.exponentialRampToValueAtTime(low ? 50 : 180, t + 0.18);
+    g.gain.setValueAtTime(low ? 0.9 : 0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + (low ? 0.35 : 0.12));
+    o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + 0.4);
+  }
+  function runRhythm() {
+    const A = audio(), st = STAGES[z.rhythm.stage], pat = PATS[z.rhythm.pat].p, beat = 60 / st.bpm, t0 = A.currentTime + 0.3, beats = [];
+    for (let k = 0; k < 4; k++) hit(t0 + k * beat, false, A); // count-in
+    const start = t0 + 4 * beat;
+    for (let k = 0; k < 16; k++) { const c = pat[k % 4]; const t = start + k * beat; if (c !== ".") hit(t, c === "D", A); beats.push(t); }
+    z.rhythm.run = {beats, taps:[], start, end:start + 16 * beat, beat};
+    const staff = root && root.querySelector("#staff");
+    for (let k = 0; k < 20; k++) setTimeout(() => { if (staff) staff.style.transform = `rotate(${k % 2 ? -14 : 14}deg)`; const c = root && root.querySelector("#rcount"); if (c) c.textContent = k < 4 ? "Count-in " + (k+1) : "Beat " + (k-3) + " / 16"; }, (t0 - A.currentTime + k * beat) * 1000);
+    setTimeout(() => finishRhythm(), (z.rhythm.run.end - A.currentTime + beat) * 1000);
+  }
+  function tap() { const r = z.rhythm.run; if (!r || !ac) return; r.taps.push(ac.currentTime); const b = root && root.querySelector("#tapbtn"); if (b) { b.style.transform = "scale(.94)"; setTimeout(() => b.style.transform = "", 90); } }
+  function finishRhythm() {
+    const r = z.rhythm.run; if (!r) return; z.rhythm.run = null;
+    const offs = []; r.beats.forEach(b => { let best = null; r.taps.forEach(t => { if (Math.abs(t - b) < r.beat / 2 && (best == null || Math.abs(t - b) < Math.abs(best))) best = t - b; }); if (best != null) offs.push(best * 1000); });
+    const mean = offs.length ? offs.reduce((s,v) => s+v, 0) / offs.length : 0, sd = offs.length ? Math.sqrt(offs.reduce((s,v) => s + (v-mean)**2, 0) / offs.length) : 0;
+    z.rhythm.res = {hits:offs.length, mean:Math.round(mean), sd:Math.round(sd), extra:Math.max(0, r.taps.length - offs.length)};
+    draw();
+  }
+
+  // ---------- views ----------
+  function vPitchLab() {
+    const voice = `<div class="seg">${[["low","Low voice"],["mid","Middle"],["high","High voice"]].map(v => `<button data-zv="${v[0]}" aria-pressed="${z.voice===v[0]}">${v[1]}</button>`).join("")}</div>`;
+    return `<p class="mute">Warm-up patterns for your voice. These are <b>not</b> zema melodies; use them to train accuracy, then practise real chant against your teacher's recordings.</p>${voice}` +
+      EX.map(ex => `<div class="card"><h3>${ex.name}</h3><p class="mute" style="margin-bottom:10px">${ex.desc}</p>${attemptControls("ex:" + ex.id)}</div>`).join("");
+  }
+  function attemptControls(key) {
+    const busy = z.busy === key;
+    return `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-z="listen" data-k="${key}">▶ Listen</button>` +
+      (hasMic() ? `<button class="btn red" data-z="${busy ? "stop" : "rec"}" data-k="${key}">${busy ? "■ Stop" : "● Sing now"}</button>` : "") +
+      `<label class="btn ${hasMic() ? "ghost" : "red"}" style="cursor:pointer">⇪ Upload my recording<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-zfile="${key}"></label></div>` +
+      (busy ? `<div id="livebox" style="margin-top:10px"><div class="note" id="livenote">Listening…</div><svg id="livesvg" viewBox="0 0 600 120" preserveAspectRatio="none" style="width:100%;height:110px;background:var(--bg);border-radius:12px"><polyline id="livepl" fill="none" stroke="var(--red)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg></div>` : "") +
+      (z.busy === "analysing:" + key ? `<p class="note" style="margin-top:8px">Analysing pitch…</p>` : "") +
+      (z.res && z.res.key === key ? resultBox() : "");
+  }
+  function resultBox() {
+    const r = z.res;
+    if (r.err) return `<div class="card" style="background:var(--bad);margin:12px 0 0">${esc(r.err)}</div>`;
+    if (z.guess == null) return `<div class="card" style="margin:12px 0 0;background:var(--bg);border:2px solid var(--gold)"><b>Question your pitch first.</b><p class="mute">${r.absolute ? "Compared to the reference note, were you…" : "At the end of the line, compared to the reference's shape, did you finish…"}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-zg="1">${r.absolute ? "Too high" : "Higher"}</button><button class="btn ghost" data-zg="0">On pitch</button><button class="btn ghost" data-zg="-1">${r.absolute ? "Too low" : "Lower"}</button></div></div>`;
+    const actual = r.absolute ? r.mean : r.end, act = Math.abs(actual) < (r.absolute ? 0.2 : 0.5) ? 0 : Math.sign(actual), right = act === z.guess;
+    const lbl = v => v === 0 ? "on pitch" : v > 0 ? "high" : "low";
+    return `<div style="margin-top:12px"><div style="display:flex;gap:14px;align-items:center;margin-bottom:8px"><div style="font-size:40px;font-weight:800;color:${r.score >= 80 ? "var(--green)" : r.score >= 55 ? "var(--gold)" : "var(--red)"}">${r.score}</div><div><b>${r.score >= 85 ? "Excellent" : r.score >= 70 ? "Good" : r.score >= 50 ? "Getting there" : "Keep practising"}</b><div class="note">Average distance from the line: ${r.mAbs.toFixed(2)} semitones</div></div></div>
+      <div class="card" style="background:${right ? "var(--ok)" : "var(--bad)"};margin:0 0 10px;padding:12px"><b>Your judgement: ${right ? "correct" : "not quite"}.</b> You said ${lbl(z.guess)}; the measurement says ${lbl(act)}${act ? ` (${Math.abs(r.absolute ? Math.round(actual*100) + " cents" : actual.toFixed(1) + " semitones")})` : ""}. <span class="note">Self-check accuracy so far: ${z.calib.n ? Math.round(z.calib.ok / z.calib.n * 100) : 0}% of ${z.calib.n}</span></div>
+      ${plot(r)}<ul style="padding-left:20px;margin:10px 0 0">${feedback(r, r.ex).map(t => `<li>${esc(t)}</li>`).join("")}</ul>${r.blob ? `<button class="btn ghost" data-z="playme" style="margin-top:10px">▶ Hear yourself</button>` : ""}</div>`;
+  }
+  function vRefs() {
+    const f = z.form;
+    return `<p class="mute">Record your mergeta, a cantor, or yourself after a lesson, and save it as a reference. Then practise against it. Saved on this device only.</p>
+    <div class="card"><h3>Add a reference</h3>
+      <div class="grid2" style="gap:10px;margin-bottom:10px"><label>Name<br><input id="zname" value="${esc(f.name)}" placeholder="e.g. Mahlet, Hidar Tsion, line 1" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"></label>
+      <label>Type<br><select id="zkind" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"><option value="zema" ${f.kind==="zema"?"selected":""}>Zema</option><option value="aquaquam" ${f.kind==="aquaquam"?"selected":""}>Aquaquam</option></select></label>
+      <label>Mode<br><select id="zmode" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">${["ግዕዝ","ዕዝል","አራራይ","—"].map(m => `<option ${f.mode===m?"selected":""}>${m}</option>`).join("")}</select></label></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${hasMic() ? `<button class="btn red" data-z="${z.busy==="newref"?"stop":"recref"}">${z.busy==="newref"?"■ Stop":"● Record reference"}</button>` : ""}<label class="btn ${hasMic()?"ghost":"red"}" style="cursor:pointer">⇪ Upload reference audio<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-zref="1"></label></div>
+      ${z.busy === "newref" ? `<p class="note">Recording… up to 60 seconds.</p>` : ""}${z.busy === "saving" ? `<p class="note">Analysing and saving…</p>` : ""}</div>
+    ${z.refs.length ? z.refs.map(r => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><h3>${esc(r.name)}</h3><div class="note">${r.kind === "aquaquam" ? "Aquaquam" : "Zema"} · mode <span class="gz">${esc(r.mode)}</span> · ${r.contour.length ? (r.contour[r.contour.length-1][0]).toFixed(1) : 0} s</div></div><div style="display:flex;gap:6px">${r.blob ? `<button class="btn ghost" data-z="playref" data-id="${r.id}" style="min-height:40px">▶</button>` : ""}<button class="btn ghost" data-z="delref" data-id="${r.id}" style="min-height:40px;color:var(--red)">${z.pendingDel === r.id ? "Confirm delete" : "Delete"}</button></div></div><div style="margin-top:10px">${attemptControls("ref:" + r.id)}</div></div>`).join("") : `<div class="card"><b>No references yet.</b><p class="mute" style="margin:0">Ask your teacher to sing one line of a hymn slowly into your phone's Voice Memos app, then upload it here.</p></div>`}`;
+  }
+  function vQuiz() {
+    const q = z.quiz;
+    if (!q) return `<div class="card"><h3>Hear small pitch differences</h3><p class="mute">You hear two notes. Say whether the second is higher or lower. The gap shrinks when you are right and grows when you are wrong, until it finds your threshold. Zema ornaments move in small steps, so this matters.</p><button class="btn" data-z="qstart">Start 15 questions</button></div>`;
+    if (q.n >= 15) return `<div class="card"><h3>Your threshold: about ${Math.round(q.cents)} cents</h3><p class="mute">${q.cents <= 25 ? "Very fine pitch discrimination." : q.cents <= 60 ? "Good. Most trained singers hear 10–30 cents." : "Keep training: aim to hear a quarter of a semitone (25 cents)."} ${q.right} of 15 correct.</p><button class="btn" data-z="qstart">Try again</button></div>`;
+    return `<div class="card"><div class="note">Question ${q.n + 1} of 15 · gap ${Math.round(q.cents)} cents</div><h3>Is the second note higher or lower?</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn ghost" data-z="qplay">▶ Play</button><button class="btn" data-z="qans" data-v="1">Higher</button><button class="btn" data-z="qans" data-v="-1">Lower</button></div>${q.msg ? `<p style="font-weight:700;color:${q.last ? "var(--green)" : "var(--red)"}">${q.msg}</p>` : ""}</div>`;
+  }
+  function vRhythm() {
+    const r = z.rhythm, st = STAGES[r.stage];
+    return `<p class="mute">Keep the beat with the staff and drum, then speed up through the stages. Tap the circle (or press space) on every beat after the 4 count-in clicks. Tempos are practice values, not fixed rules.</p>
+    <div class="seg">${STAGES.map((s, i) => `<button data-zs="${i}" aria-pressed="${r.stage===i}"><span class="gz">${s.g}</span> ${s.n} · ${s.bpm}</button>`).join("")}</div>
+    <div class="seg">${PATS.map((p, i) => `<button data-zp="${i}" aria-pressed="${r.pat===i}">${p.n}</button>`).join("")}</div>
+    <div class="card" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center">
+      <svg viewBox="0 0 120 180" style="width:100%;max-height:220px"><g id="staff" style="transform-origin:60px 170px;transition:transform .25s ease"><rect x="57" y="40" width="6" height="132" rx="3" fill="#7a4a2b"/><path d="M20 40Q60 18 100 40Q60 30 20 40Z" fill="#c98a06"/><circle cx="20" cy="40" r="5" fill="#c98a06"/><circle cx="100" cy="40" r="5" fill="#c98a06"/></g><ellipse cx="60" cy="174" rx="28" ry="5" fill="var(--line)"/></svg>
+      <div style="text-align:center"><div class="gz" style="font-size:30px;color:var(--red)">${st.g}</div><div class="note">${st.d}</div><div id="rcount" style="font-weight:800;margin:8px 0">Ready</div><button class="btn red" data-z="rstart">Start</button></div></div>
+    <button id="tapbtn" data-z="tap" style="display:block;margin:0 auto 14px;width:150px;height:150px;border-radius:50%;border:0;background:var(--green);color:#fff;font-size:22px;font-weight:800;box-shadow:0 6px 0 rgba(0,0,0,.25);cursor:pointer;transition:transform .08s">TAP</button>
+    ${r.res ? `<div class="card"><h3>${r.res.hits} of 16 beats hit</h3><p>${Math.abs(r.res.mean) < 25 ? "Your timing is centred on the beat." : `On average you were ${Math.abs(r.res.mean)} ms ${r.res.mean < 0 ? "early (rushing)" : "late (dragging)"}.`} ${r.res.sd < 35 ? "Very consistent." : `Spread ±${r.res.sd} ms: aim for under 35 ms.`}${r.res.extra ? ` ${r.res.extra} extra taps between beats.` : ""}</p><p class="note">${r.res.hits >= 15 && Math.abs(r.res.mean) < 30 && r.res.sd < 35 ? "Ready for the next stage." : "Repeat this stage until you hit 15+ beats with a spread under 35 ms."}</p></div>` : ""}`;
+  }
+  function view() {
+    const tabs = [["priest","My priest"],["learn","About"],["wereb","Wereb ወረብ"],["lib","Mergeta library"],["lab","Pitch lab"],["refs","On this phone"],["quiz","Ear check"],["rhythm","Aquaquam rhythm"]];
+    let b = z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
+    const micNote = hasMic() ? "" : `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>Live microphone is not available in this view.</b><p class="mute" style="margin:0">Record in the Voice Memos app, then use <b>Upload</b>; the app analyses the file. When this app is hosted on its own website, "Sing now" records live.</p></div>`;
+    return `<div class="seg">${tabs.map(t => `<button data-zt="${t[0]}" aria-pressed="${z.sub===t[0]}">${t[1]}</button>`).join("")}</div>${(z.sub === "lab" || z.sub === "refs" || ((z.sub === "lib" || z.sub === "wereb") && L2.line)) ? micNote : ""}${b}`;
+  }
+  function draw() { if (!root || !root.isConnected) return; const y = document.getElementById("main").scrollTop; root.innerHTML = view(); document.getElementById("main").scrollTop = y; }
+
+  // ---------- actions ----------
+  function refFor(key) {
+    if (key.startsWith("ex:")) { const ex = EX.find(e => e.id === key.slice(3)); return {contour:synthContour(ex.notes, BASE[z.voice]), absolute:!!ex.abs, ex, play:() => playNotes(ex.notes, BASE[z.voice]), dur:ex.notes.reduce((s,n) => s+n.d, 0)}; }
+    const r = z.refs.find(x => x.id === key.slice(4)); return r && {contour:r.contour, absolute:false, play:() => playBlob(r.blob), dur:r.contour.length ? r.contour[r.contour.length-1][0] : 5};
+  }
+  let curSrc = null;
+  async function playBlob(blob) { if (!blob) return; try { const A = audio(); if (curSrc) try { curSrc.stop(); } catch(e) {} const buf = await new Promise((res, rej) => { blob.arrayBuffer().then(ab => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); }); curSrc = A.createBufferSource(); curSrc.buffer = buf; curSrc.connect(A.destination); curSrc.start(); } catch(e) {} }
+  function setResult(key, ref, att, blob) {
+    const res = compare(ref.contour, att, ref.absolute); res.key = key; res.ex = ref.ex; res.blob = blob || null; z.res = res; z.guess = null; z.busy = ""; draw();
+  }
+  async function analyseFile(file, key) {
+    z.busy = "analysing:" + key; z.res = null; draw();
+    try { const buf = await decodeFile(file); const c = await contourFromBuffer(buf); setResult(key, refFor(key), c, file); }
+    catch(e) { z.busy = ""; z.res = {key, err:"Could not read that audio file (" + ((e && (e.message || e.name)) || "decode failed") + "). Try an .m4a, .mp3 or .wav recording."}; draw(); }
+  }
+  async function recAttempt(key) {
+    const ref = refFor(key); z.busy = key; z.res = null; draw();
+    const pts = [];
+    try {
+      const out = await recordLive(ref.dur + 1.5, (t, m) => { if (m != null) pts.push([t, m]); const pl = document.getElementById("livepl"), nt = document.getElementById("livenote"); if (pl && pts.length > 1) { const lo = Math.min(...pts.map(p => p[1])) - 1, hi = Math.max(...pts.map(p => p[1])) + 1; pl.setAttribute("points", pts.map(p => (p[0] / (ref.dur + 1.5) * 600).toFixed(1) + "," + (115 - (p[1] - lo) / (hi - lo) * 110).toFixed(1)).join(" ")); } if (nt) nt.textContent = m != null ? "Hearing " + nName(m) : "Listening…"; });
+      setResult(key, ref, out.contour, out.blob);
+    } catch(e) { z.micBlocked = true; z.busy = ""; alertBox("Microphone not available here (" + ((e && (e.message || e.name)) || "blocked") + "). Use Upload instead."); }
+  }
+  async function saveRef(contour, blob) {
+    const f = z.form;
+    if (contour.length < 10) { z.busy = ""; alertBox("No clear pitch in that recording. Try a quieter room and a closer phone."); return; }
+    const o = {id:String(Date.now()), name:f.name.trim() || "Reference " + (z.refs.length + 1), kind:f.kind, mode:f.mode, contour:contour.map(p => [Math.round(p[0]*1000)/1000, p[1] == null ? null : Math.round(p[1]*100)/100]), blob:blob || null, created:Date.now()};
+    await dbPut(o); z.refs = await dbAll(); z.refs.sort((a,b) => b.created - a.created); z.form.name = ""; z.busy = ""; draw();
+  }
+  function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
+
+  function onClick(e) {
+    const t = e.target.closest("[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    if (priestClick(t)) return;
+    if (libClick(t)) return;
+    const d = t.dataset;
+    if (d.zt) { if (d.zt !== z.sub && (d.zt === "wereb" || d.zt === "lib" || d.zt === "priest")) { L2.line = null; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } } z.sub = d.zt; z.res = null; return draw(); }
+    if (d.zv) { z.voice = d.zv; z.res = null; return draw(); }
+    if (d.zs) { z.rhythm.stage = +d.zs; z.rhythm.res = null; return draw(); }
+    if (d.zp) { z.rhythm.pat = +d.zp; z.rhythm.res = null; return draw(); }
+    if (d.zg !== undefined) { z.guess = +d.zg; const r = z.res, actual = r.absolute ? r.mean : r.end, act = Math.abs(actual) < (r.absolute ? 0.2 : 0.5) ? 0 : Math.sign(actual); z.calib.n++; if (act === z.guess) z.calib.ok++; try { localStorage.setItem("geez-zema-calib", JSON.stringify(z.calib)); } catch(e) {} return draw(); }
+    const a = d.z;
+    if (a === "listen") { const r = refFor(d.k); r && r.play(); }
+    if (a === "rec") recAttempt(d.k);
+    if (a === "stop" && live) live.stop = true;
+    if (a === "playme" && z.res) playBlob(z.res.blob);
+    if (a === "recref") { z.busy = "newref"; draw(); recordLive(60).then(o => { z.busy = "saving"; draw(); saveRef(o.contour, o.blob); }).catch(() => { z.micBlocked = true; z.busy = ""; draw(); }); }
+    if (a === "playref") { const r = z.refs.find(x => x.id === d.id); r && playBlob(r.blob); }
+    if (a === "delref") { if (z.pendingDel === d.id) { dbDel(d.id).then(async () => { z.refs = await dbAll(); z.pendingDel = null; draw(); }); } else { z.pendingDel = d.id; draw(); } }
+    if (a === "qstart") { z.quiz = {n:0, right:0, cents:200, msg:""}; quizNext(); draw(); quizPlay(); }
+    if (a === "qplay") quizPlay();
+    if (a === "qans" && z.quiz && z.quiz.n < 15) { const q = z.quiz, ok = +d.v === q.dir; q.last = ok; q.msg = ok ? "Correct" : `Not quite: it was ${q.dir > 0 ? "higher" : "lower"}.`; if (ok) { q.right++; q.cents = Math.max(5, q.cents * 0.7); } else q.cents = Math.min(400, q.cents * 1.6); q.n++; quizNext(); draw(); if (q.n < 15) setTimeout(quizPlay, 500); }
+    if (a === "rstart") { z.rhythm.res = null; draw(); runRhythm(); }
+    if (a === "tap") tap();
+    if (a === "termlesson" && window.__geezLesson) window.__geezLesson(TERMS);
+  }
+  function onChange(e) {
+    const t = e.target;
+    if (z.sub === "priest" && priestChange(t, e)) return;
+    if (libChange(t, e)) return;
+    if (t.id === "zname") z.form.name = t.value; if (t.id === "zkind") z.form.kind = t.value; if (t.id === "zmode") z.form.mode = t.value;
+    if (e.type !== "change") return;
+    if (t.dataset && t.dataset.zfile && t.files[0]) analyseFile(t.files[0], t.dataset.zfile);
+    if (t.dataset && t.dataset.zref && t.files[0]) { const file = t.files[0]; z.busy = "saving"; draw(); decodeFile(file).then(contourFromBuffer).then(c => saveRef(c, file)).catch(() => { z.busy = ""; alertBox("Could not read that audio file. Try .m4a, .mp3 or .wav."); }); }
+  }
+  document.addEventListener("keydown", e => { if (e.code === "Space" && z.rhythm.run) { e.preventDefault(); tap(); } });
+
+  return {
+    terms: TERMS,
+    mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs") draw(); }); },
+    open(sub) { z.sub = sub || "learn"; },
+    _test: {yin, midi, compare, synthContour, EX, BASE}
+  };
+})();
