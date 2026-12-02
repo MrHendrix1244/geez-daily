@@ -578,7 +578,7 @@ var ZEMA = (function(){
   const Q = {sel:null, rec:"", busy:"", msg:"", res:null, attBlob:null, attFile:null, nameDraft:null};
   try { Q.sel = localStorage.getItem("geez-q-sel") || null; } catch(e) {}
   const qSave = () => { try { if (Q.sel) localStorage.setItem("geez-q-sel", Q.sel); else localStorage.removeItem("geez-q-sel"); } catch(e) {} };
-  const shared = () => !!(L2.ready && L2.db);
+  const shared = () => false; // sharing with a priest now happens in the teaching hub (social.js)
   function chants() {
     const out = [];
     if (shared()) L2.lines.filter(l => l.kind === "teacher").forEach(l => out.push({id:"s:" + l.id, lineId:l.id, title:l.title || "Chant", by:l.teacher || "", shared:true, created:l.created || 0, text:l.text || ""}));
@@ -728,7 +728,9 @@ var ZEMA = (function(){
     const status = (z.micBlocked ? micHelp() : "") + (Q.busy ? `<div class="card" style="display:flex;gap:10px;align-items:center"><span class="qspin"></span>${esc(Q.busy)}</div>` : "") + (Q.msg ? `<div class="card" style="background:var(--bad)">${esc(Q.msg)}</div>` : "");
     const more = [["learn","About zema & aquaquam"],["wereb","Werebs"],["lib","Mergeta library"],["lab","Pitch warm-ups"],["quiz","Ear check"],["rhythm","Aquaquam rhythm"],["refs","Saved on this phone"]];
     hookFeedback();
-    return picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+    const S = window.SOCIAL, priest = S && S.isPriest(), tc = S ? S.teachCount() : 0;
+    const teachCard = `<button class="card qcard" data-goteach="1" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--green);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--green);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">${priest ? "✣" : "♪"}</span><span style="flex:1"><b style="font-size:18px">${priest ? "Priest dashboard" : "Learn with a priest"}</b><br><span class="note">${priest ? "Students, requests, classes, lessons and feedback" : "Find a priest, get lessons and voice feedback"}</span></span><span class="tcount" ${tc ? "" : "hidden"} style="background:var(--red);color:#fff;border-radius:99px;padding:2px 9px;font-weight:800">${tc}</span><span style="color:var(--mute);font-size:22px">›</span></button>`;
+    return teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   function qClick(t) {
     const d = t.dataset;
@@ -1017,7 +1019,33 @@ var ZEMA = (function(){
   }
   document.addEventListener("keydown", e => { if (e.code === "Space" && z.rhythm.run) { e.preventDefault(); tap(); } });
 
+  // ---------- engine shared with the teaching screens (social.js) ----------
+  async function compareFiles(ref, att, text) { // ref: Blob or URL of the priest's recording; att: the student's Blob
+    const rbuf = ref instanceof Blob ? await decodeFile(ref) : await (async () => { const ab = await (await fetch(ref)).arrayBuffer(), A = audio(); return await new Promise((res, rej) => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); })();
+    const sbuf = await decodeFile(att), refC = await contourFromBuffer(rbuf), attC = await contourFromBuffer(sbuf);
+    if (refC.length < 20) throw new Error("The priest's recording has no clear singing to compare with");
+    const r = detailed(refC, attC); if (r.err) throw new Error(r.err);
+    let words = null; try { if (window.WORDS) { words = WORDS.compare(rbuf.getChannelData(0), rbuf.sampleRate, sbuf.getChannelData(0), sbuf.sampleRate, text || ""); words.text = text || ""; if (words.ratio > 0.88 && r.score >= 80) words = {err:"Voices too different to compare words"}; } } catch(e) { words = null; }
+    const wScore = !words || words.err ? null : words.ratio > 0.88 ? 0 : Math.max(30, 100 - 25 * words.spans.length);
+    r.words = words; r.wScore = wScore; r.match = Math.round(wScore == null ? r.overall : r.overall * 0.85 + wScore * 0.15);
+    return r;
+  }
+  const summary = r => ({match:r.match, melody:r.score, rhythm:r.rhythm, orn:r.orn, key:r.key, words:r.words && !r.words.err ? (r.words.ratio > 0.88 ? "different words" : r.words.spans.length ? r.words.spans.length + " place(s) differ" : "all matched") : ""});
+  function resultHTML(r) {
+    const tips = detailFeedback(r).filter(t => !/follows the reference closely/.test(t)).slice(0, 3);
+    return `<div style="display:grid;justify-items:center;text-align:center">${ring(r.match)}<b style="font-size:18px">${verdict(r.match)}</b></div>
+      <div style="margin:14px 0 6px">${bar("Tone (melody)", r.score)}${bar("Rhythm", r.rhythm)}${bar("Ornaments", r.orn)}${bar("Pitch level", r.key)}${r.wScore != null ? bar("Words", r.wScore) : ""}</div>
+      ${plot(r).split("reference").join("priest")}${tips.length ? `<ul style="padding-left:20px;margin:10px 0">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}`;
+  }
+  async function recordFile(seconds, onTick) { // live recording → File (stop with stopRecording)
+    const pts = [];
+    const out = await recordLive(seconds, (t, m) => { if (m != null) pts.push([t, m]); onTick && onTick(t, m); });
+    if (!out.blob) throw new Error("This phone could not save the recording");
+    const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : "m4a";
+    const f = new File([out.blob], "recording." + ext, {type:out.blob.type || "audio/mp4"}); f.contour = out.contour; f.dur = out.contour.length ? out.contour[out.contour.length - 1][0] : 0; return f;
+  }
   return {
+    engine:{compareFiles, summary, resultHTML, recordFile, stopRecording:() => { if (live) live.stop = true; }, recording:() => !!live, noteName:nName, mic:() => hasMic(), micFail:e => { micFail(e); return micHelp(); }},
     terms: TERMS,
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },

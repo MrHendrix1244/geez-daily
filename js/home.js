@@ -9,7 +9,7 @@ var HOME = (function(){
   let root = null, io = null;
   try { H.cat = localStorage.getItem("geez-home-cat") || "all"; } catch(e) {}
   const acct = () => (window.GEEZ_ACCOUNT ? GEEZ_ACCOUNT.state() : {});
-  const canAdd = () => { const a = acct(); return a.admin || (window.CHAT && CHAT.api && CHAT.api.ready() && CHAT.api.isTeacher()); };
+  const canAdd = () => { const a = acct(); return a.admin || (window.SOCIAL && SOCIAL.isPriest()) || (window.CHAT && CHAT.api && CHAT.api.ready() && CHAT.api.isTeacher()); };
   function ytId(u) { const m = String(u || "").trim().match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/); return m ? m[1] : (/^[A-Za-z0-9_-]{11}$/.test(String(u || "").trim()) ? String(u).trim() : ""); }
   // Links from any platform that offers an official embed player. Returns null if the link isn't recognised.
   function parseLink(raw) {

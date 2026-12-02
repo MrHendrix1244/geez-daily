@@ -252,13 +252,16 @@ function msgSummary() {
   if (!c.total) return "Talk with your priest and classmates; send recordings for review.";
   return [c.inbox && c.inbox + " recording" + (c.inbox > 1 ? "s" : "") + " to review", c.reviews && c.reviews + " new review" + (c.reviews > 1 ? "s" : ""), c.dm && c.dm + " direct message" + (c.dm > 1 ? "s" : ""), c.chat && c.chat + " group message" + (c.chat > 1 ? "s" : "")].filter(Boolean).join(" · ");
 }
-const vMsg = () => `<div id="chatRoot"></div>`;
-const VIEWS = {msg:vMsg, today:vToday, learn:vLearn, zema:vZema, cal:vCal, lib:vLib, theo:vTheo};
+const vMsg = () => window.SOCIAL ? `<div id="socialRoot"></div>` : `<div id="chatRoot"></div>`;
+const vTeach = () => `<div id="teachRoot"></div>`;
+const VIEWS = {teach:vTeach, msg:vMsg, today:vToday, learn:vLearn, zema:vZema, cal:vCal, lib:vLib, theo:vTheo};
 function render(keep) {
   stats(); const y = $("main").scrollTop;
   $("view").innerHTML = VIEWS[tab]();
   const zr = $("zemaRoot"); if (zr && window.ZEMA) ZEMA.mount(zr);
   const cr = $("chatRoot"); if (cr && window.CHAT) CHAT.mount(cr);
+  const sr = $("socialRoot"); if (sr && window.SOCIAL) SOCIAL.mountMessages(sr);
+  const tr = $("teachRoot"); if (tr && window.SOCIAL) SOCIAL.mountTeach(tr);
   $("main").classList.toggle("feedmode", tab === "today");
   if (tab !== "today" && window.HOME) HOME.stop();
   const hr = $("homeRoot"); if (hr && window.HOME) HOME.mount(hr);
@@ -422,7 +425,12 @@ const h0 = (location.hash || "").slice(1); if (VIEWS[h0]) tab = h0;
 window.addEventListener("hashchange", () => { const x = location.hash.slice(1); if (VIEWS[x] && x !== tab) { tab = x; render(); } });
 render();
 $("msgBtn").addEventListener("click", () => go("msg"));
-if (window.CHAT) {
+window.__geezGo = t => go(t);
+document.addEventListener("click", e => { if (e.target.closest("[data-goteach]")) go("teach"); });
+if (window.SOCIAL) {
+  SOCIAL.onBadge(n => { const b = $("msgBadge"); if (b) { b.hidden = !n; b.textContent = n > 99 ? "99+" : n; } try { document.title = (n ? "(" + n + ") " : "") + "Ge'ez Daily"; } catch(e) {} const z = document.querySelector("[data-goteach] .tcount"); if (z) { const c = SOCIAL.teachCount(); z.hidden = !c; z.textContent = c; } });
+  setTimeout(() => SOCIAL.start(), 300);
+} else if (window.CHAT) {
   CHAT.onBadge(c => { const b = $("msgBadge"); if (b) { b.hidden = !c.total; b.textContent = c.total > 99 ? "99+" : c.total; } const t = $("todayMsg"); if (t) { t.textContent = msgSummary(); t.style.color = c.total ? "var(--red)" : ""; t.style.fontWeight = c.total ? "700" : ""; } });
   setTimeout(() => CHAT.init(), 300);
 }
