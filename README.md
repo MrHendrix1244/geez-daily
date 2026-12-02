@@ -33,6 +33,18 @@ Pick one:
 ### 4. Supabase sign-in settings
 In Supabase open **Authentication → URL Configuration** and set **Site URL** to your app's address from step 3. This makes the confirmation and password-reset emails link back to the app.
 
+### 5. Database updates
+Run each file in `supabase/` named `update-…` in number order (SQL Editor → New query → paste → Run). Each is safe to run twice.
+
+### 6. Voice and video calls (Cloudflare TURN)
+Calls work device to device. About 1 in 5 connections (mostly on mobile data) cannot connect directly and need a relay (TURN server). The app gets relay passwords from a small Supabase function, so the Cloudflare key never reaches the phone.
+1. Run `supabase/update-6-calls.sql` (step 5).
+2. Cloudflare dashboard → **Realtime → TURN Server → Create**. Note the **Turn Token ID** and **API Token**.
+3. Supabase → **Edge Functions → Secrets** → add `CF_TURN_KEY_ID` (the Turn Token ID) and `CF_TURN_API_TOKEN` (the API Token).
+4. Supabase → **Edge Functions → Deploy a new function → Via Editor**, name it `turn`, paste `supabase/functions/turn/index.ts`, **Deploy**.
+
+Without step 2–4, calls still work on most Wi-Fi networks but can fail on mobile data.
+
 ## Installing on an iPhone
 Open the app's address in **Safari** → **Share** → **Add to Home Screen**. Open it from the new icon, tap the message button (top right) → **Sign in or join** → create an account → confirm the email → sign in → enter the join code.
 
@@ -45,4 +57,5 @@ Open the app's address in **Safari** → **Share** → **Add to Home Screen**. O
 ## Known limits
 - Zema scoring and the word check were tested with generated voices, not yet with real singers.
 - Phone notifications when the app is closed are not built yet. The app shows a badge and an in-app alert while it is open.
-- Direct messages are hidden from other users' screens, but administrators and the database owner can read all data.
+- Private messages (update-5) can only be read by the people in the conversation; the database owner (whoever has the Supabase login) can still read stored data. Call sound and video are not stored.
+- Calls only ring while the other person has the app open; group calls are limited to 6 people.

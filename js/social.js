@@ -38,6 +38,7 @@ var SOCIAL = (function(){
       people.filter(p => p.avatar_url).forEach(p => window.__mediaUrl && window.__mediaUrl(p.avatar_url).catch(() => {}));
     } catch(e) { S.failed = /relation|does not exist|schema cache/i.test((e && e.message) || "") ? "setup" : "error"; S.failedMsg = (e && e.message) || ""; }
     S.loading = false; counts(); redraw();
+    if (S.ready && !S.failed && S.me && window.CALLS) CALLS.init();
   }
   async function start() {
     if (S.started) return; S.started = true;
@@ -101,7 +102,7 @@ var SOCIAL = (function(){
   const convMembers = c => S.members.filter(m => m.conversation_id === c).map(m => m.user_id);
   const convTitle = c => { const v = S.convs.find(x => x.id === c); if (!v) return "Chat"; if (v.kind === "class") { const k = S.classes.find(x => x.id === v.class_id); return k ? k.name : "Class"; } const o = convMembers(c).find(u => u !== S.uid); return P(o).display_name; };
   const convOther = c => convMembers(c).find(u => u !== S.uid);
-  const preview = m => !m ? "" : m.kind === "voice" ? "Voice message" : m.kind === "photo" ? "Photo" : m.kind === "lesson" ? "📖 " + m.body : m.body;
+  const preview = m => !m ? "" : m.kind === "voice" ? "Voice message" : m.kind === "photo" ? "Photo" : m.kind === "lesson" ? "📖 " + m.body : m.kind === "call" ? ((m.meta || {}).kind === "video" ? "🎥 " : "📞 ") + m.body : m.body;
   function vInbox() {
     const qs = S.m.search.trim().toLowerCase();
     if (qs) {
@@ -132,6 +133,7 @@ var SOCIAL = (function(){
       let body = esc(m.body), media = false;
       if (m.kind === "voice") { media = true; body = `<button class="ig-voice" data-splay="${esc(m.media_url)}"><span class="ig-play">▶</span><span class="ig-bars">${bars(m.id)}</span><span style="font-size:13px;opacity:.85">${mmss(m.dur || 0)}</span></button>`; }
       if (m.kind === "photo") { media = true; const u = window.__mediaUrlNow ? window.__mediaUrlNow(m.media_url) : ""; body = `<img class="ig-photo" data-msrc="${esc(m.media_url)}" ${u ? `src="${esc(u)}"` : ""} alt="Photo" data-sview="${esc(m.media_url)}">`; }
+      if (m.kind === "call") { const mt = m.meta || {}, missed = mt.status !== "ended"; body = `<span style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:${missed ? "rgba(224,36,59,.15)" : "rgba(255,255,255,.18)"}">${mt.kind === "video" ? "🎥" : "📞"}</span><span><b>${esc(m.body)}</b>${window.CALLS ? `<br><span style="text-decoration:underline;cursor:pointer" data-scall="${mt.kind === "video" ? "video" : "audio"}">Call back</span>` : ""}</span></span>`; }
       if (m.kind === "lesson") body = `📖 <b>New lesson:</b> ${esc(m.body)}<br><span style="text-decoration:underline;cursor:pointer" data-sopenlesson="${esc((m.meta || {}).lesson || "")}">Open in Zema</span>`;
       const r = S.reacts.filter(x => x.message_id === m.id);
       h += `${cls && !mine && first ? `<div class="note" style="margin:0 0 2px 50px">${esc(P(m.sender_id).display_name)}</div>` : ""}<div class="ig-line ${mine ? "mine" : ""}">${!mine ? (last ? `<span data-sperson="${esc(m.sender_id)}" style="cursor:pointer">${avatar(m.sender_id, 30)}</span>` : `<span style="width:30px;flex:none"></span>`) : ""}<div class="ig-b ${mine ? "mine" : ""} ${media ? "media" : ""} ${first ? "first" : ""} ${last ? "last" : ""}" data-msg="${esc(m.id)}" data-mine="${mine ? 1 : ""}">${body}</div></div>${r.length ? `<div class="ig-rx ${mine ? "mine" : ""}">${[...new Set(r.map(x => x.emoji))].join("")}${r.length > 1 ? `<span>${r.length}</span>` : ""}</div>` : ""}`;
@@ -148,6 +150,7 @@ var SOCIAL = (function(){
     return `<div class="ig-top"><button class="ig-ic" data-sback="1" aria-label="Back">‹</button>${cls ? avatar(c, 36, false, true) : `<span data-sperson="${esc(other)}" style="cursor:pointer">${avatar(other, 36)}</span>`}<span style="flex:1;min-width:0" ${cls ? "" : `data-sperson="${esc(other)}"`}><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(convTitle(c))}</b><span class="note">${cls ? convMembers(c).length + " members" : "@" + esc(P(other).username)}</span></span>
       ${window.CALLS ? `<button class="ig-ic" data-scall="audio" aria-label="Voice call" style="font-size:20px">📞</button><button class="ig-ic" data-scall="video" aria-label="Video call" style="font-size:20px">🎥</button>` : ""}</div>
       ${S.m.note ? `<div class="card" style="background:var(--bad);margin:8px 0">${esc(S.m.note)}</div>` : ""}
+      <div id="s_callbar">${window.CALLS && !blocked ? CALLS.banner(c) : ""}</div>
       <div id="s_list" class="ig-list">${vThreadBody()}</div>${S.m.busy ? `<p class="note" style="text-align:right">${esc(S.m.busy)}</p>` : ""}
       ${blocked ? `<p class="note" style="text-align:center">You blocked this person. Unblock them from their profile to message again.</p>` : S.m.vr ? `<div class="ig-comp"><button class="ig-ic" data-s="vcancel" style="color:var(--red)">✕</button><div style="flex:1;display:flex;align-items:center;gap:10px;background:var(--card);border-radius:22px;padding:10px 14px"><span class="ig-dot"></span><b id="s_vtime">0:00</b><span class="note">Recording…</span></div><button class="ig-send" data-s="vsend">➤</button></div>`
       : `<div class="ig-comp"><label class="ig-ic" style="cursor:pointer" aria-label="Send a photo"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12.5" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg><input type="file" accept="image/*" class="vh" data-sphoto="1"></label><textarea id="s_text" rows="1" placeholder="Message…" aria-label="Message"></textarea><button class="ig-ic" data-s="vstart" id="s_mic" aria-label="Voice message"><svg width="22" height="22" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="ig-send" data-s="send" id="s_send" hidden aria-label="Send">➤</button></div>`}
@@ -162,7 +165,7 @@ var SOCIAL = (function(){
   function drawM() {
     if (!mRoot || !mRoot.isConnected) return;
     const a = document.activeElement;
-    if (S.m.view === "thread" && document.getElementById("s_list") && !S.m.vr) { const l = document.getElementById("s_list"), mm = document.getElementById("main"), atEnd = !mm || mm.scrollHeight - mm.scrollTop - mm.clientHeight < 160; l.innerHTML = vThreadBody(); markRead(); imgs(mRoot); if (atEnd) endScroll(); return; }
+    if (S.m.view === "thread" && document.getElementById("s_list") && !S.m.vr) { const l = document.getElementById("s_list"), mm = document.getElementById("main"), atEnd = !mm || mm.scrollHeight - mm.scrollTop - mm.clientHeight < 160; l.innerHTML = vThreadBody(); const cb = document.getElementById("s_callbar"); if (cb && window.CALLS) cb.innerHTML = CALLS.banner(S.m.conv); markRead(); imgs(mRoot); if (atEnd) endScroll(); return; }
     if (a && mRoot.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== "file" && a.id !== "s_search") { clearTimeout(drawM.t); drawM.t = setTimeout(drawM, 800); return; }
     const pos = a && a.id === "s_search" ? a.selectionStart : null;
     mRoot.innerHTML = vMessages(); imgs(mRoot);
@@ -417,7 +420,7 @@ var SOCIAL = (function(){
     ["touchend","touchmove","touchcancel"].forEach(ev => el.addEventListener(ev, () => { if (pressT) { clearTimeout(pressT); pressT = null; } }, {passive:true}));
   }
   return {
-    start, counts, onBadge(fn) { badgeFn = fn; },
+    start, counts, redraw:() => redraw(), onBadge(fn) { badgeFn = fn; },
     mountMessages(el) { mRoot = el; bind(el); drawM(); },
     mountTeach(el) { tRoot = el; bind(el); drawT(); },
     isPriest, ready:() => S.ready && !S.failed && !!S.me, me:() => S.me, uid:() => S.uid, person:P, teachCount:() => S.tcount || 0, _S:S

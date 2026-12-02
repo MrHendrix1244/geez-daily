@@ -1,11 +1,11 @@
 // Offline support. App files: network first (so updates arrive), cache when offline.
 // Fonts: cache first. Supabase (messages, recordings) is never cached here.
-const VERSION = "geez-daily-v13";
+const VERSION = "geez-daily-v14";
 const SHELL = [
   "./", "./index.html", "./config.js", "./manifest.webmanifest",
   "./vendor/supabase.js",
   "./js/backend.js", "./js/data.js", "./js/content.js", "./js/theo.js", "./js/art.js",
-  "./js/words.js", "./js/zema.js", "./js/chat.js", "./js/social.js", "./js/home.js", "./js/app.js",
+  "./js/words.js", "./js/zema.js", "./js/chat.js", "./js/social.js", "./js/calls.js", "./js/home.js", "./js/app.js",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"
 ];
 self.addEventListener("install", e => {
