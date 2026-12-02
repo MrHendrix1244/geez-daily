@@ -84,7 +84,11 @@ async function sendOne(s: Sub, data: unknown, keys: { pub: string; priv: JsonWeb
 
 if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
-  const url = Deno.env.get("SUPABASE_URL") || "", service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const url = Deno.env.get("SUPABASE_URL") || "";
+  // server key: newer projects provide SUPABASE_SECRET_KEYS ({"default":"sb_secret_..."}), older ones SUPABASE_SERVICE_ROLE_KEY
+  let service = "";
+  try { const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}"); service = k.default || Object.values(k)[0] || ""; } catch (_) { /* not set */ }
+  if (!service) service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const apikey = req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "", auth = req.headers.get("Authorization") || "";
   if (!url || !service) return json({ error: "server not configured" }, 500);
   if (!/^Bearer .+/.test(auth)) return json({ error: "sign in first" }, 401);
