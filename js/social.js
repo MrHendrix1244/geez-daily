@@ -499,6 +499,10 @@ var SOCIAL = (function(){
     start, counts, redraw:() => redraw(), onBadge(fn) { badgeFn = fn; },
     mountMessages(el) { mRoot = el; bind(el); drawM(); },
     mountTeach(el) { tRoot = el; bind(el); drawT(); },
+    async sendVoiceTo(other, file, text) { // Practice Studio → a voice message to one's priest
+      const {data:conv, error} = await S.sb.rpc("start_dm", {other}); if (error) throw error;
+      const r = await S.sb.from("messages").insert({conversation_id:conv, kind:"voice", body:(text || "").slice(0, 200), media_url:await up(file), dur:Math.round(file.dur || 0)}).select().single();
+      if (r.error) throw r.error; if (window.PUSH) PUSH.notify("msg", r.data.id); load(); },
     isPriest, ready:() => S.ready && !S.failed && !!S.me, me:() => S.me, uid:() => S.uid, person:P, teachCount:() => S.tcount || 0, _S:S
   };
 })();

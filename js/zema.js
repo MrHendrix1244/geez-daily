@@ -946,6 +946,7 @@ var ZEMA = (function(){
   }
   function view() {
     if (z.sub === "practice") return vPractice();
+    if (z.sub === "studio" && window.STUDIO) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button><h2 style="margin:8px 0 12px">My takes</h2>` + STUDIO.view();
     if (z.sub === "known" && window.ZKNOWN) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button>` + ZKNOWN.view();
     const names = {modes:"Hear the modes", signs:"Yared's signs", priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
     let b = z.sub === "modes" && window.ZTRAIN ? ZTRAIN.vModes() : z.sub === "signs" && window.ZTRAIN ? ZTRAIN.vSigns() : z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
@@ -1005,9 +1006,10 @@ var ZEMA = (function(){
   function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
 
   function onClick(e) {
-    const t = e.target.closest("[data-zm],[data-zk],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    const t = e.target.closest("[data-zm],[data-zk],[data-st],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
     if (z.sub === "practice" && (qClick(t) || fbClick(t))) return;
     if (z.sub === "known" && window.ZKNOWN && ZKNOWN.click(t)) return;
+    if (z.sub === "studio" && window.STUDIO && t.dataset.st != null) { STUDIO.click(t); return; }
     if ((z.sub === "modes" || z.sub === "signs") && window.ZTRAIN && ZTRAIN.click(t)) return;
     if (priestClick(t)) return;
     if (libClick(t)) return;

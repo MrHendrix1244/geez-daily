@@ -36,7 +36,49 @@ var ZKNOWN = (function(){
   }
   function todayIdx(C) { const e = ethToday(), m = MONTHS[e.month - 1], gi = C.groups.findIndex(g => g[0].startsWith(m) && /yearly/.test(g[0])), ii = gi < 0 ? -1 : C.groups[gi][1].findIndex(x => x[0].startsWith(m + " " + e.day + " ")); return gi >= 0 && ii >= 0 ? [gi, ii] : null; }
   function applyToday(C) { K.wantToday = false; const t = todayIdx(C); if (t) { K.g = t[0]; K.i = t[1]; K.ph = 0; K.res = null; save(); } }
-  function item() { const C = K.cats[K.cat]; if (!C) return null; const g = C.groups[K.g]; if (!g) return null; const it = g[1][K.i]; if (!it) return null; return {C, g:g[0], title:it[0], url:/^https?:/.test(it[1]) ? it[1] : C.base + it[1], dur:it[2], o:it[3], ph:it[4], k:it[5]}; }
+  function item() { const C = K.cats[K.cat]; if (!C) return null; const g = C.groups[K.g]; if (!g) return null; const it = g[1][K.i]; if (!it) return null; const url = /^https?:/.test(it[1]) ? it[1] : C.base + it[1], tx = textRow(url), tph = tx && tx.status === "published" && tx.lines.length ? tx.lines.map(l => [l.t0, l.t1]) : null; return {C, g:g[0], title:it[0], url, dur:it[2], o:it[3], ph:tph || it[4], auto:it[4], k:it[5]}; }
+  // ---------- words and line timings (update-12: zema_texts), written by priests, published by a verified priest ----------
+  const sb = () => window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().signedIn && GEEZ_ACCOUNT.sb;
+  const TX = {};
+  function textRow(url) {
+    if (TX[url] !== undefined) return TX[url] && TX[url].row;
+    TX[url] = null; if (!sb()) return null;
+    sb().from("zema_texts").select("*").eq("item_key", url).maybeSingle().then(async ({data, error}) => {
+      if (error) { TX[url] = {row:null, missing:/zema_texts|relation|schema/i.test(error.message)}; return; }
+      let who = ""; if (data && data.status === "published") { const r = await sb().rpc("zema_text_reviewer", {k:url}); who = r.data || ""; }
+      TX[url] = {row:data, who}; if (data) redraw();
+    }).catch(() => {});
+    return null;
+  }
+  const me = () => (window.SOCIAL && SOCIAL.me && SOCIAL.me()) || {};
+  const isAdmin = () => !!(window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().admin);
+  const canEdit = () => isAdmin() || me().role === "priest", canPublish = () => isAdmin() || (me().role === "priest" && me().verified);
+  function textBox(it) {
+    const t = TX[it.url], row = t && t.row;
+    if (K.edit && K.edit.url === it.url) return editor(it);
+    if (!row || !row.lines.length || (row.status !== "published" && !canEdit())) return canEdit() && sb() ? `<button class="btn ghost" data-zk="edittext" style="min-height:38px;margin:8px 0 0">✎ Add the words and line timings</button>` : "";
+    return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">Words</b><span class="note">${row.status === "published" ? "✓ Reviewed by " + esc(t.who || "a priest") : "Draft, not yet reviewed"}</span></div>
+      <div id="zk_lines" style="display:grid;gap:2px;margin-top:6px">${row.lines.map((l, i) => `<button data-zk="ph" data-v="${i}" id="zkl-${i}" style="text-align:left;border:0;border-radius:10px;padding:6px 8px;cursor:pointer;color:var(--ink);background:${i === K.ph ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"}"><span class="gz" style="font-size:18px;line-height:1.5">${esc(l.g || "…")}</span>${l.en ? `<br><span class="note">${esc(l.en)}</span>` : ""}</button>`).join("")}</div>
+      ${row.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(row.source)}</p>` : ""}${canEdit() ? `<button class="btn ghost" data-zk="edittext" style="min-height:36px;margin-top:6px">✎ Edit</button>` : ""}</div>`;
+  }
+  function editor(it) {
+    const E = K.edit, n = v => (Math.round(v * 100) / 100).toFixed(2);
+    return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:12px"><b>Words and line timings</b><p class="note" style="margin:2px 0 8px">Start from the automatic line breaks. Type the words of each line exactly as sung, nudge the start and end until ▶ plays just that line, then save. ${canPublish() ? "Publishing shows it to everyone with your name as reviewer." : "A verified priest or the admin must review and publish it before students see it."}</p>
+      ${E.lines.map((l, i) => `<div style="border-top:1px solid var(--line);padding:8px 0"><div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap"><b style="min-width:52px">Line ${i + 1}</b><button class="chip" data-zk="nudge" data-i="${i}" data-f="t0" data-v="-0.25">−</button><span class="note" style="font-variant-numeric:tabular-nums">${n(l.t0)}</span><button class="chip" data-zk="nudge" data-i="${i}" data-f="t0" data-v="0.25">+</button><span class="note">to</span><button class="chip" data-zk="nudge" data-i="${i}" data-f="t1" data-v="-0.25">−</button><span class="note" style="font-variant-numeric:tabular-nums">${n(l.t1)}</span><button class="chip" data-zk="nudge" data-i="${i}" data-f="t1" data-v="0.25">+</button><button class="chip" data-zk="eplay" data-i="${i}">▶</button><button class="chip" data-zk="esplit" data-i="${i}" title="Split this line in two">✂</button>${E.lines.length > 1 ? `<button class="chip" data-zk="edel" data-i="${i}" title="Join with the next line">⤵</button>` : ""}</div>
+        <input class="gz" data-zkt="g" data-i="${i}" value="${esc(l.g || "")}" placeholder="Ge'ez words of line ${i + 1}" style="width:100%;font-size:18px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-top:6px">
+        <input data-zkt="en" data-i="${i}" value="${esc(l.en || "")}" placeholder="English (optional)" style="width:100%;font-size:15px;padding:7px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin-top:4px"></div>`).join("")}
+      <input data-zkt="source" value="${esc(E.source || "")}" placeholder="Where the words come from (book, page)" style="width:100%;font-size:15px;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);margin:6px 0">
+      ${E.msg ? `<p class="note" style="color:var(--red)">${esc(E.msg)}</p>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-zk="esave" data-v="draft">Save draft</button>${canPublish() ? `<button class="btn" data-zk="esave" data-v="published">Publish</button>` : ""}<button class="btn ghost" data-zk="ecancel">Cancel</button></div></div>`;
+  }
+  async function saveText(it, status) {
+    const E = K.edit; if (E.lines.some(l => !(l.g || "").trim()) && status === "published") { E.msg = "Every line needs its words before publishing."; return redraw(); }
+    const cat = ((K.idx && K.idx.cats.find(c => c.cat === K.cat)) || {}).cat || K.cat;
+    const row = {item_key:it.url, cat, title:it.title.slice(0, 300), lines:E.lines.map(l => ({t0:+l.t0.toFixed(2), t1:+l.t1.toFixed(2), g:(l.g || "").trim().slice(0, 400), en:(l.en || "").trim().slice(0, 400)})), source:(E.source || "").slice(0, 500), status};
+    const {data, error} = await sb().from("zema_texts").upsert(row, {onConflict:"item_key"}).select().maybeSingle();
+    if (error) { E.msg = /zema_texts|relation/i.test(error.message) ? "This needs the database update (update-12)." : error.message; return redraw(); }
+    K.edit = null; delete TX[it.url]; textRow(it.url); K.msg = data && data.status === "published" ? "" : "Saved as a draft. A verified priest or the admin can now review and publish it."; redraw();
+  }
   async function contourOf(it) { // full trimmed contour of the item, decoded
     const key = K.cat + "-" + it.k[0];
     if (!K.chunks[key]) K.chunks[key] = getJSON("data/zema/" + key + ".json");
@@ -77,6 +119,7 @@ var ZKNOWN = (function(){
     const H = hist();
     h += `<div class="card qcard"><div class="gz" style="font-size:19px;font-weight:700;line-height:1.4">${esc(it.title)}</div><div class="note">${esc(it.g)} · ${it.dur >= 299 ? "over 5 min · lines from the first 5 min" : mmss(it.dur)} · ${it.ph.length} line${it.ph.length === 1 ? "" : "s"}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px">${it.ph.map((p, k) => { const s = (H[it.url + "#" + k] || []); const n = s.length; return `<button data-zk="ph" data-v="${k}" style="padding:8px 10px;border-radius:10px;border:2px solid ${k === K.ph ? "var(--red)" : "var(--line)"};background:${k === K.ph ? "var(--bg)" : "var(--card)"};color:var(--ink);cursor:pointer;font-weight:700;min-width:58px">Line ${k + 1}<br><span class="note" style="font-weight:500">${n ? "✓ " + n + "×" : mmss(p[0])}</span></button>`; }).join("")}</div>
+      ${textBox(it)}
       <div id="zk_ref">${K.refHtml && K.refFor === hkey(it) ? K.refHtml : ""}</div>
       ${abControls(it)}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost" data-zk="prev" ${K.ph ? "" : "disabled"} aria-label="Previous line" style="min-width:48px">‹</button><button class="btn" data-zk="listen" style="flex:1">${A().playing("zk") ? "■ Stop" : "▶ " + (abOn(it) ? "Play the marked part" : "Listen to line " + (K.ph + 1))}</button><button class="btn ghost" data-zk="next" ${K.ph < it.ph.length - 1 ? "" : "disabled"} aria-label="Next line" style="min-width:48px">›</button></div>
@@ -100,6 +143,7 @@ var ZKNOWN = (function(){
     const s = (hist()[hkey(it)] || []).slice(-8), prev = s.length > 1 ? Math.max(...s.slice(0, -1).map(x => x.s)) : null;
     return `${A().observe(r, {who:"the recording", prev, part:i => r.qt ? `data-zk="part" data-a="${(r.lead || 0) + r.qt[i][0]}" data-b="${(r.lead || 0) + r.qt[i][1]}"` : ""})}
       ${s.length > 1 ? `<div class="note">Attempts on this line: ${s.length}. Your own ear and your teacher matter more than the app's estimate.</div>` : ""}
+      ${K.blob ? `<button class="btn ghost" data-zk="keep" style="margin-top:8px" ${K.kept === K.blob ? "disabled" : ""}>${K.kept === K.blob ? "✓ Kept in My takes" : "💾 Keep this take"}</button>` : ""}
       ${rateBox(it)}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" data-zk="${K.lastMode === "echo" ? "echo" : "rec"}">Try again</button>${K.blob ? `<button class="btn ghost" data-zk="me">${A().playing("zkme") ? "■ Stop" : "▶ Hear yourself"}</button><button class="btn ghost" data-zk="cmp">${A().playing("zkcmp") || A().playing("zkme2") ? "■ Stop" : "▶ Recording, then you"}</button>` : ""}${K.ph < it.ph.length - 1 ? `<button class="btn" data-zk="next">Next line ›</button>` : ""}</div></div>`;
   }
@@ -164,7 +208,8 @@ var ZKNOWN = (function(){
     media(it, "whole chant");
     A().playSrc(it.url, "zkall", from || 0, null, {rate:K.rate, onEnd:() => savePos(it.url, 0)}).then(() => {
       const el = A().curAudio(); if (!el) return; let last = 0;
-      el.addEventListener("timeupdate", () => { if (Date.now() - last > 3000) { last = Date.now(); savePos(it.url, el.currentTime); } });
+      el.addEventListener("timeupdate", () => { if (Date.now() - last > 3000) { last = Date.now(); savePos(it.url, el.currentTime); }
+        const t = el.currentTime - it.o, i = it.ph.findIndex(p => t >= p[0] && t < p[1] + 0.3); document.querySelectorAll("#zk_lines [id^=zkl-]").forEach((b, k) => { b.style.background = k === i ? "color-mix(in srgb,var(--gold) 30%,transparent)" : "transparent"; }); });
       el.addEventListener("pause", () => savePos(it.url, el.ended ? 0 : el.currentTime));
     }).catch(() => {});
   }
@@ -173,7 +218,7 @@ var ZKNOWN = (function(){
   function click(t) {
     const d = t.dataset; if (d.zk == null) return false;
     const it = item(), a = d.zk;
-    if (a !== "rate4" && a !== "me" && a !== "cmp" && a !== "part") K.rated = null;
+    if (a !== "rate4" && a !== "keep" && a !== "me" && a !== "cmp" && a !== "part") K.rated = null;
     if (a === "cat") { A().stopPlay(); K.cat = d.v; K.g = 0; K.i = 0; K.ph = 0; K.res = null; K.msg = ""; save(); redraw(); }
     else if (a === "today") { K.g = +d.g; K.i = +d.i; K.ph = 0; K.res = null; save(); redraw(); }
     else if (a === "ph") { K.tok++; A().stopPlay(); K.ph = +d.v; K.res = null; K.ab = null; save(); redraw(); }
@@ -182,6 +227,14 @@ var ZKNOWN = (function(){
     else if (a === "listen" && it) { if (A().playing("zk")) { K.tok++; A().stopPlay(); } else listenLine(it); }
     else if (a === "prev" && it && K.ph > 0) { K.tok++; A().stopPlay(); K.ph--; K.res = null; K.ab = null; save(); redraw(); }
     else if (a === "back5") back(5);
+    else if (a === "keep" && it && K.blob && window.STUDIO) { const b = K.blob; STUDIO.save({blob:b, key:hkey(it), title:it.title, line:K.ph + 1, cat:K.cat}).then(() => { K.kept = b; redraw(); }).catch(() => { K.msg = "Could not save on this phone (storage full or private browsing)."; redraw(); }); }
+    else if (a === "edittext" && it) { const row = (TX[it.url] || {}).row; K.edit = {url:it.url, source:row ? row.source : "", lines:(row && row.lines.length ? row.lines : it.auto.map(p => ({t0:p[0], t1:p[1], g:"", en:""}))).map(l => Object.assign({}, l))}; redraw(); }
+    else if (a === "ecancel") { K.edit = null; redraw(); }
+    else if (a === "nudge" && K.edit) { const l = K.edit.lines[+d.i]; l[d.f] = Math.max(0, Math.min(300, l[d.f] + +d.v)); if (l.t1 <= l.t0 + 0.3) l[d.f === "t0" ? "t0" : "t1"] = d.f === "t0" ? l.t1 - 0.3 : l.t0 + 0.3; redraw(); }
+    else if (a === "eplay" && K.edit && it) { const l = K.edit.lines[+d.i]; K.tok++; A().playSrc(it.url, "zkedit", it.o + l.t0, it.o + l.t1).catch(() => {}); }
+    else if (a === "esplit" && K.edit) { const i = +d.i, l = K.edit.lines[i], m = (l.t0 + l.t1) / 2; K.edit.lines.splice(i, 1, {t0:l.t0, t1:m, g:l.g, en:l.en}, {t0:m, t1:l.t1, g:"", en:""}); redraw(); }
+    else if (a === "edel" && K.edit) { const i = +d.i, L2 = K.edit.lines; if (i < L2.length - 1) { L2[i].t1 = L2[i + 1].t1; L2[i].g = [L2[i].g, L2[i + 1].g].filter(Boolean).join(" "); L2[i].en = [L2[i].en, L2[i + 1].en].filter(Boolean).join(" "); L2.splice(i + 1, 1); } else { L2[i - 1].t1 = L2[i].t1; L2.splice(i, 1); } redraw(); }
+    else if (a === "esave" && K.edit && it) saveText(it, d.v);
     else if (a === "rate4" && it && window.REVIEW) { REVIEW.grade("zema:" + hkey(it), +d.v, {t:it.title, l:K.ph + 1, c:K.cat}); K.rated = hkey(it); redraw(); }
     else if (a === "restart" && it) { savePos(it.url, 0); whole(it, 0); }
     else if (a === "abclear") { K.ab = null; K.refHtml = K.refC ? refPlot(K.refC) : K.refHtml; redraw(); }
@@ -200,6 +253,7 @@ var ZKNOWN = (function(){
     return true;
   }
   function change(t, e) {
+    if (t.dataset && t.dataset.zkt && K.edit) { if (t.dataset.zkt === "source") K.edit.source = t.value; else K.edit.lines[+t.dataset.i][t.dataset.zkt] = t.value; return true; }
     if (t.dataset && t.dataset.zkab) { const it = item(); if (!it) return true; const cur = abOn(it) ? K.ab : {key:hkey(it), a:0, b:1}; cur[t.dataset.zkab] = +t.value / 100; if (cur.b - cur.a < 0.05) { if (t.dataset.zkab === "a") cur.a = Math.max(0, cur.b - 0.05); else cur.b = Math.min(1, cur.a + 0.05); } K.ab = cur;
       if (K.refC) { K.refHtml = refPlot(K.refC); const el = document.getElementById("zk_ref"); if (el) el.innerHTML = K.refHtml; }
       if (e.type === "change") redraw(); return true; }

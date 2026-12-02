@@ -112,6 +112,7 @@ var ZTRAIN = (function(){
     return `<div class="card" style="padding:12px 8px;display:flex">${stat(p.lines, "lines practised")}${stat(p.tries, "tries in all")}${stat(p.week, "tries this week")}</div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px">
       ${tile("known", "♫", "Known zemas", "Echo, slow down and compare with 1,610 recorded lines", "var(--gold)")}
+      ${tile("studio", "🎙", "My takes", "Recordings you kept: replay, rename, send to your priest", "#0e7c86")}
       ${tile("modes", "🎧", "Hear the modes", "Ge'ez, Ezil, Araray: compare and test your ear" + (p.modes ? ` · best ${p.modes}/10` : ""), "#6a3fb5")}
       ${tile("signs", "ፍ", "Yared's signs", "The ten signs and what they ask of the voice" + (p.signs ? ` · best ${p.signs}/8` : ""), "var(--red)")}
       ${tile("lab", "↗", "Pitch warm-ups", "Train your voice before singing", "#1f7a5a")}
