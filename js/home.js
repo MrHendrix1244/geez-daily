@@ -3,7 +3,7 @@
 // Stored in shared documents: videos/<id> {title, cat, yt?|url?, channel?, channelId?, by?, byId?, created, auto?}
 var HOME = (function(){
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const CATS = [["all","For you"],["wereb","Wereb"],["zema","Zema"],["aquaquam","Aquaquam"],["kidase","Kidase"],["mezmur","Mezmur"],["teaching","Teachings"],["feast","Feasts"]];
+  const CATS = [["all","For you"],["faith","Faith"],["wereb","Wereb"],["zema","Zema"],["aquaquam","Aquaquam"],["kidase","Kidase"],["mezmur","Mezmur"],["teaching","Teachings"],["feast","Feasts"]];
   const H = {db:null, assets:null, ready:false, why:"", list:[], cat:"all", active:null, playing:null, sound:false, add:false, form:{title:"", cat:"wereb", link:""}, busy:"", msg:"", menu:null, block:{ids:[], channels:[], approved:[]}, review:false, preview:null, started:false};
   const likes = (() => { try { return JSON.parse(localStorage.getItem("geez-likes") || "{}"); } catch(e) { return {}; } })();
   let root = null, io = null;
@@ -48,7 +48,9 @@ var HOME = (function(){
       db.doc("config/video-block").onSnapshot(s => { if (s.exists) { H.block = Object.assign({ids:[], channels:[], approved:[]}, s.data()); draw(); } }, () => {});
     } catch(e) { H.why = "error"; draw(); }
   }
-  const findV = id => H.list.find(x => x.id === id) || (window.STARTER_VIDEOS || []).find(x => x.id === id);
+  const cards = () => (window.FEED_CARDS ? FEED_CARDS() : []);
+  const findV = id => H.list.find(x => x.id === id) || (window.STARTER_VIDEOS || []).find(x => x.id === id) || (/^tc_/.test(id || "") ? cards().find(x => x.id === id) : null);
+  const cKey = v => v.yt ? "yt:" + v.yt : v.pid ? (v.platform || "v") + ":" + String(v.pid).slice(0, 60) : v.id;
   // ---- order: a fresh shuffle every time the app opens or the feed is refreshed; videos you haven't seen come first ----
   const SEEN_KEY = "geez-seen-videos";
   const seen = (() => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || "{}"); } catch(e) { return {}; } })();
@@ -67,16 +69,45 @@ var HOME = (function(){
     const have = new Set(H.order), fresh = pool().filter(v => !have.has(v.id)).map(v => v.id); if (!fresh.length) return;
     const at = Math.max(0, H.order.indexOf(H.active) + 1); H.order.splice(at, 0, ...fresh);
   }
+  function cardOrder() { // faith cards: same fresh-shuffle rules as videos (unseen first)
+    const r = rng(H.seed ^ 0x9e3779b9), snap = H.seenSnap || seen, cs = cards();
+    if (!H.corder || H.corder.n !== cs.length) { H.corder = cs.map(c => ({id:c.id, k:(snap[c.id] ? 1e6 : 0) + r()})).sort((a, b) => a.k - b.k).map(x => x.id); H.corder.n = cs.length; }
+    const byId = new Map(cs.map(c => [c.id, c])); return H.corder.map(id => byId.get(id)).filter(Boolean);
+  }
   function feedList() {
     if (!H.order) buildOrder();
-    const byId = new Map(pool().map(v => [v.id, v]));
-    return H.order.map(id => byId.get(id)).filter(v => v && (H.cat === "all" || v.cat === H.cat));
+    if (H.cat === "faith") return cardOrder();
+    const byId = new Map(pool().map(v => [v.id, v])), vids = H.order.map(id => byId.get(id)).filter(v => v && (H.cat === "all" || v.cat === H.cat));
+    if (H.cat !== "all") return vids;
+    const cs = cardOrder(), out = []; let k = 0; // For you: a faith card after every 3 videos
+    vids.forEach((v, i) => { out.push(v); if (i % 3 === 2 && k < cs.length) out.push(cs[k++]); });
+    if (!vids.length) return cs; while (k < cs.length && out.length < 40) out.push(cs[k++]);
+    return out;
   }
   function refresh(note) {
-    H.seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0; H.seenSnap = Object.assign({}, seen); H.order = null; H.shown = 24; H.playing = null; H.active = null;
+    H.seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0; H.seenSnap = Object.assign({}, seen); H.order = null; H.corder = null; H.shown = 24; H.playing = null; H.active = null;
     pausePlayer(); draw(); const f = document.getElementById("ttFeed"); if (f) f.scrollTop = 0; if (note !== false) flash("New videos for you");
   }
+  function cardSlide(v) {
+    const c = v.card, liked = !!likes[v.id], n = COMMENTS_N(v);
+    let inner = "";
+    if (c.kind === "quote") inner = `<div class="fc-q">“${esc(c.text)}”</div><div class="fc-cite">— ${esc(c.cite)}${c.ev ? ` <span class="fc-ev">${esc(c.ev)}</span>` : ""}</div>`;
+    else if (c.kind === "verse") inner = `<div class="fc-g gz">${esc(c.geez)}</div><div class="fc-tr">${esc(window.__geez ? __geez.translit(c.geez.replace(/[፡።፣፤]/g, " ").replace(/\s+/g, " ").trim()) : "")}</div><div class="fc-q" style="font-size:19px">${esc(c.text)}</div><div class="fc-cite">— ${esc(c.cite)}</div>`;
+    else if (c.kind === "prayer") inner = `<div class="fc-h">${esc(c.head)}</div>${c.lines.map(l => `<div class="fc-g gz" style="font-size:24px;margin:8px 0 0">${esc(l[0])}</div><div class="fc-tr">${esc(window.__geez ? __geez.translit(l[0]) : "")} · ${esc(l[1])}</div>`).join("")}<div class="fc-cite">${esc(c.cite || "")}</div>`;
+    else if (c.kind === "plan") inner = `<div class="fc-h">${esc(c.head)}</div><p class="fc-p">${esc(c.text)}</p><ol class="fc-ol">${c.list.map(x => `<li>${esc(x)}</li>`).join("")}</ol>`;
+    else inner = `${c.g ? `<div class="fc-g gz" style="font-size:24px">${esc(c.g)}</div>` : ""}<div class="fc-h">${esc(c.head || "")}</div>${c.sub ? `<div class="fc-cite" style="margin:0 0 8px">${esc(c.sub)}</div>` : ""}<p class="fc-p">${esc(c.text)}</p>${c.ev ? `<span class="fc-ev">${esc(c.ev)}</span>` : ""}`;
+    return `<section class="tt-slide fc-slide fc-${esc(c.kind)}" data-vid="${esc(v.id)}"><div class="tt-stage fc-stage"><div class="fc-in"><div class="fc-label">${esc(c.label)}</div>${inner}
+        ${c.more ? `<button class="fc-more" data-hmore="${esc(v.id)}">${esc(c.moreLabel || "Read more")} ›</button>` : ""}</div></div>
+      <div class="tt-bar"><div class="tt-info"><b class="tt-by">Ge'ez Daily · Faith</b><p class="tt-title">${esc(c.head || c.cite || c.label)}</p></div>
+      <div class="tt-actions">
+        <button data-hlike="${esc(v.id)}" aria-label="Like" aria-pressed="${liked}"><span style="color:${liked ? "#ff3b5c" : "#fff"}">${liked ? "♥" : "♡"}</span><small>Like</small></button>
+        <button data-hcmt="${esc(v.id)}" aria-label="Comments"><span>💬</span><small data-ccount="${esc(cKey(v))}">${n}</small></button>
+        <button data-hshare="${esc(v.id)}" aria-label="Share"><span>↗</span><small>Share</small></button>
+      </div></div></section>`;
+  }
+  const COMMENTS_N = v => { const n = window.COMMENTS && COMMENTS.cached(cKey(v)); return n ? String(n) : "Comment"; };
   function slide(v) {
+    if (v.card) return cardSlide(v);
     const liked = !!likes[v.id], cat = (CATS.find(c => c[0] === v.cat) || ["", ""])[1], by = v.channel || v.by || "";
     let media;
     if (v.yt) { // YouTube's own player is laid over this area when the video is on screen (nothing of ours covers it)
@@ -96,6 +127,7 @@ var HOME = (function(){
       <div class="tt-bar"><div class="tt-info"><b class="tt-by">${esc(by)}</b><p class="tt-title">${esc(v.title)}</p><div>${isNew(v) ? `<span class="tt-chip" style="background:#ff3b5c">NEW</span>` : ""}<span class="tt-chip">${esc(cat)}</span>${v.platform && v.platform !== "youtube" ? `<span class="tt-chip">${esc(PLATFORM[v.platform])}</span>` : ""}${v.created ? `<span class="tt-when">${ago(v.created)}</span>` : ""}</div></div>
       <div class="tt-actions">
         <button data-hlike="${esc(v.id)}" aria-label="Like" aria-pressed="${liked}"><span style="color:${liked ? "#ff3b5c" : "#fff"}">${liked ? "♥" : "♡"}</span><small>Like</small></button>
+        <button data-hcmt="${esc(v.id)}" aria-label="Comments"><span>💬</span><small data-ccount="${esc(cKey(v))}">${COMMENTS_N(v)}</small></button>
         ${soundBtn}
         <button data-hshare="${esc(v.id)}" aria-label="Share"><span>↗</span><small>Share</small></button>
         ${acct().admin || (v.byId && v.byId === acct().uid) ? `<button data-hmenu="${esc(v.id)}" aria-label="More"><span>⋯</span><small>More</small></button>` : ""}
@@ -161,6 +193,7 @@ var HOME = (function(){
   function draw() {
     if (!root || !root.isConnected) return;
     const a = document.activeElement; if (a && root.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== "file") { clearTimeout(draw.t); draw.t = setTimeout(draw, 800); return; }
+    if (H.cmt) { clearTimeout(draw.t); draw.t = setTimeout(draw, 1500); return; }
     if (H.playing && !H.add && !H.menu && !H.review && root.querySelector("#ttView iframe")) { clearTimeout(draw.t); draw.t = setTimeout(draw, 3000); return; } // never interrupt an embedded video that is playing
     const view_ = root.querySelector("#ttView"), feed = document.getElementById("ttFeed"), top = feed ? feed.scrollTop : 0;
     view_.innerHTML = view();
@@ -218,7 +251,8 @@ var HOME = (function(){
   function settle() { // after the swipe stops: load the video on screen into the player
     clearTimeout(settle.t); settle.t = setTimeout(() => {
       const feed = document.getElementById("ttFeed"), v = H.active && findV(H.active);
-      if (!feed || !v || !v.yt || H.add || H.menu || H.review || !root || !root.isConnected) return pausePlayer();
+      if (v) countFor(v);
+      if (!feed || !v || !v.yt || H.add || H.menu || H.review || H.cmt || !root || !root.isConnected) return pausePlayer();
       const s = feed.querySelector(`.tt-slide[data-vid="${CSS.escape(v.id)}"]`); if (!s || Math.abs(s.offsetTop - feed.scrollTop) > 6) return;
       if (!YT_OK) { loadYT().then(ok => { if (ok) { ensurePlayer(); settle(); } }); return; }
       ensurePlayer(); if (!playerReady) return;
@@ -228,6 +262,10 @@ var HOME = (function(){
       } catch(e) {}
       pbox.classList.add("on");
     }, 140);
+  }
+  function countFor(v) { // comment count for the slide on screen
+    if (!window.COMMENTS) return; const k = cKey(v); if (countFor.k === k) return; countFor.k = k;
+    COMMENTS.count(k).then(n => { if (n == null) return; root && root.querySelectorAll(`[data-ccount="${CSS.escape(k)}"]`).forEach(x => x.textContent = n ? String(n) : "Comment"); });
   }
   function onScroll() {
     const feed = document.getElementById("ttFeed"); if (!feed) return;
@@ -256,8 +294,14 @@ var HOME = (function(){
       v.onerror = () => fin(null); setTimeout(() => fin(null), 8000); } catch(e) { res(null); } });
   }
   async function onClick(e) {
-    const t = e.target.closest("[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap],[data-happrove],[data-hprev],[data-hok],[data-hno]"); if (!t) return;
+    const t = e.target.closest("[data-hcmt],[data-hmore],[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap],[data-happrove],[data-hprev],[data-hok],[data-hno]"); if (!t) return;
     const d = t.dataset;
+    if (d.hcmt) { const v = findV(d.hcmt); if (!v || !window.COMMENTS) return; H.cmt = true; pausePlayer(); root.querySelectorAll("#ttView video").forEach(x => x.pause());
+      COMMENTS.open(cKey(v), v.title || "", () => { H.cmt = false; settle(); }, n => root.querySelectorAll(`[data-ccount="${CSS.escape(cKey(v))}"]`).forEach(x => x.textContent = n ? String(n) : "Comment")); return; }
+    if (d.hmore) { const v = findV(d.hmore), m = v && v.card && v.card.more; if (!m) return; pausePlayer();
+      if (m.rd && window.READER) return READER.open(m.rd);
+      if (m.topic && window.__geezOpenTopic) return window.__geezOpenTopic(m.topic);
+      if (m.tab && window.__geezGo) return window.__geezGo(m.tab); return; }
     if (d.h === "review") { H.review = true; H.menu = null; H.playing = null; pausePlayer(); return draw(); }
     if (d.h === "closereview") { H.review = false; H.preview = null; return draw(); }
     if (d.hprev) { H.preview = d.hprev; return draw(); }
@@ -271,7 +315,8 @@ var HOME = (function(){
     if (d.tap) { const v = t; if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
     if (d.hsound) { H.sound = !H.sound; root.querySelectorAll("#ttView video").forEach(v => { v.muted = !H.sound; }); const cur = root.querySelector(`.tt-slide[data-vid="${CSS.escape(H.active || "")}"] video`); if (cur && H.sound) cur.play().catch(() => {}); if (player && playerReady) { try { if (H.sound) { player.unMute(); player.setVolume(100); player.playVideo(); } else player.mute(); } catch(err) {} } root.querySelectorAll("[data-hsound]").forEach(b => { b.innerHTML = `<span>${H.sound ? "🔊" : "🔇"}</span><small>${H.sound ? "Sound on" : "Sound"}</small>`; }); return; }
     if (d.hlike) { likes[d.hlike] = !likes[d.hlike]; if (!likes[d.hlike]) delete likes[d.hlike]; try { localStorage.setItem("geez-likes", JSON.stringify(likes)); } catch(err) {} const on = !!likes[d.hlike]; t.setAttribute("aria-pressed", on); t.querySelector("span").textContent = on ? "♥" : "♡"; t.querySelector("span").style.color = on ? "#ff3b5c" : "#fff"; return; }
-    if (d.hshare) { const v = findV(d.hshare); if (!v) return; const url = v.link || (v.yt ? "https://youtu.be/" + v.yt : location.href.split("#")[0]); try { if (navigator.share) await navigator.share({title:v.title, url}); else { await navigator.clipboard.writeText(url); flash("Link copied"); } } catch(err) {} return; }
+    if (d.hshare) { const v = findV(d.hshare); if (!v) return; const url = v.link || (v.yt ? "https://youtu.be/" + v.yt : location.href.split("#")[0]);
+      if (v.card) { const c = v.card, txt = (c.geez ? c.geez + "\n" : "") + (c.kind === "quote" || c.kind === "verse" ? "“" + c.text + "” — " + c.cite : (c.head || "") + "\n" + (c.text || "")); try { if (navigator.share) await navigator.share({title:"Ge'ez Daily", text:txt + "\n", url:(window.INVITE ? INVITE.link() : url)}); else { await navigator.clipboard.writeText(txt); flash("Copied"); } } catch(err) {} return; } try { if (navigator.share) await navigator.share({title:v.title, url}); else { await navigator.clipboard.writeText(url); flash("Link copied"); } } catch(err) {} return; }
     if (d.hmenu) { H.menu = d.hmenu; pausePlayer(); return draw(); }
     if (d.h === "closemenu") { H.menu = null; return draw(); }
     if (d.hhide) { const v = findV(d.hhide); H.menu = null; try { if (v && (v.auto || v.yt && /^st_/.test(v.id))) await saveBlock(b => b.ids.push(v.id)); else if (v) { await H.db.doc("videos/" + v.id).delete(); if (v.url && H.assets && H.assets.removeMedia) { H.assets.removeMedia(v.url); if (v.poster) H.assets.removeMedia(v.poster); } } flash("Video hidden"); } catch(err) { flash("Could not hide (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }

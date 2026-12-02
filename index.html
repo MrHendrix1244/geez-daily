@@ -242,6 +242,18 @@ main.feedmode .wrap{max-width:none;height:100%}
 .tt-empty{text-align:center;padding:24px;display:grid;place-items:center}
 .tt-sheet{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.6);display:grid;align-items:end}
 .tt-sheet-box{background:var(--bg);color:var(--ink);border-radius:22px 22px 0 0;padding:18px 16px 22px;max-height:90%;overflow-y:auto}
+.fc-stage{background:radial-gradient(120% 90% at 20% 0%,#3a1410 0%,#160807 55%,#0c0b0a 100%);display:flex;align-items:center;overflow-y:auto}
+.fc-verse .fc-stage,.fc-prayer .fc-stage{background:radial-gradient(120% 90% at 80% 0%,#3b2a0c 0%,#171006 55%,#0c0b0a 100%)}
+.fc-saint .fc-stage,.fc-father .fc-stage{background:radial-gradient(120% 90% at 50% 0%,#0f2a33 0%,#07141a 55%,#0c0b0a 100%)}
+.fc-in{margin:auto;padding:28px 24px;color:#fff;max-width:560px;width:100%}
+.fc-label{font-size:12px;font-weight:800;letter-spacing:.12em;color:#f2b84b;margin-bottom:14px}
+.fc-q{font-family:Georgia,"Times New Roman",serif;font-size:22px;line-height:1.45}
+.fc-g{font-size:28px;line-height:1.5;color:#ffd98a}.fc-tr{font-style:italic;opacity:.7;font-size:14px;margin:4px 0 12px}
+.fc-h{font-size:24px;font-weight:800;line-height:1.25;margin:4px 0 10px}.fc-p{font-size:17px;line-height:1.55;margin:0 0 10px;opacity:.95}
+.fc-cite{font-size:14px;opacity:.8;margin-top:14px}.fc-ev{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.15);margin-left:4px}
+.fc-ol{margin:6px 0 0;padding-left:22px;line-height:1.6;opacity:.95}
+.fc-more{margin-top:20px;background:#fff;color:#111;border:0;border-radius:99px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer}
+.tt-actions button{width:46px}
 /* home video feed */
 .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none;margin:0 -2px}
 .chips::-webkit-scrollbar{display:none}
@@ -403,6 +415,9 @@ window.addEventListener("unhandledrejection",function(e){var r=e.reason;__showEr
 <script src="js/social.js"></script>
 <script src="js/calls.js"></script>
 <script src="js/starter-videos.js"></script>
+<script src="js/feed-verses.js"></script>
+<script src="js/feed-cards.js"></script>
+<script src="js/feed-comments.js"></script>
 <script src="js/home.js"></script>
 <script src="js/challenge.js"></script>
 <script src="js/reader.js"></script>

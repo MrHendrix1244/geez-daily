@@ -213,7 +213,7 @@ let theoTab = "topics";
 function vTheo() {
   const seg = `<div class="seg">${[["topics","Topics"],["deep","Deep study"],["fathers","Church Fathers"],["refs","Sources"]].map(s => `<button data-seg="${s[0]}" aria-pressed="${theoTab===s[0]}">${s[1]}</button>`).join("")}</div>`;
   let body = "";
-  const topic = t => `<details class="topic"><summary><span class="gz">${t.g}</span>${esc(t.t)}${t.lvl === "deep" ? ` <span class="ev">Deep</span>` : ""}</summary><div class="body">${t.sum}` +
+  const topic = t => `<details class="topic" id="tp-${t.id}"><summary><span class="gz">${t.g}</span>${esc(t.t)}${t.lvl === "deep" ? ` <span class="ev">Deep</span>` : ""}</summary><div class="body">${t.sum}` +
     (t.cmp.length ? `<h4>Comparison</h4><div class="scroll"><table class="cmp"><thead><tr>${t.cmp[0].map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${t.cmp.slice(1).map(r => `<tr>${r.map((c,i) => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("")}</tr>`).join("")}</tbody></table></div>` : "") +
     (t.fathers.length ? `<h4>From the Fathers</h4>` + t.fathers.map(q => `<blockquote>${q[0]}<cite>${q[1]} <span class="ev">${q[2]}</span></cite></blockquote>`).join("") : "") +
     `<h4>Going deeper</h4>${t.deep}` +
@@ -433,6 +433,7 @@ window.addEventListener("hashchange", () => { const x = location.hash.slice(1); 
 render();
 $("msgBtn").addEventListener("click", () => go("msg"));
 window.__geezGo = t => go(t);
+window.__geezOpenTopic = id => { const t = D.theo.find(x => x.id === id); theoTab = t && t.lvl === "deep" ? "deep" : "topics"; go("theo"); setTimeout(() => { const el = document.getElementById("tp-" + id); if (el) { el.open = true; el.scrollIntoView({block:"start"}); } }, 60); };
 document.addEventListener("click", e => { if (e.target.closest("[data-goteach]")) go("teach"); });
 if (window.SOCIAL) {
   SOCIAL.onBadge(n => { const b = $("msgBadge"); if (b) { b.hidden = !n; b.textContent = n > 99 ? "99+" : n; } try { document.title = (n ? "(" + n + ") " : "") + "Ge'ez Daily"; } catch(e) {} const z = document.querySelector("[data-goteach] .tcount"); if (z) { const c = SOCIAL.teachCount(); z.hidden = !c; z.textContent = c; } });
