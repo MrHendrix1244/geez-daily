@@ -15,6 +15,7 @@
       if (A.session) {
         const r = await sb.from("members").select("role").eq("user_id", A.session.user.id).maybeSingle();
         A.role = r.data ? r.data.role : null;
+        if (!A.role) { try { const j = await sb.rpc("join_open"); if (!j.error && (j.data === "member" || j.data === "admin")) A.role = j.data; } catch(e) {} }
         const p = await sb.from("docs").select("data").eq("col", "people").eq("id", A.session.user.id).maybeSingle();
         A.name = (p.data && p.data.data && p.data.data.name) || (A.session.user.user_metadata || {}).name || (A.session.user.email || "").split("@")[0];
       }
@@ -158,6 +159,7 @@
     if (!A.role) return shell(`<p>Signed in as <b>${esc(A.session.user.email)}</b>.</p><p>Enter the join code from your priest or the app owner to join your parish group.</p>${field("a_code", "Join code", "text", "", "off")}<button class="btn wide" data-a="join" ${S.busy ? "disabled" : ""}>Join group</button><button class="btn ghost wide" data-a="signout" style="margin-top:12px">Sign out</button>`);
     return shell(`<p>Signed in as <b>${esc(A.name)}</b> <span class="note">(${esc(A.session.user.email)})</span>${A.role === "admin" ? ` <span class="ev">Admin</span>` : ""}</p>
       <button class="btn ghost wide" data-a="signout">Sign out</button>
+      ${A.role !== "admin" ? `<details style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">Have an admin code?</summary><p class="note">The app owner's code gives admin rights: approve videos and channels, remove any post.</p>${field("a_code", "Admin code", "text", "", "off")}<button class="btn wide" data-a="join" ${S.busy ? "disabled" : ""}>Become admin</button></details>` : ""}
       <details style="margin-top:20px"><summary style="cursor:pointer;color:var(--red);font-weight:700">Delete my account</summary><p class="note">This permanently deletes your account, your messages, your recordings and your reviews. It cannot be undone. Type DELETE to confirm.</p>${field("a_del", "Type DELETE", "text", "", "off")}<button class="btn red wide" data-a="delete" ${S.busy ? "disabled" : ""}>Delete my account permanently</button></details>`);
   }
   const val = id => ((document.getElementById(id) || {}).value || "").trim();
@@ -179,7 +181,7 @@
     });
     if (a === "forgot") return run(async () => { S.email = F.email; if (!S.email) throw new Error("Enter your email above first."); const {error} = await sb.auth.resetPasswordForEmail(S.email, {redirectTo:location.origin + location.pathname}); if (error) throw new Error(error.message); S.msg = "✓ We sent a password reset link to " + S.email + "."; });
     if (a === "setpw") return run(async () => { const pw = F.pw; if (pw.length < 8) throw new Error("Use at least 8 characters."); const {error} = await sb.auth.updateUser({password:pw}); if (error) throw new Error(error.message); A.recovery = false; S.msg = "✓ Password changed."; setTimeout(() => location.reload(), 1200); });
-    if (a === "join") return run(async () => { const {data, error} = await sb.rpc("join_group", {code:F.code}); if (error) throw new Error(error.message); if (data === "wrong_code") throw new Error("That join code is not right. Check it with your priest."); location.reload(); });
+    if (a === "join") return run(async () => { const {data, error} = await sb.rpc("join_group", {code:F.code}); if (error) throw new Error(error.message); if (data === "wrong_code") throw new Error(A.role ? "That admin code is not right. Check the app_config table in Supabase." : "That join code is not right. Check it with your priest."); location.reload(); });
     if (a === "signout") return run(async () => { await sb.auth.signOut(); location.reload(); });
     if (a === "delete") return run(async () => {
       if (F.del !== "DELETE") throw new Error("Type DELETE in capitals to confirm.");
