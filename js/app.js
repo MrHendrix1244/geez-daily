@@ -211,12 +211,17 @@ function vLib() {
 // ---------- THEOLOGY ----------
 let theoTab = "topics";
 function vTheo() {
-  const seg = `<div class="seg">${[["topics","Topics"],["fathers","Church Fathers"],["refs","Sources"]].map(s => `<button data-seg="${s[0]}" aria-pressed="${theoTab===s[0]}">${s[1]}</button>`).join("")}</div>`;
+  const seg = `<div class="seg">${[["topics","Topics"],["deep","Deep study"],["fathers","Church Fathers"],["refs","Sources"]].map(s => `<button data-seg="${s[0]}" aria-pressed="${theoTab===s[0]}">${s[1]}</button>`).join("")}</div>`;
   let body = "";
-  if (theoTab === "topics") body = D.theo.map(t => `<details class="topic"><summary><span class="gz">${t.g}</span>${esc(t.t)}</summary><div class="body">${t.sum}` +
+  const topic = t => `<details class="topic"><summary><span class="gz">${t.g}</span>${esc(t.t)}${t.lvl === "deep" ? ` <span class="ev">Deep</span>` : ""}</summary><div class="body">${t.sum}` +
     (t.cmp.length ? `<h4>Comparison</h4><div class="scroll"><table class="cmp"><thead><tr>${t.cmp[0].map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${t.cmp.slice(1).map(r => `<tr>${r.map((c,i) => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("")}</tr>`).join("")}</tbody></table></div>` : "") +
     (t.fathers.length ? `<h4>From the Fathers</h4>` + t.fathers.map(q => `<blockquote>${q[0]}<cite>${q[1]} <span class="ev">${q[2]}</span></cite></blockquote>`).join("") : "") +
-    `<h4>Going deeper</h4>${t.deep}</div></details>`).join("");
+    `<h4>Going deeper</h4>${t.deep}` +
+    (t.read && t.read.length ? `<h4>Read the sources in full</h4>` + t.read.map(r => `<button class="btn ghost" data-rdopen="${r[1]}" style="display:block;width:100%;text-align:left;margin:6px 0;min-height:44px">📖 ${esc(r[0])}</button>`).join("") : "") + `</div></details>`;
+  if (theoTab === "topics") body = D.theo.map(topic).join("");
+  if (theoTab === "deep") body = `<p class="mute">In-depth topics with primary sources, the arguments on each side, and where the evidence is thin or disputed. Every 📖 button opens the full text in the Library.</p><h2>Reading plans</h2>` +
+    (D.plans || []).map(pl => `<div class="card"><b style="font-size:17px">${esc(pl.t)}</b><p class="note" style="margin:4px 0 8px">${esc(pl.d)}</p>${pl.items.map((it, k) => `<button class="btn ghost" data-rdopen="${it[1]}" style="display:block;width:100%;text-align:left;margin:5px 0;min-height:42px">${k + 1}. ${esc(it[0])}</button>`).join("")}</div>`).join("") +
+    `<h2>Deep topics</h2>` + D.theo.filter(t => t.lvl === "deep").map(topic).join("");
   if (theoTab === "fathers") body = D.fathers.map(f => `<div class="card"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="font-size:17px">${f.n}</b><span class="gz" style="color:var(--red);font-size:19px">${f.g}</span><span class="note">${f.d}</span></div><p style="margin:6px 0">${f.why}</p>${f.url ? `<a href="${f.url}" target="_blank" rel="noopener">Read: ${f.w}</a>` : (f.w ? `<span class="note">${f.w}</span>` : "")}</div>`).join("") +
     `<p class="note">Ethiopian patristic collections: <b>Haymanote Abew</b> (ሃይማኖተ አበው, 'Faith of the Fathers') and <b>Qerellos</b>. Traditional commentary: the <b>Andemta</b> (አንድምታ).</p>`;
   if (theoTab === "refs") body = `<ol class="refs">${D.refs.map(r => `<li>${r}</li>`).join("")}</ol><p class="note">Evidence labels: <span class="ev">Primary</span> council or patristic text; <span class="ev">Scholarly</span> academic consensus; <span class="ev">Tradition</span> church tradition, not independently verifiable.</p>`;
