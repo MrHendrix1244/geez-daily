@@ -72,6 +72,7 @@ var PROFILE = (function(){
         <div class="pf-stats"><div><b>${st.streak}</b><small>streak</small></div><div><b>${st.xp}</b><small>XP</small></div><div><b>${st.learned}</b><small>words</small></div><div><b>${ks.best || "–"}</b><small>best chant</small></div></div></div>
       <div class="pf-name">${esc(w.name)}${w.verified ? ` <span style="color:var(--green)">✔</span>` : ""}</div><p class="pf-bio">${st.lessons} lessons · longest streak ${st.maxStreak} days · ${got} of ${B.length} badges</p>
       <div class="pf-btns"><button data-pfacct="1">${w.signedIn ? (w.user ? "Edit profile" : "Set up profile") : "Sign in"}</button><button data-pfinvite="1">Invite friends</button></div>
+      ${w.signedIn && window.PUSH ? `<div style="margin:0 0 14px">${PUSH.card()}</div>` : ""}
       <div style="display:flex;justify-content:space-between;align-items:baseline"><b>This week</b><span class="note">${wk} XP</span></div>
       <div class="pf-week">${days.map(x => `<i class="${x[1] ? "" : "z"}" style="height:${Math.max(4, Math.round(x[1] / mx * 86))}px" title="${x[1]} XP"></i>`).join("")}</div>
       <div class="pf-wl">${days.map((x, i) => `<span style="${i === 6 ? "color:var(--ink);font-weight:800" : ""}">${["S","M","T","W","T","F","S"][x[0].getDay()]}</span>`).join("")}</div>

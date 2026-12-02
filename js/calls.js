@@ -62,7 +62,7 @@ var CALLS = (function(){
     showSelf();
     const {data, error} = await sb().from("calls").insert({conversation_id:conv, kind}).select().single();
     if (error || !data) return fail(/calls|relation|schema/i.test((error && error.message) || "") ? "Calls need the database update (update-6). Ask the app admin." : "Could not call: " + ((error && error.message) || "error"));
-    C.id = data.id; C.row = data; rows.unshift(data);
+    C.id = data.id; C.row = data; rows.unshift(data); if (window.PUSH) PUSH.notify("call", data.id);
     setStatus(groupConv(conv) ? "Calling the class…" : "Ringing…");
     await openChannel();
     C.ringTimer = setTimeout(() => { if (C && C.id === data.id && !C.everLive) finish("missed"); }, RING_MS);

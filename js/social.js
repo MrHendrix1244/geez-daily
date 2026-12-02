@@ -39,6 +39,7 @@ var SOCIAL = (function(){
     } catch(e) { S.failed = /relation|does not exist|schema cache/i.test((e && e.message) || "") ? "setup" : "error"; S.failedMsg = (e && e.message) || ""; }
     S.loading = false; counts(); redraw();
     if (S.ready && !S.failed && S.me && window.CALLS) CALLS.init();
+    if (S.ready && !S.failed && S.me && window.PUSH) PUSH.sync();
   }
   async function start() {
     if (S.started) return; S.started = true;
@@ -115,7 +116,7 @@ var SOCIAL = (function(){
     const hasDM = id => S.convs.some(v => v.kind === "dm" && S.members.some(m => m.conversation_id === v.id && m.user_id === id) && S.msgs.some(m => m.conversation_id === v.id));
     const inv = window.INVITE ? INVITE.card(S.people, S.uid, hasDM) : "";
     const invRow = window.INVITE ? `<button class="ig-row" data-sinvite="1"><span style="width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--card);font-size:24px;flex:none">＋</span><span style="flex:1;text-align:left"><b>Invite friends</b><br><span class="note">Share a link or a QR code</span></span></button>` : "";
-    return head() + inv + (rows.length ? rows.map(r => { const cls = r.v.kind === "class", other = convOther(r.v.id);
+    return head() + inv + (window.PUSH ? PUSH.card({onlyIfOff:true}) : "") + (rows.length ? rows.map(r => { const cls = r.v.kind === "class", other = convOther(r.v.id);
       return `<button class="ig-row" data-sconv="${esc(r.v.id)}">${cls ? avatar(r.v.id, 54, r.un, true) : avatar(other, 54, r.un)}<span style="flex:1;min-width:0;text-align:left"><span style="display:block;font-weight:${r.un ? 800 : 600}">${esc(convTitle(r.v.id))} ${cls ? `<span class="ev" style="font-size:11px">Class</span>` : badge(P(other))}</span><span class="note" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${r.un ? "color:var(--ink);font-weight:700" : ""}">${r.last ? esc((r.last.sender_id === S.uid ? "You: " : cls ? P(r.last.sender_id).display_name.split(" ")[0] + ": " : "") + preview(r.last)) + " · " + ago(r.last.created_at) : "Class chat"}</span></span>${r.un ? `<span style="width:10px;height:10px;border-radius:50%;background:#3b82f6;flex:none"></span>` : ""}</button>`; }).join("")
       : `<div class="card" style="text-align:center"><b>No messages yet</b><p class="mute" style="margin:6px 0 0">Search for a person above by name or @username, then tap Message.</p></div>`) + invRow;
   }
@@ -185,7 +186,7 @@ var SOCIAL = (function(){
   }
   async function send(fields) {
     const {data, error} = await S.sb.from("messages").insert(Object.assign({conversation_id:S.m.conv}, fields)).select().single();
-    if (error) throw error; S.msgs.push(data); drawM(); endScroll();
+    if (error) throw error; S.msgs.push(data); drawM(); endScroll(); if (window.PUSH) PUSH.notify("msg", data.id);
   }
   let player = null, playKey = "";
   function playUrl(u, btn) {

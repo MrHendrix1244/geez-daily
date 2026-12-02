@@ -191,7 +191,7 @@
     if (a === "forgot") return run(async () => { S.email = F.email; if (!S.email) throw new Error("Enter your email above first."); const {error} = await sb.auth.resetPasswordForEmail(S.email, {redirectTo:location.origin + location.pathname}); if (error) throw new Error(error.message); S.msg = "✓ We sent a password reset link to " + S.email + "."; });
     if (a === "setpw") return run(async () => { const pw = F.pw; if (pw.length < 8) throw new Error("Use at least 8 characters."); const {error} = await sb.auth.updateUser({password:pw}); if (error) throw new Error(error.message); A.recovery = false; S.msg = "✓ Password changed."; setTimeout(() => location.reload(), 1200); });
     if (a === "join") return run(async () => { const {data, error} = await sb.rpc("join_group", {code:F.code}); if (error) throw new Error(error.message); if (data === "wrong_code") throw new Error(A.role ? "That admin code is not right. Check the app_config table in Supabase." : "That join code is not right. Check it with your priest."); location.reload(); });
-    if (a === "signout") return run(async () => { await sb.auth.signOut(); location.reload(); });
+    if (a === "signout") return run(async () => { if (window.PUSH) await PUSH.drop(); await sb.auth.signOut(); location.reload(); });
     if (a === "delete") return run(async () => {
       if (F.del !== "DELETE") throw new Error("Type DELETE in capitals to confirm.");
       const uid = A.session.user.id, files = await sb.storage.from("audio").list(uid, {limit:1000});

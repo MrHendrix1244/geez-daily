@@ -1,11 +1,11 @@
 // Offline support. App files: network first (so updates arrive), cache when offline.
 // Fonts: cache first. Supabase (messages, recordings) is never cached here.
-const VERSION = "geez-daily-v24";
+const VERSION = "geez-daily-v25";
 const SHELL = [
   "./", "./index.html", "./config.js", "./manifest.webmanifest",
   "./vendor/supabase.js",
   "./js/backend.js", "./js/data.js", "./js/content.js", "./js/theo.js", "./js/theo-deep.js", "./js/art.js",
-  "./js/words.js", "./js/zema.js", "./js/zema-known.js", "./js/chat.js", "./vendor/qrcode.js", "./js/invite.js", "./js/social.js", "./js/calls.js", "./js/starter-videos.js", "./js/feed-verses.js", "./js/feed-cards.js", "./js/feed-comments.js", "./js/sharecard.js", "./js/stories.js", "./js/explore.js", "./js/profile.js", "./js/home.js", "./js/challenge.js", "./js/reader.js", "./js/app.js",
+  "./js/words.js", "./js/zema.js", "./js/zema-known.js", "./js/chat.js", "./vendor/qrcode.js", "./js/invite.js", "./js/social.js", "./js/calls.js", "./js/push.js", "./js/starter-videos.js", "./js/feed-verses.js", "./js/feed-cards.js", "./js/feed-comments.js", "./js/sharecard.js", "./js/stories.js", "./js/explore.js", "./js/profile.js", "./js/home.js", "./js/challenge.js", "./js/reader.js", "./js/app.js",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"
 ];
 self.addEventListener("install", e => {
@@ -30,4 +30,34 @@ self.addEventListener("fetch", e => {
     if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
     return r;
   }).catch(async () => (await caches.match(req, {ignoreSearch:true})) || (req.mode === "navigate" ? caches.match("./index.html") : Response.error())));
+});
+
+// ---------- notifications for calls and messages (sent by the "push" Edge Function) ----------
+self.addEventListener("push", e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch(err) {}
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({type:"window", includeUncontrolled:true});
+    const looking = wins.some(w => w.visibilityState === "visible" && w.focused);
+    if (d.t === "msg" && looking) return; // the open app already shows new messages
+    const call = d.t === "call", who = d.name || "Someone", where = d.group ? " · " + d.group : "";
+    const title = call ? (d.kind === "video" ? "🎥 " : "📞 ") + who + (d.group ? " is calling " + d.group : " is calling you") : who + where;
+    await self.registration.showNotification(title, {
+      body: call ? "Tap to answer" + (d.kind === "video" ? " (video call)" : "") : (d.body || "New message"),
+      icon: "icons/icon-192.png", badge: "icons/icon-192.png",
+      tag: call ? "call-" + d.id : "msg-" + d.conv, renotify: true, requireInteraction: call,
+      vibrate: call ? [600, 300, 600, 300, 600, 300, 600, 300, 600] : [200, 100, 200],
+      timestamp: Date.now(), data: {conv: d.conv, t: d.t, id: d.id}
+    });
+    if (call) setTimeout(() => self.registration.getNotifications({tag: "call-" + d.id}).then(ns => ns.forEach(n => n.close())), 45000);
+  })());
+});
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const d = e.notification.data || {}, url = new URL("./" + (d.conv ? "?conv=" + d.conv : ""), self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({type:"window", includeUncontrolled:true});
+    const w = wins.find(x => x.url.startsWith(self.registration.scope));
+    if (w) { await w.focus(); w.postMessage({push: d}); return; }
+    await self.clients.openWindow(url);
+  })());
 });
