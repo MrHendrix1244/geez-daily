@@ -646,3 +646,7 @@ do $$ declare t text; begin
     begin execute format('alter publication supabase_realtime add table public.%I', t); exception when duplicate_object then null; end;
   end loop;
 end $$;
+
+-- Video collector (update 7)
+grant usage on schema public to service_role;
+grant select, insert, update on public.docs to service_role;
