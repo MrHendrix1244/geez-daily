@@ -117,7 +117,7 @@ function dailyParts() {
   <h2>Keep going</h2>
   <button class="card continue" data-unit="${u.id}">
     <div class="thumb">${ART(u.art)}</div>
-    <div><div class="note">Unit ${ui+1} · <span class="gz">${u.g}</span></div><h3>${esc(u.name)}</h3><div class="mute">${n >= 3 ? "Unit complete. Practise again" : "Lesson " + (n+1) + " of 3"}</div><div class="pbar"><i style="width:${n/3*100}%"></i></div></div>
+    <div><div class="note">Unit ${ui+1} · <span class="gz">${u.g}</span></div><h2 class="h3">${esc(u.name)}</h2><div class="mute">${n >= 3 ? "Unit complete. Practise again" : "Lesson " + (n+1) + " of 3"}</div><div class="pbar"><i style="width:${n/3*100}%"></i></div></div>
   </button>
   <div class="grid2">
     <div class="card" style="display:flex;gap:16px;align-items:center;margin:0">
@@ -189,7 +189,8 @@ function vCal() {
     cells += `<button class="day ${x.feasts.length?"f":""} ${maj?"M":""} ${x.fast?"fast":""} ${j===t.j?"today":""}" data-day="${j}" aria-label="${D.monthsEn[calM-1]} ${d}"><span class="n gz">${gNum(d)}</span><span class="gd">${gStr(j)}</span><span class="dot"></span></button>`;
   }
   const dp = dailyParts();
-  return (calY === t.e.y && calM === t.e.m ? dp.hero + dp.coming + `<h2>This month</h2>` : "") + `<div class="calhead"><button class="navb" data-cal="-1" aria-label="Previous month">‹</button><h1><span class="gz">${D.months[calM-1]}</span> <span style="font-size:20px" class="mute">${D.monthsEn[calM-1]} ${calY}</span></h1><button class="navb" data-cal="1" aria-label="Next month">›</button></div>
+  const zToday = `<button class="card continue" data-zematoday="1" style="grid-template-columns:52px 1fr;text-align:left"><div style="width:52px;height:52px;border-radius:16px;background:var(--gold);display:grid;place-items:center;font-size:26px;color:#fff">♫</div><div><b>Chant for today</b><div class="note">Today's misbak, the psalm verse sung at the liturgy, from the yearly cycle. Listen and sing it line by line.</div></div></button>`;
+  return (calY === t.e.y && calM === t.e.m ? dp.hero + zToday + dp.coming + `<h2>This month</h2>` : "") + `<div class="calhead"><button class="navb" data-cal="-1" aria-label="Previous month">‹</button><h1><span class="gz">${D.months[calM-1]}</span> <span style="font-size:20px" class="mute">${D.monthsEn[calM-1]} ${calY}</span></h1><button class="navb" data-cal="1" aria-label="Next month">›</button></div>
   <div class="cal">${cells}</div>
   <div class="legend"><span><i style="background:var(--red)"></i>Major feast</span><span><i style="background:var(--gold)"></i>Monthly feast</span><span><i style="background:#8a7a5a"></i>Fast day</span>${calY!==t.e.y||calM!==t.e.m?`<button class="seg" style="border:0;background:none;color:var(--red);font-weight:700;cursor:pointer;padding:0;margin:0" data-cal="0">Back to today</button>`:""}</div>
   <h2>This month</h2>${list.map(x => x.feasts.map(f => `<button class="list-row" data-day="${x.j}"><span class="d">${D.monthsEn[calM-1].slice(0,3)} ${x.e.d}<br><span class="note">${gStr(x.j)}</span></span><span style="flex:1"><span class="gz">${esc(f.g)}</span><br>${esc(f.en)}</span>${f.major?`<span class="ev" style="background:var(--red);color:#fff">Major</span>`:""}</button>`).join("")).join("")}
@@ -378,7 +379,7 @@ function feastLesson(j) { const f = mainFeast(info(j)) || {t:"general"}; const t
 // ---------- events ----------
 document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.t === "today" && tab === "today" && window.HOME && HOME.refresh) return HOME.refresh(); go(b.dataset.t); });
 function act(e) {
-  const t = e.target.closest("[data-act],[data-unit],[data-f],[data-seg],[data-lseg],[data-libseg],[data-text],[data-day],[data-saint],[data-guide],[data-cal],[data-close],[data-zema],[data-gomsg],.text-line");
+  const t = e.target.closest("[data-act],[data-unit],[data-f],[data-seg],[data-lseg],[data-libseg],[data-text],[data-day],[data-saint],[data-guide],[data-cal],[data-close],[data-zema],[data-zematoday],[data-gomsg],.text-line");
   if (!t) return;
   const d = t.dataset;
   if (t.classList.contains("text-line")) return t.classList.toggle("hideen");
@@ -389,6 +390,7 @@ function act(e) {
   if (d.libseg) { libTab = d.libseg; return render(); }
   if (d.cal !== undefined) { const k = +d.cal; if (k === 0) { calY = 0; } else { calM += k; if (calM < 1) { calM = 13; calY--; } if (calM > 13) { calM = 1; calY++; } } return render(true); }
   if (d.zema) return go("zema");
+  if (d.zematoday) { if (window.ZEMA) ZEMA.open("known"); if (window.ZKNOWN) ZKNOWN.today(); return go("zema"); }
   if (d.gomsg) return go("msg");
   if (d.day) return openDay(+d.day);
   if (d.saint) return openSaint(d.saint);

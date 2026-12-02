@@ -27,7 +27,7 @@ var EXPLORE = (function(){
     (E.zema || []).forEach(z => out.push({type:"zema", g:z[3], t:z[4], sub:z[5], go:() => { if (window.ZKNOWN) ZKNOWN.select(z[0], z[1], z[2]); if (window.ZEMA) ZEMA.open("known"); window.__geezGo && __geezGo("zema"); }}));
     return out;
   }
-  const norm = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/['’`]/g, "");
+  const norm = s => window.GEEZFOLD(String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/['’`]/g, ""));
   function search() {
     if (!items) items = build();
     const all = items.concat(dynamic()), q = norm(E.q.trim());

@@ -15,7 +15,7 @@ var ZKNOWN = (function(){
   const redraw = () => { if (A().z.sub === "known") A().draw(); };
   const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
 
-  // contour string → array of midi*10 (-1 = silence). See tools/zbuild.py for the format.
+  // contour string → array of midi*10 (-1 = silence). See scripts/zbuild.py for the format.
   const ALPH = []; for (let c = 36; c < 127; c++) if (c !== 92) ALPH.push(String.fromCharCode(c)); ALPH.length = 90;
   const AI = {}; ALPH.forEach((ch, k) => AI[ch] = k);
   function dec(s) { const out = []; let prev = 0; for (let i = 0; i < s.length;) { const ch = s[i]; if (ch === "!") { out.push(-1); i++; continue; } if (ch === "#") { prev = AI[s[i+1]] * 90 + AI[s[i+2]]; i += 3; } else { prev += AI[ch] - 43; i++; } out.push(prev); } return out; }

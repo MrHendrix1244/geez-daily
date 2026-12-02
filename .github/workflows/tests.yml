@@ -1,0 +1,27 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request: {}
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check every script parses
+        run: for f in js/*.js sw.js; do node --check "$f" || exit 1; done
+      - name: Unit checks
+        run: node tests/unit.mjs
+      - name: Install browser test tools
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0 axe-core@4.10.2
+          npx playwright install --with-deps chromium
+      - name: Smoke test (all tabs, accessibility, zema player)
+        run: node tests/smoke.mjs
