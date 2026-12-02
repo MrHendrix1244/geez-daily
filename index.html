@@ -253,7 +253,12 @@ main.feedmode .wrap{max-width:none;height:100%}
 .fc-cite{font-size:14px;opacity:.8;margin-top:14px}.fc-ev{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.15);margin-left:4px}
 .fc-ol{margin:6px 0 0;padding-left:22px;line-height:1.6;opacity:.95}
 .fc-more{margin-top:20px;background:#fff;color:#111;border:0;border-radius:99px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer}
-.tt-actions button{width:46px}
+.tt-actions button{width:44px}
+.tt-burst{position:absolute;z-index:5;font-size:110px;color:#ff3b5c;transform:translate(-50%,-50%) scale(.2);pointer-events:none;animation:ttb .85s ease-out forwards;text-shadow:0 6px 24px rgba(0,0,0,.35)}
+@keyframes ttb{20%{transform:translate(-50%,-50%) scale(1.15);opacity:1}45%{transform:translate(-50%,-50%) scale(.95)}100%{transform:translate(-50%,-160%) scale(1.1);opacity:0}}
+.tt-pop{animation:ttp .35s ease-out}@keyframes ttp{40%{transform:scale(1.35)}}
+.tt-search{background:rgba(255,255,255,.14)!important;color:#fff!important;font-size:24px!important}
+@media(max-width:360px){header .chip[title=Hearts]{display:none}}
 /* home video feed */
 .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none;margin:0 -2px}
 .chips::-webkit-scrollbar{display:none}
@@ -371,10 +376,11 @@ details.topic{border:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
 <div id="app">
   <header>
     <div class="brand gz">ግዕዝ</div>
-    <div class="chip" title="Day streak"><span style="color:var(--gold)">✦</span><span id="sStreak">0</span></div>
-    <div class="chip" title="Total XP" style="color:var(--gold)"><span id="sXp">0</span>&nbsp;XP</div>
+    <button class="chip" data-profile="1" title="Day streak" style="border:0;cursor:pointer;color:var(--ink)"><span style="color:var(--gold)">✦</span><span id="sStreak">0</span></button>
+    <button class="chip" data-profile="1" title="Total XP" style="color:var(--gold);border:0;cursor:pointer"><span id="sXp">0</span>&nbsp;XP</button>
     <div class="chip" title="Hearts" style="color:var(--red)">♥ <span id="sHearts">5</span></div>
     <button id="msgBtn" class="chip" aria-label="Messages and reviews" style="border:0;cursor:pointer;position:relative;color:var(--ink)"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span id="msgBadge" hidden style="position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border-radius:99px;font-size:11px;font-weight:800;min-width:18px;height:18px;display:grid;place-items:center;padding:0 4px">0</span></button>
+    <button id="meBtn" class="chip" data-profile="1" aria-label="Your profile" style="border:0;cursor:pointer;padding:0;width:32px;height:32px;justify-content:center;background:linear-gradient(135deg,var(--gold),var(--red));color:#fff;font-size:15px">👤</button>
   </header>
   <main id="main"><div class="wrap" id="view"></div></main>
   <nav role="tablist">
@@ -419,6 +425,10 @@ window.addEventListener("unhandledrejection",function(e){var r=e.reason;__showEr
 <script src="js/feed-verses.js"></script>
 <script src="js/feed-cards.js"></script>
 <script src="js/feed-comments.js"></script>
+<script src="js/sharecard.js"></script>
+<script src="js/stories.js"></script>
+<script src="js/explore.js"></script>
+<script src="js/profile.js"></script>
 <script src="js/home.js"></script>
 <script src="js/challenge.js"></script>
 <script src="js/reader.js"></script>

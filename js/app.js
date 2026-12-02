@@ -67,7 +67,9 @@ function touchDay() { const t = isoDay(new Date()); if (S.heartDay !== t) { S.he
 function award(xp) {
   touchDay(); const t = isoDay(new Date()), y = isoDay(new Date(Date.now() - 864e5));
   if (S.last !== t) { S.streak = S.last === y ? S.streak + 1 : 1; S.last = t; }
-  S.xp += xp; S.today.xp += xp; S.lessons++; save(); stats();
+  S.xp += xp; S.today.xp += xp; S.lessons++; S.maxStreak = Math.max(S.maxStreak || 0, S.streak);
+  S.days = S.days || {}; S.days[t] = (S.days[t] || 0) + xp; const dk = Object.keys(S.days).sort(); if (dk.length > 90) dk.slice(0, dk.length - 90).forEach(k => delete S.days[k]);
+  save(); stats();
 }
 function stats() { touchDay(); $("sXp").textContent = S.xp; $("sStreak").textContent = S.streak; $("sHearts").textContent = S.hearts; }
 const INTERVALS = [0, 1, 3, 7, 16, 35];
@@ -152,7 +154,7 @@ function vLearn() {
   if (learnTab === "guide") return `<h1>Grammar guide</h1>` + seg + D.units.filter(u => u.tip).map(u => `<div class="card"><div class="note">Unit ${D.units.indexOf(u)+1}</div><h3>${esc(u.name)} <span class="gz" style="color:var(--red)">${u.g}</span></h3>${u.tip}</div>`).join("");
   const cur = nextUnit();
   const dp = dailyParts();
-  return `<h1>Learn</h1>` + (window.CHAL ? CHAL.card() : "") + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
+  return `<h1>Learn</h1>` + (window.STORIES ? STORIES.row() : "") + (window.CHAL ? CHAL.card() : "") + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
     D.sections.map(sec => `<div class="sect"><h2 style="margin:0">${sec.name}</h2><span class="gz">${sec.g}</span></div>` + sec.units.map(id => {
       const ui = D.units.findIndex(u => u.id === id), u = D.units[ui], n = S.done[u.id] || 0, open = unitOpen(ui);
       const offs = [0, 44, -44];
@@ -444,5 +446,9 @@ if (window.SOCIAL) {
 }
 window.__geezSendForReview = p => { if (window.CHAT) { CHAT.attach(p); go("msg"); } };
 window.__geezLesson = items => startLesson(makeLesson(items, items, {art:"apostle"}));
-window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn};
+window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn, isoDay,
+  today: () => { const inf = info(todayJdn()), f = mainFeast(inf); return {inf, feast:f, theme:D.themes[(f && f.t) || "general"] || D.themes.general}; },
+  stats: () => { touchDay(); return {xp:S.xp, streak:S.streak, maxStreak:Math.max(S.maxStreak || 0, S.streak), lessons:S.lessons, todayXp:S.today.xp, goal:50, learned:learned(), hearts:S.hearts, days:Object.assign({}, S.days || {})}; },
+  words: () => Object.values(ALL), openSaint, openDay, startFeastLesson: () => feastLesson(todayJdn())};
+document.addEventListener("click", e => { if (e.target.closest("[data-profile]") && window.PROFILE) PROFILE.open(); });
 }

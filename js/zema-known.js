@@ -28,8 +28,10 @@ var ZKNOWN = (function(){
 
   function ensure() {
     if (!K.idx && !K.load) { K.load = "idx"; getJSON("data/zema/index.json").then(j => { K.idx = j; K.load = ""; if (!K.cat || !j.cats.some(c => c.cat === K.cat)) K.cat = j.cats[0].cat; redraw(); }).catch(e => { K.load = ""; K.msg = "Could not load the zema list (" + e.message + "). Check your connection."; redraw(); }); return; }
-    if (K.idx && K.cat && !K.cats[K.cat] && K.load !== "cat:" + K.cat) { const c = K.cat; K.load = "cat:" + c; getJSON("data/zema/" + c + ".json").then(j => { K.cats[c] = j; K.load = ""; if (!j.groups[K.g]) { K.g = 0; K.i = 0; K.ph = 0; } if (!j.groups[K.g][1][K.i]) { K.i = 0; K.ph = 0; } redraw(); }).catch(e => { K.load = ""; K.msg = "Could not load " + c + " (" + e.message + ")."; redraw(); }); }
+    if (K.idx && K.cat && !K.cats[K.cat] && K.load !== "cat:" + K.cat) { const c = K.cat; K.load = "cat:" + c; getJSON("data/zema/" + c + ".json").then(j => { K.cats[c] = j; K.load = ""; if (!j.groups[K.g]) { K.g = 0; K.i = 0; K.ph = 0; } if (!j.groups[K.g][1][K.i]) { K.i = 0; K.ph = 0; } if (c === "misbak" && K.wantToday) applyToday(j); redraw(); }).catch(e => { K.load = ""; K.msg = "Could not load " + c + " (" + e.message + ")."; redraw(); }); }
   }
+  function todayIdx(C) { const e = ethToday(), m = MONTHS[e.month - 1], ti = todayIdx(C) || [-1, -1], gi = ti[0], ii = ti[1]; return gi >= 0 && ii >= 0 ? [gi, ii] : null; }
+  function applyToday(C) { K.wantToday = false; const t = todayIdx(C); if (t) { K.g = t[0]; K.i = t[1]; K.ph = 0; K.res = null; save(); } }
   function item() { const C = K.cats[K.cat]; if (!C) return null; const g = C.groups[K.g]; if (!g) return null; const it = g[1][K.i]; if (!it) return null; return {C, g:g[0], title:it[0], url:/^https?:/.test(it[1]) ? it[1] : C.base + it[1], dur:it[2], o:it[3], ph:it[4], k:it[5]}; }
   async function contourOf(it) { // full trimmed contour of the item, decoded
     const key = K.cat + "-" + it.k[0];
@@ -62,7 +64,7 @@ var ZKNOWN = (function(){
     const C = K.cats[K.cat];
     if (!C) return h + `<div class="card"><span class="qspin"></span> Loading…</div>`;
     let today = "";
-    if (K.cat === "misbak") { const e = ethToday(), m = MONTHS[e.month - 1]; const gi = C.groups.findIndex(g => g[0].startsWith(m) && /yearly/.test(g[0])); const ii = gi < 0 ? -1 : C.groups[gi][1].findIndex(x => x[0].startsWith(m + " " + e.day + " ")); today = `<div class="note" style="margin:-2px 0 10px">Today is ${e.day} ${m} ${e.year} (Ethiopian calendar). ${ii >= 0 ? `<button data-zk="today" data-g="${gi}" data-i="${ii}" style="background:none;border:0;padding:0;color:var(--red);font-weight:700;cursor:pointer;text-decoration:underline">Open today's misbak</button>` : "No yearly misbak recording for today in this set."}</div>`; }
+    if (K.cat === "misbak") { const e = ethToday(), m = MONTHS[e.month - 1], ti = todayIdx(C) || [-1, -1], gi = ti[0], ii = ti[1]; today = `<div class="note" style="margin:-2px 0 10px">Today is ${e.day} ${m} ${e.year} (Ethiopian calendar). ${ii >= 0 ? `<button data-zk="today" data-g="${gi}" data-i="${ii}" style="background:none;border:0;padding:0;color:var(--red);font-weight:700;cursor:pointer;text-decoration:underline">Open today's misbak</button>` : "No yearly misbak recording for today in this set."}</div>`; }
     h += `<p class="note" style="margin:0 0 8px">${esc(C.desc)}</p>` + today;
     h += `<div style="display:grid;gap:8px;margin-bottom:12px"><select id="zk_g" aria-label="Group" style="${sel}">${C.groups.map((g, k) => `<option value="${k}" ${k === K.g ? "selected" : ""}>${esc(g[0])} (${g[1].length})</option>`).join("")}</select>
       <select id="zk_i" aria-label="Chant" style="${sel}" class="gz">${(C.groups[K.g] || ["", []])[1].map((x, k) => `<option value="${k}" ${k === K.i ? "selected" : ""}>${esc(x[0])}</option>`).join("")}</select></div>`;
@@ -97,7 +99,7 @@ var ZKNOWN = (function(){
     try {
       const fv = octFix(att.map(p => p[1] == null ? -1 : Math.round(p[1] * 10))); att = att.map((p, k) => [p[0], fv[k] < 0 ? null : fv[k] / 10]);
       const ref = await phraseRef(it, K.ph), r = A().detailed(ref, att); r.zkey = key;
-      if (!r.err) { const H = hist(); (H[key] = H[key] || []).push({t:Date.now(), s:r.overall}); H[key] = H[key].slice(-30); try { localStorage.setItem("geez-known-hist", JSON.stringify(H)); } catch(e) {} if (window.award) try { award(Math.round(r.overall / 10)); } catch(e) {} }
+      if (!r.err) { const H = hist(); (H[key] = H[key] || []).push({t:Date.now(), s:r.overall}); H[key] = H[key].slice(-30); try { localStorage.setItem("geez-known-hist", JSON.stringify(H)); const TT = JSON.parse(localStorage.getItem("geez-known-titles") || "{}"); TT[key] = {t:it.title, l:K.ph + 1, c:K.cat, g:K.g, i:K.i}; localStorage.setItem("geez-known-titles", JSON.stringify(TT)); } catch(e) {} if (window.award) try { award(Math.round(r.overall / 10)); } catch(e) {} }
       K.res = r;
     } catch(e) { K.res = {zkey:key, err:"Could not load this chant's melody (" + ((e && e.message) || "error") + ")."}; }
     K.busy = ""; redraw();
@@ -132,5 +134,12 @@ var ZKNOWN = (function(){
       return true; }
     return false;
   }
-  return {view, click, change, _dec:dec, _eth:ethToday};
+  function today() { A().stopPlay(); K.cat = "misbak"; K.res = null; K.msg = ""; if (K.cats.misbak) applyToday(K.cats.misbak); else K.wantToday = true; save(); }
+  function select(cat, g, i, ph) { K.cat = cat; K.g = +g || 0; K.i = +i || 0; K.ph = +ph || 0; K.res = null; K.msg = ""; save(); }
+  async function catalog() { // all titles, for search: [[cat, g, i, title, groupName]]
+    const ix = K.idx || await getJSON("data/zema/index.json"); K.idx = K.idx || ix;
+    const metas = await Promise.all(ix.cats.map(c => K.cats[c.cat] ? Promise.resolve(K.cats[c.cat]) : getJSON("data/zema/" + c.cat + ".json").then(j => (K.cats[c.cat] = j))));
+    const out = []; metas.forEach((C, ci) => C.groups.forEach((g, gi) => g[1].forEach((x, ii) => out.push([ix.cats[ci].cat, gi, ii, x[0], g[0], ix.cats[ci].name])))); return out;
+  }
+  return {view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
 })();
