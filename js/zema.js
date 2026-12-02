@@ -1,7 +1,7 @@
 // Zema & Aquaquam: content, pitch lab (YIN pitch detection + DTW contour comparison), ear quiz, rhythm trainer, reference library.
 var ZEMA = (function(){
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const z = {sub:"priest", voice:"mid", res:null, guess:null, busy:"", micBlocked:false, refs:[], calib:{n:0, ok:0}, quiz:null, rhythm:{stage:1, pat:0, res:null}, pendingDel:null, form:{name:"", kind:"zema", mode:"ግዕዝ"}};
+  const z = {sub:"practice", voice:"mid", res:null, guess:null, busy:"", micBlocked:false, refs:[], calib:{n:0, ok:0}, quiz:null, rhythm:{stage:1, pat:0, res:null}, pendingDel:null, form:{name:"", kind:"zema", mode:"ግዕዝ"}};
   try { const c = JSON.parse(localStorage.getItem("geez-zema-calib") || "null"); if (c) z.calib = c; } catch(e) {}
   let root = null, ac = null, live = null;
   const audio = () => {
@@ -206,7 +206,7 @@ var ZEMA = (function(){
     if (L2.db) L2.unsubR = L2.db.collection("recs").where("lineId", "==", id).limit(100).onSnapshot(s => { L2.recs = s.docs.map(d => Object.assign({id:d.id}, d.data())).sort((a,b) => a.created - b.created); libDraw(); }, () => {});
     libDraw();
   }
-  function libDraw() { if (z.sub === "priest") return pDraw(); if (z.sub !== "lib" && z.sub !== "wereb") return; const a = document.activeElement; if (a && root && root.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "file") { clearTimeout(libDraw.t); libDraw.t = setTimeout(libDraw, 800); return; } draw(); }
+  function libDraw() { if (z.sub === "priest" || z.sub === "practice") return pDraw(); if (z.sub !== "lib" && z.sub !== "wereb") return; const a = document.activeElement; if (a && root && root.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== "file") { clearTimeout(libDraw.t); libDraw.t = setTimeout(libDraw, 800); return; } draw(); }
 
   function align(r, a) { // DTW path between two arrays of numbers
     const n = r.length, m = a.length, D = Array.from({length:n+1}, () => new Float64Array(m+1).fill(Infinity)); D[0][0] = 0;
@@ -403,7 +403,7 @@ var ZEMA = (function(){
   try { P.mode = localStorage.getItem("geez-p-mode") || "student"; P.name = localStorage.getItem("geez-p-name") || ""; } catch(e) {}
   const pSave = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
   function pHist() { try { return JSON.parse(localStorage.getItem("geez-p-hist") || "{}"); } catch(e) { return {}; } }
-  function pDraw() { if (z.sub !== "priest") return; const a = document.activeElement; if (a && root && root.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== "file") { clearTimeout(pDraw.t); pDraw.t = setTimeout(pDraw, 800); return; } draw(); }
+  function pDraw() { if (z.sub !== "priest" && z.sub !== "practice") return; const a = document.activeElement; if (a && root && root.contains(a) && /INPUT|TEXTAREA/.test(a.tagName) && a.type !== "file") { clearTimeout(pDraw.t); pDraw.t = setTimeout(pDraw, 800); return; } draw(); }
   function fileToB64(file) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(file); }); }
   const CH = 170000;
   async function storeChunks(file, recId) {
@@ -577,6 +577,167 @@ var ZEMA = (function(){
     return false;
   }
 
+  // ---------- Simple practice: 1 priest records → 2 student records → 3 match rating ----------
+  const Q = {sel:null, rec:"", busy:"", msg:"", res:null, attBlob:null, attFile:null, nameDraft:null};
+  try { Q.sel = localStorage.getItem("geez-q-sel") || null; } catch(e) {}
+  const qSave = () => { try { if (Q.sel) localStorage.setItem("geez-q-sel", Q.sel); else localStorage.removeItem("geez-q-sel"); } catch(e) {} };
+  const shared = () => !!(L2.ready && L2.db);
+  function chants() {
+    const out = [];
+    if (shared()) L2.lines.filter(l => l.kind === "teacher").forEach(l => out.push({id:"s:" + l.id, lineId:l.id, title:l.title || "Chant", by:l.teacher || "", shared:true, created:l.created || 0, text:l.text || ""}));
+    z.refs.filter(r => r.priest).forEach(r => out.push({id:"l:" + r.id, ref:r, title:r.name || "Chant", by:"", shared:false, created:r.created || 0, text:r.text || ""}));
+    return out.sort((a, b) => b.created - a.created);
+  }
+  const current = () => chants().find(c => c.id === Q.sel) || null;
+  function refOf(c) { // {contour, blob?, rec?} for the priest's recording of chant c
+    if (!c) return null;
+    if (!c.shared) return {contour:trim(c.ref.contour), blob:c.ref.blob, dur:(c.ref.contour[c.ref.contour.length - 1] || [0])[0]};
+    if (L2.line !== c.lineId) return null;
+    const takes = L2.recs.filter(r => r.role === "priest" && r.c && r.c.length > 20).sort((a, b) => b.created - a.created), r = takes[0];
+    return r ? {contour:trim(decC(r.c)), rec:r, dur:r.dur || 0} : null;
+  }
+  function select(id) {
+    Q.sel = id; Q.newMode = !id; Q.res = null; Q.msg = ""; Q.attBlob = null; Q.nameDraft = null; qSave();
+    const c = current(); if (c && c.shared && L2.line !== c.lineId) openLine(c.lineId);
+    draw();
+  }
+  function hist(id) { try { return (JSON.parse(localStorage.getItem("geez-q-hist") || "{}")[id] || []); } catch(e) { return []; } }
+  function addHist(id, s) { try { const H = JSON.parse(localStorage.getItem("geez-q-hist") || "{}"); (H[id] = H[id] || []).push(s); H[id] = H[id].slice(-20); localStorage.setItem("geez-q-hist", JSON.stringify(H)); } catch(e) {} }
+
+  async function savePriest(file) {
+    Q.busy = "Saving the priest's recording…"; Q.msg = ""; draw();
+    try {
+      const c = await contourFromBuffer(await decodeFile(file));
+      if (c.length < 20) throw new Error("No clear singing was heard. Sing closer to the phone in a quiet room, then record again");
+      const cur = current(), title = (cur && cur.title) || "Chant " + (chants().length + 1);
+      if (shared()) {
+        let assetUrl = ""; if (L2.assets) { try { assetUrl = (await L2.assets.upload(file, {type:file.type || "audio/mp4"})).url; } catch(e) {} }
+        let lineId = cur && cur.shared ? cur.lineId : null;
+        if (!lineId) lineId = (await L2.db.collection("lines").add({title, text:"", kind:"teacher", teacher:(window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().name) || "", created:Date.now()})).id;
+        const old = L2.recs.filter(r => r.lineId === lineId && r.role === "priest");
+        const rec = await L2.db.collection("recs").add({lineId, singer:(window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().name) || "Priest", role:"priest", assetUrl, c:encC(c), dur:Math.round(c[c.length-1][0] * 10) / 10, mime:file.type || "audio/mp4", created:Date.now()});
+        if (!assetUrl) { const n = await storeChunks(file, rec.id).catch(() => 0); if (n) await L2.db.doc("recs/" + rec.id).update({chunks:n}); }
+        old.forEach(r => L2.db.doc("recs/" + r.id).delete().catch(() => {}));
+        Q.sel = "s:" + lineId; qSave(); if (L2.line !== lineId) openLine(lineId);
+      } else {
+        const id = cur && !cur.shared ? cur.ref.id : String(Date.now());
+        await dbPut({id, name:title, kind:"zema", mode:"—", priest:true, contour:c.map(p => [Math.round(p[0]*1000)/1000, p[1] == null ? null : Math.round(p[1]*100)/100]), blob:file, created:(cur && cur.created) || Date.now()});
+        z.refs = (await dbAll()).sort((a, b) => b.created - a.created); Q.sel = "l:" + id; qSave();
+      }
+      Q.res = null; Q.busy = ""; Q.msg = "";
+    } catch(e) { Q.busy = ""; Q.msg = (e && e.message) || "Could not save the recording."; }
+    draw();
+  }
+  async function scoreStudent(file) {
+    const c = current(), ref = refOf(c); if (!ref) return;
+    Q.busy = "Comparing with the priest…"; Q.msg = ""; Q.res = null; Q.attFile = file; draw();
+    try {
+      const sbuf = await decodeFile(file), att = await contourFromBuffer(sbuf), r = detailed(ref.contour, att);
+      if (r.err) throw new Error(r.err);
+      let words = null;
+      try {
+        let hbuf = null;
+        if (ref.blob) hbuf = await decodeFile(ref.blob);
+        else if (ref.rec) { const u = await recUrl(ref.rec); if (u) { const ab = await (await fetch(u)).arrayBuffer(), A = audio(); hbuf = await new Promise((res, rej) => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); P.segUrl = u; } }
+        if (hbuf && window.WORDS) { words = WORDS.compare(hbuf.getChannelData(0), hbuf.sampleRate, sbuf.getChannelData(0), sbuf.sampleRate, c.text || ""); words.text = c.text || ""; if (ref.blob) P.segUrl = URL.createObjectURL(ref.blob); }
+      } catch(e) { words = null; }
+      // The words check is unreliable when voices are very different (e.g. an octave apart). If the melody clearly matches but the
+      // words look completely different, treat the words as "could not compare" rather than marking them wrong.
+      if (words && !words.err && words.ratio > 0.88 && r.score >= 80) words = {err:"The words could not be compared reliably: your voice is very different from the priest's. Your melody matched well."};
+      const wScore = !words || words.err ? null : words.ratio > 0.88 ? 0 : Math.max(30, 100 - 25 * words.spans.length);
+      r.words = words; r.wScore = wScore;
+      r.match = Math.round(wScore == null ? r.overall : r.overall * 0.85 + wScore * 0.15);
+      Q.res = r; Q.attBlob = file; addHist(c.id, r.match);
+    } catch(e) { Q.msg = (e && e.message) || "Could not analyse the recording."; }
+    Q.busy = ""; draw();
+  }
+  async function qRecord(who) {
+    if (Q.rec) { if (live) live.stop = true; return; }
+    Q.rec = who; Q.msg = ""; if (who === "student") Q.res = null; draw();
+    const pts = [];
+    try {
+      const out = await recordLive(300, (t, m) => {
+        if (m != null) pts.push([t, m]);
+        const pl = document.getElementById("livepl"), nt = document.getElementById("livenote");
+        if (pl && pts.length > 1) { const span = Math.max(5, t), lo = Math.min(...pts.map(p => p[1])) - 1, hi = Math.max(...pts.map(p => p[1])) + 1; pl.setAttribute("points", pts.map(p => (p[0] / span * 600).toFixed(1) + "," + (115 - (p[1] - lo) / (hi - lo) * 110).toFixed(1)).join(" ")); }
+        if (nt) nt.textContent = Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0") + (m != null ? "  ·  hearing " + nName(m) : "  ·  listening…");
+      });
+      Q.rec = "";
+      if (!out.blob) { Q.msg = "This phone could not save the recording. Use “upload a file” instead."; return draw(); }
+      const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : "m4a", f = new File([out.blob], who + "." + ext, {type:out.blob.type || "audio/mp4"});
+      if (who === "priest") savePriest(f); else scoreStudent(f);
+    } catch(e) { Q.rec = ""; micFail(e); draw(); }
+  }
+  async function playFile(f) { if (f) playBlob(f); }
+  async function playPriest() { const ref = refOf(current()); if (!ref) return; if (ref.blob) return playBlob(ref.blob); try { const u = await recUrl(ref.rec); if (u) { await new Audio(u).play(); return; } } catch(e) {} playContour(ref.contour); }
+
+  const MIC = `<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+  const STOP = `<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`;
+  const stepHead = (n, title, done, active) => `<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><span style="width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;flex:none;${done ? "background:var(--green);color:#fff" : active ? "background:var(--ink);color:var(--bg)" : "background:var(--line);color:var(--mute)"}">${done ? "✓" : n}</span><h3 style="margin:0;font-size:19px">${title}</h3></div>`;
+  function bigButton(who, label, color, enabled) {
+    const on = Q.rec === who, mic = hasMic();
+    if (!mic && !on) return `<label class="qbig" style="--qc:${color};${enabled ? "" : "opacity:.35;pointer-events:none"}">${MIC}<span>${label.replace("record", "upload a recording")}</span><input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-qfile="${who}"></label>`;
+    return `<button class="qbig ${on ? "rec" : ""}" style="--qc:${color}" data-qrec="${who}" ${enabled && (!Q.rec || on) && !Q.busy ? "" : "disabled"}>${on ? STOP : MIC}<span>${on ? "Stop" : label}</span></button>
+      ${on ? `<div style="margin-top:12px"><div id="livenote" class="note" style="text-align:center;font-variant-numeric:tabular-nums">0:00 · listening…</div><svg viewBox="0 0 600 120" preserveAspectRatio="none" style="width:100%;height:90px;background:var(--bg);border-radius:12px;margin-top:6px"><polyline id="livepl" fill="none" stroke="${color}" stroke-width="3" vector-effect="non-scaling-stroke"/></svg></div>` : ""}
+      ${mic && !on && enabled ? `<label class="note" style="display:block;text-align:center;margin-top:10px;cursor:pointer;text-decoration:underline">or upload a file<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-qfile="${who}"></label>` : ""}`;
+  }
+  const verdict = s => s >= 85 ? "Excellent: very close to the priest" : s >= 70 ? "Good: close, a few differences" : s >= 55 ? "Getting there" : "Keep listening and try again";
+  const colorOf = s => s >= 80 ? "var(--green)" : s >= 58 ? "var(--gold)" : "var(--red)";
+  function ring(s) { const c = 2 * Math.PI * 52, d = c * s / 100; return `<svg width="150" height="150" viewBox="0 0 120 120" aria-label="Match ${s} percent"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="${colorOf(s)}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${d.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 60 60)"/><text x="60" y="64" text-anchor="middle" font-size="30" font-weight="800" fill="var(--ink)">${s}%</text><text x="60" y="84" text-anchor="middle" font-size="11" fill="var(--mute)">match</text></svg>`; }
+  function vResult(c) {
+    const r = Q.res, h = hist(c.id);
+    const w = r.words, wLabel = !w ? "Not available" : w.err ? w.err : w.ratio > 0.88 ? "Different words" : w.spans.length ? w.spans.length + " place" + (w.spans.length > 1 ? "s" : "") + " differ" : "Match";
+    const tips = detailFeedback(r).filter(t => !/follows the reference closely/.test(t)).slice(0, 3);
+    if (w && !w.err && w.ratio <= 0.88 && w.spans.length) tips.unshift("Words: listen to the priest where your sounds differed (buttons below), then try again.");
+    return `<div style="display:grid;justify-items:center;text-align:center;gap:4px">${ring(r.match)}<b style="font-size:18px">${verdict(r.match)}</b>${h.length > 1 ? `<span class="note">Your tries on this chant: ${h.slice(-5).join(" → ")}%${h.length > 5 ? "" : ""} · best ${Math.max(...h)}%</span>` : ""}</div>
+      <div style="margin:16px 0 6px">${bar("Tone (melody)", r.score)}${bar("Rhythm", r.rhythm)}${bar("Ornaments", r.orn)}${bar("Pitch level", r.key)}${r.wScore != null ? bar("Words", r.wScore) : ""}</div>
+      ${w && !w.err && w.ratio <= 0.88 && w.spans.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${w.spans.map(s => `<button class="btn ghost" data-pseg="${s.a},${s.b}" style="min-height:38px;font-size:14px">▶ Priest: ${s.words.length ? `<span class="gz">${esc(s.words.join(" "))}</span>` : s.a.toFixed(1) + "–" + s.b.toFixed(1) + " s"}</button>`).join("")}</div>` : ""}
+      ${plot(r).replace("reference", "priest")}
+      ${tips.length ? `<ul style="padding-left:20px;margin:10px 0;text-align:left">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p style="margin:10px 0">Your singing follows the priest closely. Well done.</p>`}
+      <div class="note" style="margin-bottom:10px">Words: ${esc(wLabel)}. The words check is experimental.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ghost" data-q="playpriest">▶ Priest</button><button class="btn ghost" data-q="playme">▶ You</button></div>
+      ${shared() && window.__geezSendForReview ? `<button class="btn ghost wide" data-q="send" style="margin-top:8px">Send to the priest for review</button>` : ""}`;
+  }
+  function vPractice() {
+    if (!L2.ready && !L2.failed) libInit();
+    let list = chants();
+    if (!Q.sel && !Q.newMode && list.length) { Q.sel = list[0].id; qSave(); }
+    const c = current(); if (c && c.shared && L2.line !== c.lineId) setTimeout(() => openLine(c.lineId), 0);
+    const ref = refOf(c), hasPriest = !!ref, loadingRef = c && c.shared && !ref;
+    const picker = list.length ? `<div style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><select id="q_sel" aria-label="Chant" style="flex:1;min-width:0;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><option value="">＋ New chant</option>${list.map(x => `<option value="${esc(x.id)}" ${x.id === Q.sel ? "selected" : ""}>${esc(x.title)}${x.by ? " · " + esc(x.by) : ""}</option>`).join("")}</select></div>` : "";
+    const where = shared() ? "Saved to your parish group, so it can be practised on any phone." : `Saved on this phone. <button data-account="1" style="background:none;border:0;padding:0;color:var(--red);font-weight:700;cursor:pointer;text-decoration:underline">Sign in</button> to share with other phones.`;
+    const step1 = `<div class="card qcard">${stepHead(1, "Priest records", hasPriest, !hasPriest)}
+      ${hasPriest && Q.rec !== "priest" ? `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn" data-q="playpriest">▶ Listen to the priest</button><span class="note">${ref.dur ? ref.dur.toFixed(0) + " s" : ""}</span></div>
+        <label style="display:block;margin-top:12px" class="note">Name of this chant<input id="q_name" value="${esc(Q.nameDraft != null ? Q.nameDraft : c.title)}" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px"></label>
+        <button data-qrec="priest" style="background:none;border:0;padding:0;margin-top:10px;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:14px" ${Q.rec || Q.busy ? "disabled" : ""}>Record the priest again</button>`
+      : loadingRef ? `<p class="mute">Loading the priest's recording…</p>` : `<p class="mute" style="margin:0 0 14px">Priest: tap the button, sing one line or one short chant, then tap Stop.</p>${bigButton("priest", "Priest: record", "#b8102a", true)}<p class="note" style="margin:10px 0 0;text-align:center">${where}</p>`}</div>`;
+    const step2 = `<div class="card qcard" style="${hasPriest ? "" : "opacity:.55"}">${stepHead(2, "You sing it back", !!Q.res, hasPriest && !Q.res)}
+      ${!hasPriest ? `<p class="mute" style="margin:0">Unlocks once the priest has recorded.</p>` : `<p class="mute" style="margin:0 0 14px">${Q.res && Q.rec !== "student" ? "Your match is below. Record again as often as you like." : "Listen to the priest first. Then tap the button and sing the same line. You can sing in your own key."}</p>${bigButton("student", Q.res ? "Student: record again" : "Student: record", "#0b5e40", true)}`}</div>`;
+    const step3 = Q.res && c ? `<div class="card qcard">${stepHead(3, "Your match", true, false)}${vResult(c)}</div>` : hasPriest ? `<div class="card qcard" style="opacity:.55">${stepHead(3, "Your match", false, false)}<p class="mute" style="margin:0">Appears after you sing.</p></div>` : "";
+    const status = (z.micBlocked ? micHelp() : "") + (Q.busy ? `<div class="card" style="display:flex;gap:10px;align-items:center"><span class="qspin"></span>${esc(Q.busy)}</div>` : "") + (Q.msg ? `<div class="card" style="background:var(--bad)">${esc(Q.msg)}</div>` : "");
+    const more = [["learn","About zema & aquaquam"],["wereb","Werebs"],["lib","Mergeta library"],["lab","Pitch warm-ups"],["quiz","Ear check"],["rhythm","Aquaquam rhythm"],["refs","Saved on this phone"]];
+    return picker + status + step1 + step2 + step3 + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+  }
+  function qClick(t) {
+    const d = t.dataset;
+    if (d.qrec) { if (d.qrec === "student") { Q.res = null; } qRecord(d.qrec); return true; }
+    if (d.q === "playpriest") { playPriest(); return true; }
+    if (d.q === "playme") { playFile(Q.attBlob); return true; }
+    if (d.q === "send" && Q.res && Q.attFile) { const r = Q.res, w = r.words, c = current(); window.__geezSendForReview({title:(c && c.title) || "Practice", file:Q.attFile, auto:{overall:r.match, melody:r.score, rhythm:r.rhythm, orn:r.orn, key:r.key, words:w && !w.err ? (w.ratio > 0.88 ? "different words" : w.spans.length ? w.spans.length + " place(s) differ" : "all matched") : ""}}); return true; }
+    return false;
+  }
+  function qChange(t, e) {
+    if (t.id === "q_sel" && e.type === "change") { select(t.value || null); return true; }
+    if (t.id === "q_name") { Q.nameDraft = t.value; if (e.type === "change") renameCurrent(t.value); return true; }
+    if (e.type === "change" && t.dataset && t.dataset.qfile && t.files[0]) { const f = t.files[0]; if (t.dataset.qfile === "priest") savePriest(f); else scoreStudent(f); return true; }
+    return false;
+  }
+  async function renameCurrent(v) {
+    const c = current(), title = String(v || "").trim().slice(0, 120); if (!c || !title) return;
+    try { if (c.shared) await L2.db.doc("lines/" + c.lineId).update({title}); else { const r = c.ref; r.name = title; await dbPut(r); z.refs = (await dbAll()).sort((a, b) => b.created - a.created); } } catch(e) {}
+    Q.nameDraft = null;
+  }
+
   // ---------- ear quiz ----------
   function quizNext() { const q = z.quiz; q.base = 48 + Math.floor(Math.random() * 10); q.dir = Math.random() < .5 ? 1 : -1; q.ans = null; }
   function quizPlay() { const q = z.quiz; playNotes([{st:0, d:.7}, {st:q.dir * q.cents / 100, d:.7}], q.base); }
@@ -663,11 +824,13 @@ var ZEMA = (function(){
     ${r.res ? `<div class="card"><h3>${r.res.hits} of 16 beats hit</h3><p>${Math.abs(r.res.mean) < 25 ? "Your timing is centred on the beat." : `On average you were ${Math.abs(r.res.mean)} ms ${r.res.mean < 0 ? "early (rushing)" : "late (dragging)"}.`} ${r.res.sd < 35 ? "Very consistent." : `Spread ±${r.res.sd} ms: aim for under 35 ms.`}${r.res.extra ? ` ${r.res.extra} extra taps between beats.` : ""}</p><p class="note">${r.res.hits >= 15 && Math.abs(r.res.mean) < 30 && r.res.sd < 35 ? "Ready for the next stage." : "Repeat this stage until you hit 15+ beats with a spread under 35 ms."}</p></div>` : ""}`;
   }
   function view() {
-    const tabs = [["priest","My priest"],["learn","About"],["wereb","Wereb ወረብ"],["lib","Mergeta library"],["lab","Pitch lab"],["refs","On this phone"],["quiz","Ear check"],["rhythm","Aquaquam rhythm"]];
+    if (z.sub === "practice") return vPractice();
+    const names = {priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
     let b = z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
     const micNote = hasMic() ? "" : z.micBlocked ? micHelp() : `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>This browser can't record live.</b><p class="mute" style="margin:0">Record in the Voice Memos app, then use <b>Upload</b>; the app analyses the file. Recording live works in Safari on iPhone and in Chrome.</p></div>`;
-    return `<div class="seg">${tabs.map(t => `<button data-zt="${t[0]}" aria-pressed="${z.sub===t[0]}">${t[1]}</button>`).join("")}</div>${(z.sub === "lab" || z.sub === "refs" || ((z.sub === "lib" || z.sub === "wereb") && L2.line)) ? micNote : ""}${b}`;
+    return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button><h2 style="margin:8px 0 12px">${names[z.sub] || ""}</h2>${(z.sub === "lab" || z.sub === "refs" || z.sub === "priest" || ((z.sub === "lib" || z.sub === "wereb") && L2.line)) ? micNote : ""}${b}`;
   }
+
   function draw() { if (!root || !root.isConnected) return; const y = document.getElementById("main").scrollTop; root.innerHTML = view(); document.getElementById("main").scrollTop = y; }
 
   // ---------- actions ----------
@@ -702,11 +865,12 @@ var ZEMA = (function(){
   function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
 
   function onClick(e) {
-    const t = e.target.closest("[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    const t = e.target.closest("[data-qrec],[data-q],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    if (z.sub === "practice" && qClick(t)) return;
     if (priestClick(t)) return;
     if (libClick(t)) return;
     const d = t.dataset;
-    if (d.zt) { if (d.zt !== z.sub && (d.zt === "wereb" || d.zt === "lib" || d.zt === "priest")) { L2.line = null; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } } z.sub = d.zt; z.res = null; return draw(); }
+    if (d.zt) { if (d.zt !== z.sub && (d.zt === "wereb" || d.zt === "lib" || d.zt === "priest" || d.zt === "practice")) { L2.line = null; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } } z.sub = d.zt; z.res = null; return draw(); }
     if (d.zv) { z.voice = d.zv; z.res = null; return draw(); }
     if (d.zs) { z.rhythm.stage = +d.zs; z.rhythm.res = null; return draw(); }
     if (d.zp) { z.rhythm.pat = +d.zp; z.rhythm.res = null; return draw(); }
@@ -729,6 +893,7 @@ var ZEMA = (function(){
   }
   function onChange(e) {
     const t = e.target;
+    if (z.sub === "practice" && qChange(t, e)) return;
     if (z.sub === "priest" && priestChange(t, e)) return;
     if (libChange(t, e)) return;
     if (t.id === "zname") z.form.name = t.value; if (t.id === "zkind") z.form.kind = t.value; if (t.id === "zmode") z.form.mode = t.value;
@@ -740,7 +905,7 @@ var ZEMA = (function(){
 
   return {
     terms: TERMS,
-    mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs") draw(); }); },
+    mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
     _test: {yin, midi, compare, synthContour, EX, BASE}
   };
