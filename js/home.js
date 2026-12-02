@@ -48,10 +48,13 @@ var HOME = (function(){
       db.doc("config/video-block").onSnapshot(s => { if (s.exists) { H.block = Object.assign({ids:[], channels:[], approved:[]}, s.data()); draw(); } }, () => {});
     } catch(e) { H.why = "error"; draw(); }
   }
+  const findV = id => H.list.find(x => x.id === id) || (window.STARTER_VIDEOS || []).find(x => x.id === id);
   function feedList() {
     const day = Math.floor(Date.now() / 864e5);
     const ok = new Set(H.block.approved || []);
-    let l = H.list.filter(v => v.status !== "pending" && !(v.secs > 180) && (!v.auto || ok.has(v.channelId)) && (H.cat === "all" || v.cat === H.cat) && !(H.block.ids || []).includes(v.id) && !(v.channelId && (H.block.channels || []).includes(v.channelId)));
+    const have = new Set(H.list.map(v => v.yt).filter(Boolean));
+    const seed = (window.STARTER_VIDEOS || []).filter(v => !have.has(v.yt)).map((v, i) => ({v, k:((day * 9301 + i * 49297 + 7) % 233280)})).sort((a, b) => a.k - b.k).map(x => x.v);
+    let l = H.list.concat(seed).filter(v => v.status !== "pending" && !(v.secs > 180) && (!v.auto || ok.has(v.channelId)) && (H.cat === "all" || v.cat === H.cat) && !(H.block.ids || []).includes(v.id) && !(v.channelId && (H.block.channels || []).includes(v.channelId)));
     if (H.cat === "all") { // newest first, lightly mixed each day so it doesn't always open on the same video
       l = l.map((v, i) => ({v, k:i + ((((day * 9301 + i * 49297) % 233280) / 233280) * 6)})).sort((a, b) => a.k - b.k).map(x => x.v);
     }
@@ -106,12 +109,15 @@ var HOME = (function(){
     const reviewer = acct().admin || canAdd(), pend = reviewer && H.ready ? (acct().admin ? pendingChannels().length : 0) + suggestions().length : 0;
     const addBtn = (reviewer && H.ready ? `<button class="tt-review" data-h="review" aria-label="Review">Review${pend ? ` <b>${pend}</b>` : ""}</button>` : "") + (H.ready ? `<button class="tt-add" data-h="add" aria-label="Add or suggest a video">＋</button>` : "");
     let body;
-    if (H.why === "noconfig") body = overlayMsg("Videos aren't switched on", "The app owner needs to finish setup.");
+    if (!H.ready && !H.why) start();
+    const fl = feedList();
+    if (fl.length) body = fl.map(slide).join("");
+    else if (H.why === "noconfig") body = overlayMsg("Videos aren't switched on", "The app owner needs to finish setup.");
     else if (H.why === "signedout") body = overlayMsg("Sign in to watch", "Not signed in in this app. On iPhone, an app added to the Home Screen keeps its own sign-in, separate from Safari: sign in here once.", `<button class="btn" data-account="1">Sign in</button>`);
     else if (H.why === "nojoin") body = overlayMsg("Almost there", `Signed in as ${esc(acct().name || "you")}, but your account isn't set up for videos yet. Close the app completely and open it again. If this stays, ask the app admin.`, `<button class="btn" data-account="1">Account</button>`);
     else if (H.why) body = overlayMsg("Videos could not load", "Check your connection. If you're the admin, make sure update-3 was run in Supabase.", `<button class="btn" data-h="retry">Try again</button>`);
-    else if (!H.ready) { start(); body = overlayMsg("Loading videos…", ""); }
-    else { const l = feedList(); body = l.length ? l.map(slide).join("") : overlayMsg("No videos yet", H.cat !== "all" && H.list.length ? "Nothing in this category yet. Try “For you”." : acct().admin ? (pend ? "The collector found " + pend + " channel" + (pend > 1 ? "s" : "") + " for you to check. Approve the Ethiopian Orthodox ones and their videos appear here." : "Videos appear once the collector runs and you approve EOTC channels. You can also add one with ＋.") : "Seen a good EOTC video on TikTok, Instagram, Facebook or YouTube? Tap ＋ to suggest it.", acct().admin && pend ? `<button class="btn" data-h="review">Review channels</button>` : ""); }
+    else if (!H.ready) body = overlayMsg("Loading videos…", "");
+    else { body = overlayMsg("No videos yet", H.cat !== "all" && H.list.length ? "Nothing in this category yet. Try “For you”." : acct().admin ? (pend ? "The collector found " + pend + " channel" + (pend > 1 ? "s" : "") + " for you to check. Approve the Ethiopian Orthodox ones and their videos appear here." : "Videos appear once the collector runs and you approve EOTC channels. You can also add one with ＋.") : "Seen a good EOTC video on TikTok, Instagram, Facebook or YouTube? Tap ＋ to suggest it.", acct().admin && pend ? `<button class="btn" data-h="review">Review channels</button>` : ""); }
     return `<div class="tt-feed" id="ttFeed">${body}</div>${tabs()}${addBtn}${H.msg ? `<div class="tt-toast">${esc(H.msg)}</div>` : ""}${H.add ? addSheet() : ""}${H.menu ? menuSheet() : ""}${H.review ? reviewSheet() : ""}`;
   }
   const IN = "width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px";
@@ -129,7 +135,7 @@ var HOME = (function(){
       <button class="btn ghost" data-h="cancel">Close</button></div></div></div>`;
   }
   function menuSheet() {
-    const v = H.list.find(x => x.id === H.menu); if (!v) return "";
+    const v = findV(H.menu); if (!v) return "";
     return `<div class="tt-sheet" data-h="closemenu"><div class="tt-sheet-box"><b style="display:block;margin-bottom:10px">${esc(v.title)}</b>
       <button class="btn ghost wide" data-hhide="${esc(v.id)}">Hide this video</button>
       ${v.channelId && acct().admin ? `<button class="btn ghost wide" data-hblock="${esc(v.channelId)}" style="margin-top:8px;color:var(--red)">Block channel “${esc(v.channel || "")}”</button>` : ""}
@@ -139,7 +145,7 @@ var HOME = (function(){
   function draw() {
     if (!root || !root.isConnected) return;
     const a = document.activeElement; if (a && root.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== "file") { clearTimeout(draw.t); draw.t = setTimeout(draw, 800); return; }
-    if (H.playing && !H.add && !H.menu && !H.review && root.querySelector("iframe") && H.ready) { clearTimeout(draw.t); draw.t = setTimeout(draw, 3000); return; } // never interrupt a video that is playing
+    if (H.playing && !H.add && !H.menu && !H.review && root.querySelector("iframe")) { clearTimeout(draw.t); draw.t = setTimeout(draw, 3000); return; } // never interrupt a video that is playing
     const feed = document.getElementById("ttFeed"), top = feed ? feed.scrollTop : 0;
     root.innerHTML = view();
     const nf = document.getElementById("ttFeed"); if (nf) nf.scrollTop = top;
@@ -152,7 +158,7 @@ var HOME = (function(){
     io = new IntersectionObserver(es => es.forEach(e => {
       const id = e.target.dataset.vid, vid = e.target.querySelector("video");
       if (e.isIntersecting && e.intersectionRatio > .6) { H.active = id; if (vid) { vid.muted = !H.sound; vid.play().catch(() => {}); } }
-      else { if (vid) vid.pause(); if (H.playing === id) { H.playing = null; const f = e.target.querySelector("iframe"); if (f) { e.target.outerHTML = slide(H.list.find(x => x.id === id) || {id}); watch(); } } }
+      else { if (vid) vid.pause(); if (H.playing === id) { H.playing = null; const f = e.target.querySelector("iframe"); if (f) { e.target.outerHTML = slide(findV(id) || {id}); watch(); } } }
     }), {root:feed, threshold:[0, .6, 1]});
     feed.querySelectorAll(".tt-slide[data-vid]").forEach(s => io.observe(s));
   }
@@ -181,14 +187,14 @@ var HOME = (function(){
     if (d.happrove) { try { await saveBlock(b => { if (!b.approved.includes(d.happrove)) b.approved.push(d.happrove); }); flash("Channel approved"); } catch(err) { flash("Could not approve (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
     if (d.h === "closemenu" && e.target !== t && t.classList.contains("tt-sheet")) return; // taps inside the sheet
     if (d.hcat) { H.cat = d.hcat; H.playing = null; try { localStorage.setItem("geez-home-cat", H.cat); } catch(err) {} draw(); const f = document.getElementById("ttFeed"); if (f) f.scrollTop = 0; return; }
-    if (d.hplay) { H.playing = d.hplay; const s = root.querySelector(`.tt-slide[data-vid="${CSS.escape(d.hplay)}"]`); if (s) { s.outerHTML = slide(H.list.find(x => x.id === d.hplay)); watch(); } return; }
+    if (d.hplay) { H.playing = d.hplay; const s = root.querySelector(`.tt-slide[data-vid="${CSS.escape(d.hplay)}"]`); if (s) { s.outerHTML = slide(findV(d.hplay)); watch(); } return; }
     if (d.tap) { const v = t; if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
     if (d.hsound) { H.sound = !H.sound; root.querySelectorAll("video").forEach(v => { v.muted = !H.sound; }); const cur = root.querySelector(`.tt-slide[data-vid="${CSS.escape(H.active || "")}"] video`); if (cur && H.sound) cur.play().catch(() => {}); root.querySelectorAll("[data-hsound]").forEach(b => b.innerHTML = `<span>${H.sound ? "🔊" : "🔇"}</span><small>${H.sound ? "Sound" : "Muted"}</small>`); return; }
     if (d.hlike) { likes[d.hlike] = !likes[d.hlike]; if (!likes[d.hlike]) delete likes[d.hlike]; try { localStorage.setItem("geez-likes", JSON.stringify(likes)); } catch(err) {} const on = !!likes[d.hlike]; t.setAttribute("aria-pressed", on); t.querySelector("span").textContent = on ? "♥" : "♡"; t.querySelector("span").style.color = on ? "#ff3b5c" : "#fff"; return; }
-    if (d.hshare) { const v = H.list.find(x => x.id === d.hshare); if (!v) return; const url = v.link || (v.yt ? "https://youtu.be/" + v.yt : location.href.split("#")[0]); try { if (navigator.share) await navigator.share({title:v.title, url}); else { await navigator.clipboard.writeText(url); flash("Link copied"); } } catch(err) {} return; }
+    if (d.hshare) { const v = findV(d.hshare); if (!v) return; const url = v.link || (v.yt ? "https://youtu.be/" + v.yt : location.href.split("#")[0]); try { if (navigator.share) await navigator.share({title:v.title, url}); else { await navigator.clipboard.writeText(url); flash("Link copied"); } } catch(err) {} return; }
     if (d.hmenu) { H.menu = d.hmenu; return draw(); }
     if (d.h === "closemenu") { H.menu = null; return draw(); }
-    if (d.hhide) { const v = H.list.find(x => x.id === d.hhide); H.menu = null; try { if (v && v.auto) await saveBlock(b => b.ids.push(v.id)); else if (v) { await H.db.doc("videos/" + v.id).delete(); if (v.url && H.assets && H.assets.removeMedia) { H.assets.removeMedia(v.url); if (v.poster) H.assets.removeMedia(v.poster); } } flash("Video hidden"); } catch(err) { flash("Could not hide (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
+    if (d.hhide) { const v = findV(d.hhide); H.menu = null; try { if (v && (v.auto || v.yt && /^st_/.test(v.id))) await saveBlock(b => b.ids.push(v.id)); else if (v) { await H.db.doc("videos/" + v.id).delete(); if (v.url && H.assets && H.assets.removeMedia) { H.assets.removeMedia(v.url); if (v.poster) H.assets.removeMedia(v.poster); } } flash("Video hidden"); } catch(err) { flash("Could not hide (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
     if (d.hblock) { H.menu = null; H.preview = null; try { await saveBlock(b => { b.channels.push(d.hblock); b.approved = b.approved.filter(c => c !== d.hblock); }); flash("Channel blocked"); } catch(err) { flash("Could not block (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
     if (d.h === "retry") { H.why = ""; H.started = false; return draw(); }
     if (d.h === "add") { H.add = true; return draw(); }
