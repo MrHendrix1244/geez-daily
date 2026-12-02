@@ -195,10 +195,12 @@ function vCal() {
 }
 
 // ---------- LIBRARY ----------
-let libTab = "texts";
+let libTab = "books";
 function vLib() {
-  const seg = `<div class="seg">${[["texts","Prayers & Scripture"],["saints","Saints"],["watch","Watch & listen"],["history","History"]].map(s => `<button data-libseg="${s[0]}" aria-pressed="${libTab===s[0]}">${s[1]}</button>`).join("")}</div>`;
+  const seg = `<div class="seg">${[["books","Books"],["bible","Ge'ez Bible"],["texts","Prayers"],["saints","Saints"],["watch","Watch & listen"],["history","History"]].map(s => `<button data-libseg="${s[0]}" aria-pressed="${libTab===s[0]}">${s[1]}</button>`).join("")}</div>`;
   let b = "";
+  if (libTab === "books") b = window.READER ? READER.shelf("en") : "";
+  if (libTab === "bible") b = window.READER ? READER.shelf("geez") : "";
   if (libTab === "texts") b = `<p class="mute">Tap a line to hide the translation and test yourself.</p>` + D.texts.map(t => `<div class="card"><div class="gz" style="font-size:24px;color:var(--red)">${esc(t.g)}</div><b>${esc(t.en)}</b><div class="note">${esc(t.src)}</div>` + t.lines.map(l => `<div class="text-line"><div class="gz">${esc(l[0])}</div><div class="tr">${esc(translit(l[0]))}</div><div class="en">${esc(l[1])}</div></div>`).join("") + `<div style="margin-top:12px"><button class="btn ghost" data-text="${t.id}">Practise this text</button></div></div>`).join("");
   if (libTab === "saints") b = `<div class="grid2">` + Object.entries(D.saints).map(([k, s]) => `<button class="mini" data-saint="${k}"><div class="ph">${ART(s.t)}</div><div class="tx"><span class="gz">${s.g}</span><b>${s.n}</b></div></button>`).join("") + `</div>`;
   if (libTab === "watch") b = `<p class="mute">Opens YouTube search results, so links keep working when individual videos are removed.</p><div class="grid2">` + D.media.map(m => `<a class="mini" style="text-decoration:none;display:block" href="https://www.youtube.com/results?search_query=${encodeURIComponent(m.q)}" target="_blank" rel="noopener"><div class="ph" style="position:relative">${ART(m.art)}<span style="position:absolute;inset:0;display:grid;place-items:center"><svg width="54" height="54" viewBox="0 0 54 54"><circle cx="27" cy="27" r="26" fill="rgba(0,0,0,.55)"/><path d="M22 17L38 27L22 37Z" fill="#fff"/></svg></span></div><div class="tx"><b>${esc(m.t)}</b><span class="note">${esc(m.d)}</span></div></a>`).join("") + `</div>`;
