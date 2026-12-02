@@ -94,6 +94,9 @@ var HOME = (function(){
     if (!vids.length) return cs; while (k < cs.length && out.length < 40) out.push(cs[k++]);
     return out;
   }
+  // the starter video list is only needed once the feed opens, so it is not part of the first page load
+  let starterP = null;
+  function loadStarter() { if (window.STARTER_VIDEOS || starterP) return; starterP = new Promise(res => { const sc = document.createElement("script"); sc.src = "js/starter-videos.js"; sc.onload = () => { H.order = null; if (root && root.isConnected) draw(); res(); }; sc.onerror = () => { starterP = null; res(); }; document.head.appendChild(sc); }); }
   function refresh(note) {
     H.pinned = null; H.seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0; H.seenSnap = Object.assign({}, seen); H.order = null; H.corder = null; H.shown = 24; H.playing = null; H.active = null;
     pausePlayer(); draw(); const f = document.getElementById("ttFeed"); if (f) f.scrollTop = 0; if (note !== false) flash("New videos for you");
@@ -374,7 +377,7 @@ var HOME = (function(){
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { hiddenAt = Date.now(); pausePlayer(); } else if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3 && root && root.isConnected) refresh(); else settle(); });
   return {
     reloadStores,
-    mount(el) { root = el; player = null; playerReady = false; ytCur = ""; root.innerHTML = `<div id="ttView" class="tt-view"></div><div id="ttPlayerBox" class="tt-pbox"><div id="ttPlayer"></div></div>`; root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); loadYT(); draw(); },
+    mount(el) { root = el; player = null; playerReady = false; ytCur = ""; root.innerHTML = `<div id="ttView" class="tt-view"></div><div id="ttPlayerBox" class="tt-pbox"><div id="ttPlayer"></div></div>`; root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); loadYT(); draw(); loadStarter(); },
     stop() { if (io) io.disconnect(); pausePlayer(); root && root.querySelectorAll("video").forEach(v => v.pause()); },
     refresh() { if (root && root.isConnected) refresh(); },
     pause() { H.cmt = true; pausePlayer(); root && root.querySelectorAll("video").forEach(v => v.pause()); },

@@ -162,7 +162,7 @@ let learnTab = "path", fSel = "ሀ";
 function vLearn() {
   const seg = `<div class="seg">${[["path","Course"],["fidel","Fidel ፊደል"],["guide","Grammar guide"]].map(s => `<button data-lseg="${s[0]}" aria-pressed="${learnTab===s[0]}">${s[1]}</button>`).join("")}</div>`;
   if (learnTab === "fidel") return `<h1>Learn</h1>` + seg + vFidel();
-  if (learnTab === "guide") return `<h1>Grammar guide</h1>` + seg + D.units.filter(u => u.tip).map(u => `<div class="card"><div class="note">Unit ${D.units.indexOf(u)+1}</div><h3>${esc(u.name)} <span class="gz" style="color:var(--red)">${u.g}</span></h3>${u.tip}</div>`).join("");
+  if (learnTab === "guide") return `<h1>Grammar guide</h1>` + seg + `<div class="card" role="note" style="border-left:4px solid var(--gold);margin:8px 0">📝 <b>Not yet reviewed by an EOTC teacher.</b> <span class="note">Written from the cited sources; a priest or scholar has not checked it yet. If something looks wrong, ask your priest.</span></div>` + D.units.filter(u => u.tip).map(u => `<div class="card"><div class="note">Unit ${D.units.indexOf(u)+1}</div><h3>${esc(u.name)} <span class="gz" style="color:var(--red)">${u.g}</span></h3>${u.tip}</div>`).join("");
   const cur = nextUnit();
   const dp = dailyParts();
   return `<h1>Learn</h1>` + (window.STORIES ? STORIES.row() : "") + (window.CHAL ? CHAL.card() : "") + (window.LEAGUE ? LEAGUE.card() : "") + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
@@ -219,7 +219,7 @@ function vLib() {
   if (libTab === "saints") b = `<div class="grid2">` + Object.entries(D.saints).map(([k, s]) => `<button class="mini" data-saint="${k}"><div class="ph">${ART(s.t)}</div><div class="tx"><span class="gz">${s.g}</span><b>${s.n}</b></div></button>`).join("") + `</div>`;
   if (libTab === "watch") b = `<p class="mute">Opens YouTube search results, so links keep working when individual videos are removed.</p><div class="grid2">` + D.media.map(m => `<a class="mini" style="text-decoration:none;display:block" href="https://www.youtube.com/results?search_query=${encodeURIComponent(m.q)}" target="_blank" rel="noopener"><div class="ph" style="position:relative">${ART(m.art)}<span style="position:absolute;inset:0;display:grid;place-items:center"><svg width="54" height="54" viewBox="0 0 54 54"><circle cx="27" cy="27" r="26" fill="rgba(0,0,0,.55)"/><path d="M22 17L38 27L22 37Z" fill="#fff"/></svg></span></div><div class="tx"><b>${esc(m.t)}</b><span class="note">${esc(m.d)}</span></div></a>`).join("") + `</div>`;
   if (libTab === "history") b = `<div class="tl">${D.timeline.map(t => `<div><b>${t[0] < 1000 ? "c. " : ""}${t[0]}</b> ${evTag(t[2])}<br>${esc(t[1])}</div>`).join("")}</div>`;
-  return `<h1>Library</h1>` + seg + b;
+  return `<h1>Library</h1><button class="btn ghost wide" data-lsopen style="margin:0 0 10px">⌕ Search all books</button>` + seg + b;
 }
 
 // ---------- THEOLOGY ----------
@@ -239,7 +239,7 @@ function vTheo() {
   if (theoTab === "fathers") body = D.fathers.map(f => `<div class="card"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="font-size:17px">${f.n}</b><span class="gz" style="color:var(--red);font-size:19px">${f.g}</span><span class="note">${f.d}</span></div><p style="margin:6px 0">${f.why}</p>${f.url ? `<a href="${f.url}" target="_blank" rel="noopener">Read: ${f.w}</a>` : (f.w ? `<span class="note">${f.w}</span>` : "")}</div>`).join("") +
     `<p class="note">Ethiopian patristic collections: <b>Haymanote Abew</b> (ሃይማኖተ አበው, 'Faith of the Fathers') and <b>Qerellos</b>. Traditional commentary: the <b>Andemta</b> (አንድምታ).</p>`;
   if (theoTab === "refs") body = `<ol class="refs">${D.refs.map(r => `<li>${r}</li>`).join("")}</ol><p class="note">Evidence labels: <span class="ev">Primary</span> council or patristic text; <span class="ev">Scholarly</span> academic consensus; <span class="ev">Tradition</span> church tradition, not independently verifiable.</p>`;
-  return `<h1>Theology <span class="gz" style="color:var(--red)">ነገረ መለኮት</span></h1><p class="mute">${D.theo.length} topics. Ethiopian Orthodox Tewahedo teaching compared with Eastern Orthodox, Catholic and Protestant positions.</p>` + seg + body;
+  return `<h1>Theology <span class="gz" style="color:var(--red)">ነገረ መለኮት</span></h1><div class="card" role="note" style="border-left:4px solid var(--gold);margin:8px 0">📝 <b>Not yet reviewed by an EOTC teacher.</b> <span class="note">Written from the cited sources; a priest or scholar has not checked it yet. If something looks wrong, ask your priest.</span></div><p class="mute">${D.theo.length} topics. Ethiopian Orthodox Tewahedo teaching compared with Eastern Orthodox, Catholic and Protestant positions.</p>` + seg + body;
 }
 
 // ---------- SHEET ----------
@@ -485,7 +485,7 @@ window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn, isoDay,
   words: () => Object.values(ALL), openSaint, openDay, startFeastLesson: () => feastLesson(todayJdn()),
   plan: () => { const inf = info(todayJdn()), f = mainFeast(inf), ui = nextUnit(), u = D.units[ui], e = inf.e; return {jdn:inf.j, feast:f, fast:inf.fast, due:dueItems().length, unit:u, unitNo:ui + 1, unitDone:S.done[u.id] || 0, unitTotal:3, dateEn:D.monthsEn[e.m-1] + " " + e.d + ", " + e.y + " E.C.", dateG:D.weekdays[inf.wd] + " · " + D.months[e.m-1] + " " + gNum(e.d), topics:Object.fromEntries(D.theo.map(t => [t.id, t]))}; },
   openTopic: id => window.__geezOpenTopic(id),
-  dueWords: () => dueItems().length, wordStats, setGoal: g => { S.goal = g; save(); stats(); },
+  dueWords: () => dueItems().length, inReview: id => !!S.srs[id], addWord: id => { if (!ALL[id] || S.srs[id]) return false; S.srs[id] = {b:0, due:Date.now()}; save(); return true; }, wordStats, setGoal: g => { S.goal = g; save(); stats(); },
   startReview: () => { const due = shuffle(dueItems()).slice(0, 12); if (due.length) startLesson(makeLesson(due, null, {max:15, recall:true})); },
   homeMode: m => { homeMode = m === "feed" ? "feed" : "today"; try { localStorage.setItem("geez-home-mode", homeMode); } catch(e) {} if (tab === "today") render(); else go("today"); },
   stateKey: KEY, getState: () => JSON.parse(JSON.stringify(S)),

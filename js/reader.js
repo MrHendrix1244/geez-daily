@@ -48,6 +48,7 @@ var READER = (function(){
 .rd-v .t{font-style:italic;opacity:.75;font-size:.8em;margin-top:2px}.rd-v .e{font-size:.85em;margin-top:4px}.rd-v.hide .e,.rd-v.hide .t{filter:blur(5px)}
 .rd-toc button{display:block;width:100%;text-align:left;padding:12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;cursor:pointer}
 .rd-chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px}.rd-chgrid button{min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:18px;cursor:pointer}
+.rd-w{cursor:pointer;border-radius:4px}.rd-w:hover,.rd-w.on{background:rgba(200,160,40,.28)}
 .rd-hit{padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.rd-hit mark{background:rgba(200,40,40,.25);color:inherit}`;
     document.head.appendChild(s); }
 
@@ -69,6 +70,34 @@ var READER = (function(){
     p[R.key] = {t:title(), h:R.kind === "en" ? R.d.s[R.sec][0] : `${R.d.g} · chapter ${R.d.ch[R.sec][0]}`, sec:R.sec, y:b ? b.scrollTop : 0, at:Date.now(), pct:Math.round(100 * (R.sec + 1) / n)};
     const keys = Object.keys(p).sort((a, b) => p[b].at - p[a].at); keys.slice(30).forEach(k => delete p[k]); put(PKEY, p); }
 
+  // ---------- tap a word ----------
+  const fold = w => (window.GEEZFOLD ? GEEZFOLD(w) : w).replace(/\s+/g, "");
+  const tokens = s => s.split(/[\s፡።፣፤፥፦፧፨]+/).filter(Boolean);
+  let LEX = null; // folded Ge'ez → [word, English] from the course word list
+  function lex() { if (LEX) return LEX; LEX = {}; const G = window.__geez; if (G && G.words) G.words().forEach(w => { const k = fold(w[0]); if (k && !LEX[k]) LEX[k] = w; }); return LEX; }
+  const PREF = ["ወ", "ለ", "በ", "ዘ", "እም", "ከመ"];
+  function lookup(w) { const L = lex(), k = fold(w); if (L[k]) return {w:L[k]};
+    for (const p of PREF) { const fp = fold(p); if (k.startsWith(fp) && k.length > fp.length + 1 && L[k.slice(fp.length)]) return {w:L[k.slice(fp.length)], pre:p}; }
+    return null; }
+  function wordsHTML(s) { return H(s).replace(/[^\s፡።፣፤፥፦፧፨]+/g, m => /[ሀ-᎟]/.test(m) ? `<span class="rd-w" data-rdw="${m}">${m}</span>` : m); }
+  function knownLine(c) { const ws = c[1].flatMap(v => tokens(v[1])); if (!ws.length || !window.__geez || !__geez.inReview) return "";
+    const course = ws.filter(w => lookup(w)), studied = course.filter(w => __geez.inReview(lookup(w).w[0]));
+    return `<p class="note" style="margin:0 0 8px">${ws.length} words · ${course.length} are in the course word list (${Math.round(100 * course.length / ws.length)}%) · you are studying ${studied.length} of them.</p>`; }
+  function wordPop(w) { const r = lookup(w), k = fold(w);
+    let n = 0, chs = new Set(); R.d.ch.forEach(c => c[1].forEach(v => tokens(v[1]).forEach(t => { if (fold(t) === k) { n++; chs.add(c[0]); } })));
+    let h = `<div style="display:flex;align-items:center;gap:8px"><b class="gz" style="font-size:26px;flex:1">${H(w)}</b><button data-rd="wclose" aria-label="Close" style="border:0;background:var(--card);border-radius:50%;width:36px;height:36px;font-size:18px;cursor:pointer;color:var(--ink)">✕</button></div>
+      <p style="margin:2px 0 8px;font-style:italic">${H(tl(w))}</p>`;
+    if (r) { const inR = __geez.inReview(r.w[0]);
+      h += `<div class="card" style="margin:6px 0"><b>${H(r.w[1])}</b>${r.pre ? `<p class="note" style="margin:4px 0 0">Matched <span class="gz">${H(r.w[0])}</span> after taking off the prefix <span class="gz">${H(r.pre)}</span>. Check the context: this may be wrong.</p>` : ""}
+        <p class="note" style="margin:6px 0 0">From the app's course word list. Not yet reviewed by an EOTC teacher.</p>
+        <button class="btn ${inR ? "ghost" : ""}" data-rd="wadd" data-w="${H(r.w[0])}" ${inR ? "disabled" : ""} style="margin-top:8px;min-height:40px">${inR ? "✓ In your review" : "+ Add to my review"}</button></div>`;
+    } else h += `<p class="mute">Not in the course word list. The app has no dictionary for it yet, and it won't guess a meaning.</p>`;
+    h += `<p class="note">${n} time${n === 1 ? "" : "s"} in ${H(R.d.n)}${chs.size > 1 ? `, in ${chs.size} chapters` : ""}.</p>
+      <button class="btn ghost" data-rd="wsearch" data-w="${H(w)}" style="min-height:40px">Find in this book</button> <button class="btn ghost" data-rd="wall" data-w="${H(w)}" style="min-height:40px">Search all books</button>`;
+    let el = document.getElementById("rdPop"); if (!el) { el = document.createElement("div"); el.id = "rdPop"; el.setAttribute("role", "dialog"); el.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:95;background:var(--bg);color:var(--ink);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25);padding:14px 16px calc(14px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;max-height:60vh;overflow:auto"; el.onclick = click; document.body.appendChild(el); }
+    el.innerHTML = h; }
+  const popClose = () => { const p = document.getElementById("rdPop"); if (p) p.remove(); };
+
   function draw(restore) { const ov = document.getElementById("rdOv"); if (!ov || !R) return; const d = R.d;
     const n = R.kind === "en" ? d.s.length : d.ch.length;
     let top = `<button data-rd="close" aria-label="Back">‹</button><b>${H(title())}</b>`;
@@ -87,8 +116,8 @@ var READER = (function(){
       } else { const c = d.ch[R.sec];
         body = `<div style="font-size:${fs}px"><p class="note" style="margin:0 0 6px">${H(d.n)} · chapter ${c[0]} of ${d.ch[d.ch.length - 1][0]}</p>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="btn ghost" data-rd="tr" style="min-height:34px;font-size:14px">${opts.tr ? "✓ " : ""}Transliteration</button><button class="btn ghost" data-rd="en" style="min-height:34px;font-size:14px">${opts.en ? "✓ " : ""}English</button></div>
-          <p class="note" style="margin:0 0 8px">Tap a verse to blur its helps and test your reading.</p>
-          ${c[1].map(v => `<div class="rd-v" data-rdv><span class="gz" style="font-size:1.2em"><sup>${v[0]}</sup>${H(v[1])}</span>${opts.tr ? `<div class="t">${H(tl(v[1]))}</div>` : ""}${opts.en && v[2] ? `<div class="e">${H(v[2])}</div>` : ""}</div>`).join("")}</div>`;
+          <p class="note" style="margin:0 0 8px">Tap a word to look it up. Tap beside the words to blur the helps and test your reading.</p>${knownLine(c)}
+          ${c[1].map(v => `<div class="rd-v" data-rdv><span class="gz" style="font-size:1.2em"><sup>${v[0]}</sup>${wordsHTML(v[1])}</span>${opts.tr ? `<div class="t">${H(tl(v[1]))}</div>` : ""}${opts.en && v[2] ? `<div class="e">${H(v[2])}</div>` : ""}</div>`).join("")}</div>`;
       }
       nav = `<div class="rd-nav"><button data-rd="prev" ${R.sec <= 0 ? "disabled" : ""}>‹ Previous</button><button data-rd="next" ${R.sec >= n - 1 ? "disabled" : ""}>Next ›</button></div>`;
     }
@@ -112,8 +141,14 @@ var READER = (function(){
 
   function click(e) { if (!R && !e.target.closest('[data-rd="close"]')) return; const t = e.target;
     const s = t.closest("[data-rdsec]"); if (s) { R.sec = +s.dataset.rdsec; R.mode = "read"; return draw(); }
-    const v = t.closest("[data-rdv]"); if (v) { v.classList.toggle("hide"); return; }
+    const w = t.closest("[data-rdw]"); if (w) { document.querySelectorAll(".rd-w.on").forEach(x => x.classList.remove("on")); w.classList.add("on"); return wordPop(w.dataset.rdw); }
+    const v = t.closest("[data-rdv]"); if (v) { popClose(); v.classList.toggle("hide"); return; }
     const b = t.closest("[data-rd]"); if (!b) return; const a = b.dataset.rd;
+    if (a === "wclose") return popClose();
+    if (a === "wadd") { if (__geez.addWord(b.dataset.w)) { b.textContent = "✓ In your review"; b.disabled = true; b.classList.add("ghost"); } return; }
+    if (a === "wsearch") { popClose(); R.q = b.dataset.w; R.mode = "find"; return draw(); }
+    if (a === "wall") { popClose(); const q = b.dataset.w; savePos(); const o = document.getElementById("rdOv"); if (o) o.remove(); R = null; return window.LIBSEARCH && LIBSEARCH.open(q); }
+    popClose();
     if (a === "close") { savePos(); const o = document.getElementById("rdOv"); if (o) o.remove(); R = null; if (typeof render === "function") render(true); return; }
     if (a === "toc") { R.mode = "toc"; return draw(); }
     if (a === "find") { R.mode = "find"; return draw(); }
@@ -125,5 +160,5 @@ var READER = (function(){
   }
   document.addEventListener("click", e => { const o = e.target.closest("[data-rdopen]"); if (o && !document.getElementById("rdOv")) open(o.dataset.rdopen); });
   window.addEventListener("pagehide", savePos);
-  return {shelf, open, idx};
+  return {shelf, open, idx, css};
 })();
