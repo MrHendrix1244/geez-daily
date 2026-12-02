@@ -730,7 +730,8 @@ var ZEMA = (function(){
     hookFeedback();
     const S = window.SOCIAL, priest = S && S.isPriest(), tc = S ? S.teachCount() : 0;
     const teachCard = `<button class="card qcard" data-goteach="1" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--green);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--green);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">${priest ? "✣" : "♪"}</span><span style="flex:1"><b style="font-size:18px">${priest ? "Priest dashboard" : "Learn with a priest"}</b><br><span class="note">${priest ? "Students, requests, classes, lessons and feedback" : "Find a priest, get lessons and voice feedback"}</span></span><span class="tcount" ${tc ? "" : "hidden"} style="background:var(--red);color:#fff;border-radius:99px;padding:2px 9px;font-weight:800">${tc}</span><span style="color:var(--mute);font-size:22px">›</span></button>`;
-    return teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+    const knownCard = `<button class="card qcard" data-zt="known" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--gold);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--gold);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">♫</span><span style="flex:1"><b style="font-size:18px">Known zemas</b><br><span class="note">Practise against recorded Misbak, Kidan, Se'atat, Holy Week and Aquaquam</span></span><span style="color:var(--mute);font-size:22px">›</span></button>`;
+    return knownCard + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   function qClick(t) {
     const d = t.dataset;
@@ -925,6 +926,7 @@ var ZEMA = (function(){
   }
   function view() {
     if (z.sub === "practice") return vPractice();
+    if (z.sub === "known" && window.ZKNOWN) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button>` + ZKNOWN.view();
     const names = {priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
     let b = z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
     const micNote = hasMic() ? "" : z.micBlocked ? micHelp() : `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>This browser can't record live.</b><p class="mute" style="margin:0">Record in the Voice Memos app, then use <b>Upload</b>; the app analyses the file. Recording live works in Safari on iPhone and in Chrome.</p></div>`;
@@ -981,8 +983,9 @@ var ZEMA = (function(){
   function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
 
   function onClick(e) {
-    const t = e.target.closest("[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    const t = e.target.closest("[data-zk],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
     if (z.sub === "practice" && (qClick(t) || fbClick(t))) return;
+    if (z.sub === "known" && window.ZKNOWN && ZKNOWN.click(t)) return;
     if (priestClick(t)) return;
     if (libClick(t)) return;
     const d = t.dataset;
@@ -1010,6 +1013,7 @@ var ZEMA = (function(){
   function onChange(e) {
     const t = e.target;
     if (z.sub === "practice" && qChange(t, e)) return;
+    if (z.sub === "known" && window.ZKNOWN && ZKNOWN.change(t, e)) return;
     if (z.sub === "priest" && priestChange(t, e)) return;
     if (libChange(t, e)) return;
     if (t.id === "zname") z.form.name = t.value; if (t.id === "zkind") z.form.kind = t.value; if (t.id === "zmode") z.form.mode = t.value;
@@ -1049,6 +1053,7 @@ var ZEMA = (function(){
     terms: TERMS,
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
-    _test: {yin, midi, compare, synthContour, EX, BASE}
+    _test: {yin, midi, compare, synthContour, EX, BASE},
+    _api: {esc, z, decC, trim, detailed, detailFeedback, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

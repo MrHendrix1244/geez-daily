@@ -1,11 +1,11 @@
 // Offline support. App files: network first (so updates arrive), cache when offline.
 // Fonts: cache first. Supabase (messages, recordings) is never cached here.
-const VERSION = "geez-daily-v22";
+const VERSION = "geez-daily-v23";
 const SHELL = [
   "./", "./index.html", "./config.js", "./manifest.webmanifest",
   "./vendor/supabase.js",
   "./js/backend.js", "./js/data.js", "./js/content.js", "./js/theo.js", "./js/theo-deep.js", "./js/art.js",
-  "./js/words.js", "./js/zema.js", "./js/chat.js", "./vendor/qrcode.js", "./js/invite.js", "./js/social.js", "./js/calls.js", "./js/starter-videos.js", "./js/feed-verses.js", "./js/feed-cards.js", "./js/feed-comments.js", "./js/home.js", "./js/challenge.js", "./js/reader.js", "./js/app.js",
+  "./js/words.js", "./js/zema.js", "./js/zema-known.js", "./js/chat.js", "./vendor/qrcode.js", "./js/invite.js", "./js/social.js", "./js/calls.js", "./js/starter-videos.js", "./js/feed-verses.js", "./js/feed-cards.js", "./js/feed-comments.js", "./js/home.js", "./js/challenge.js", "./js/reader.js", "./js/app.js",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"
 ];
 self.addEventListener("install", e => {
@@ -22,7 +22,7 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes("/books/")) { // long books: keep across app updates for offline reading, refresh when online
+  if (url.pathname.includes("/books/") || url.pathname.includes("/data/zema/")) { // long books: keep across app updates for offline reading, refresh when online
     e.respondWith(caches.open("geez-books").then(async c => { try { const r = await fetch(req); if (r.ok) c.put(req, r.clone()); return r; } catch(err) { return (await c.match(req)) || Response.error(); } }));
     return;
   }
