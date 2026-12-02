@@ -44,45 +44,62 @@ var HOME = (function(){
       const use = window.claude && window.claude.use, db = use ? await use("db") : null;
       if (!db) { H.why = !st.configured ? "noconfig" : !st.signedIn ? "signedout" : !st.member ? "nojoin" : "error"; return draw(); }
       H.db = db; H.assets = use ? await use("assets").catch(() => null) : null;
-      db.collection("videos").orderBy("created", "desc").limit(1500).onSnapshot(s => { H.list = s.docs.map(d => Object.assign({id:d.id}, d.data())); H.ready = true; draw(); }, () => { H.why = "error"; draw(); });
+      db.collection("videos").orderBy("created", "desc").limit(1500).onSnapshot(s => { H.list = s.docs.map(d => Object.assign({id:d.id}, d.data())); const first = !H.ready; H.ready = true; if (first && !H.active) H.order = null; else mergeOrder(); draw(); }, () => { H.why = "error"; draw(); });
       db.doc("config/video-block").onSnapshot(s => { if (s.exists) { H.block = Object.assign({ids:[], channels:[], approved:[]}, s.data()); draw(); } }, () => {});
     } catch(e) { H.why = "error"; draw(); }
   }
   const findV = id => H.list.find(x => x.id === id) || (window.STARTER_VIDEOS || []).find(x => x.id === id);
+  // ---- order: a fresh shuffle every time the app opens or the feed is refreshed; videos you haven't seen come first ----
+  const SEEN_KEY = "geez-seen-videos";
+  const seen = (() => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || "{}"); } catch(e) { return {}; } })();
+  const broken = (() => { try { return JSON.parse(localStorage.getItem("geez-broken-videos") || "{}"); } catch(e) { return {}; } })();
+  function markSeen(id) { if (!id || seen[id]) return; seen[id] = Date.now(); const k = Object.keys(seen); if (k.length > 6000) k.sort((a, b) => seen[a] - seen[b]).slice(0, k.length - 5000).forEach(x => delete seen[x]); try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch(e) {} }
+  function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  H.seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0; H.order = null; H.shown = 24;
+  const visible = v => v && v.status !== "pending" && !(v.secs > 180) && !broken[v.id] && !(H.block.ids || []).includes(v.id) && !(v.channelId && (H.block.channels || []).includes(v.channelId));
+  function pool() { const have = new Set(H.list.map(v => v.yt).filter(Boolean)); return H.list.concat((window.STARTER_VIDEOS || []).filter(v => !have.has(v.yt))).filter(visible); }
+  function buildOrder() { // weighted shuffle: unseen before seen; newer and phone-shaped videos a little more likely to come early
+    const r = rng(H.seed), now = Date.now(), snap = H.seenSnap || (H.seenSnap = Object.assign({}, seen));
+    H.order = pool().map(v => { const w = 1 + (v.created && now - v.created < 14 * 864e5 ? 1.5 : 0) + (v.vertical ? .8 : 0) + (v.byId ? 1 : 0); return {id:v.id, k:(snap[v.id] ? 1e6 : 0) - Math.log(r() || 1e-9) / w}; }).sort((a, b) => a.k - b.k).map(x => x.id);
+  }
+  function mergeOrder() { // videos that arrive while you watch slot in right after the current one
+    if (!H.order) return buildOrder();
+    const have = new Set(H.order), fresh = pool().filter(v => !have.has(v.id)).map(v => v.id); if (!fresh.length) return;
+    const at = Math.max(0, H.order.indexOf(H.active) + 1); H.order.splice(at, 0, ...fresh);
+  }
   function feedList() {
-    const day = Math.floor(Date.now() / 864e5);
-    const ok = new Set(H.block.approved || []);
-    const have = new Set(H.list.map(v => v.yt).filter(Boolean));
-    const seed = (window.STARTER_VIDEOS || []).filter(v => !have.has(v.yt)).map((v, i) => ({v, k:((day * 9301 + i * 49297 + 7) % 233280)})).sort((a, b) => a.k - b.k).map(x => x.v);
-    let l = H.list.concat(seed).filter(v => v.status !== "pending" && !(v.secs > 180) && (H.cat === "all" || v.cat === H.cat) && !(H.block.ids || []).includes(v.id) && !(v.channelId && (H.block.channels || []).includes(v.channelId)));
-    if (H.cat === "all") { // newest first, lightly mixed each day so it doesn't always open on the same video
-      l = l.map((v, i) => ({v, k:i + ((((day * 9301 + i * 49297) % 233280) / 233280) * 6)})).sort((a, b) => a.k - b.k).map(x => x.v);
-    }
-    return l;
+    if (!H.order) buildOrder();
+    const byId = new Map(pool().map(v => [v.id, v]));
+    return H.order.map(id => byId.get(id)).filter(v => v && (H.cat === "all" || v.cat === H.cat));
+  }
+  function refresh(note) {
+    H.seed = (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0; H.seenSnap = Object.assign({}, seen); H.order = null; H.shown = 24; H.playing = null; H.active = null;
+    pausePlayer(); draw(); const f = document.getElementById("ttFeed"); if (f) f.scrollTop = 0; if (note !== false) flash("New videos for you");
   }
   function slide(v) {
     const liked = !!likes[v.id], cat = (CATS.find(c => c[0] === v.cat) || ["", ""])[1], by = v.channel || v.by || "";
     let media;
-    if (v.yt) {
-      media = H.playing === v.id
-        ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.yt)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen class="tt-frame ${v.vertical || /shorts/.test(v.link || "") ? "tall" : ""}"></iframe>`
+    if (v.yt) { // YouTube's own player is laid over this area when the video is on screen (nothing of ours covers it)
+      media = H.playing === v.id && !YT_OK
+        ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.yt)}?autoplay=1&playsinline=1&rel=0&modestbranding=1" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen class="tt-frame tall"></iframe>`
         : `<button class="tt-poster" data-hplay="${esc(v.id)}" aria-label="Play ${esc(v.title)}"><span class="tt-bg" style="background-image:url('https://i.ytimg.com/vi/${esc(v.yt)}/hqdefault.jpg')"></span><img src="https://i.ytimg.com/vi/${esc(v.yt)}/hqdefault.jpg" alt="" loading="lazy" class="tt-img"><span class="tt-playbtn">▶</span></button>`;
     } else if (v.platform) {
       media = H.playing === v.id
-        ? `<iframe src="${esc(embedUrl(v))}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowfullscreen class="tt-frame ${v.vertical ? "tall" : ""} ${v.platform === "instagram" || v.platform === "telegram" ? "tall card" : ""}"></iframe>`
+        ? `<iframe src="${esc(embedUrl(v))}" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write" allowfullscreen class="tt-frame tall ${v.platform === "instagram" || v.platform === "telegram" ? "card" : ""}"></iframe>`
         : `<button class="tt-poster tt-plat ${esc(v.platform)}" data-hplay="${esc(v.id)}" aria-label="Play ${esc(v.title)}"><span class="tt-plat-name">${esc(PLATFORM[v.platform] || "")}</span><span class="tt-plat-title">${esc(v.title)}</span><span class="tt-playbtn">▶</span></button>`;
     } else {
       const src = window.__mediaUrlNow ? window.__mediaUrlNow(v.url) : "", poster = v.poster && window.__mediaUrlNow ? window.__mediaUrlNow(v.poster) : "";
       media = `<video data-vurl="${esc(v.url)}" ${v.poster ? `data-vposter="${esc(v.poster)}"` : ""} ${src ? `src="${esc(src)}"` : ""} ${poster ? `poster="${esc(poster)}"` : ""} playsinline loop muted preload="metadata" class="tt-video" data-tap="${esc(v.id)}"></video>`;
     }
-    return `<section class="tt-slide" data-vid="${esc(v.id)}">${media}
-      <div class="tt-info"><b class="tt-by">${esc(by)}</b><p class="tt-title">${esc(v.title)}</p>${isNew(v) ? `<span class="tt-chip" style="background:#ff3b5c">NEW</span>` : ""}<span class="tt-chip">${esc(cat)}</span>${v.platform && v.platform !== "youtube" ? `<span class="tt-chip">${esc(PLATFORM[v.platform])}</span>` : ""}${v.created ? `<span class="tt-when">${ago(v.created)}</span>` : ""}</div>
+    const soundBtn = v.platform && !v.yt ? "" : `<button data-hsound="1" aria-label="Sound"><span>${H.sound ? "🔊" : "🔇"}</span><small>${H.sound ? "Sound on" : "Sound"}</small></button>`;
+    return `<section class="tt-slide" data-vid="${esc(v.id)}"><div class="tt-stage">${media}</div>
+      <div class="tt-bar"><div class="tt-info"><b class="tt-by">${esc(by)}</b><p class="tt-title">${esc(v.title)}</p><div>${isNew(v) ? `<span class="tt-chip" style="background:#ff3b5c">NEW</span>` : ""}<span class="tt-chip">${esc(cat)}</span>${v.platform && v.platform !== "youtube" ? `<span class="tt-chip">${esc(PLATFORM[v.platform])}</span>` : ""}${v.created ? `<span class="tt-when">${ago(v.created)}</span>` : ""}</div></div>
       <div class="tt-actions">
         <button data-hlike="${esc(v.id)}" aria-label="Like" aria-pressed="${liked}"><span style="color:${liked ? "#ff3b5c" : "#fff"}">${liked ? "♥" : "♡"}</span><small>Like</small></button>
+        ${soundBtn}
         <button data-hshare="${esc(v.id)}" aria-label="Share"><span>↗</span><small>Share</small></button>
-        ${!v.yt && !v.platform ? `<button data-hsound="1" aria-label="Sound"><span>${H.sound ? "🔊" : "🔇"}</span><small>${H.sound ? "Sound" : "Muted"}</small></button>` : ""}
         ${acct().admin || (v.byId && v.byId === acct().uid) ? `<button data-hmenu="${esc(v.id)}" aria-label="More"><span>⋯</span><small>More</small></button>` : ""}
-      </div></section>`;
+      </div></div></section>`;
   }
   function pendingChannels() { // channels the collector suggested that the admin hasn't approved or blocked yet
     const ok = new Set(H.block.approved || []), no = new Set(H.block.channels || []), m = new Map();
@@ -105,20 +122,19 @@ var HOME = (function(){
   }
   function overlayMsg(title, text, btn) { return `<section class="tt-slide tt-empty"><div><h2 style="color:#fff;margin:0 0 8px">${title}</h2><p style="color:#ddd;max-width:34ch;margin:0 auto 16px">${text}</p>${btn || ""}</div></section>`; }
   function view() {
-    const tabs = () => `<div class="tt-tabs" style="padding-right:${(acct().admin || canAdd()) && H.ready ? 160 : H.ready ? 60 : 10}px">${CATS.map(c => `<button data-hcat="${c[0]}" aria-pressed="${H.cat === c[0]}">${c[1]}</button>`).join("")}</div>`;
     const reviewer = acct().admin || canAdd(), pend = reviewer && H.ready ? (acct().admin ? pendingChannels().length : 0) + suggestions().length : 0;
-    const addBtn = (reviewer && H.ready ? `<button class="tt-review" data-h="review" aria-label="Review">Review${pend ? ` <b>${pend}</b>` : ""}</button>` : "") + (H.ready ? `<button class="tt-add" data-h="add" aria-label="Add or suggest a video">＋</button>` : "");
+    const top = `<div class="tt-top"><div class="tt-tabs">${CATS.map(c => `<button data-hcat="${c[0]}" aria-pressed="${H.cat === c[0]}">${c[1]}</button>`).join("")}</div>${reviewer && H.ready ? `<button class="tt-review" data-h="review" aria-label="Review">Review${pend ? ` <b>${pend}</b>` : ""}</button>` : ""}${H.ready ? `<button class="tt-add" data-h="add" aria-label="Add or suggest a video">＋</button>` : ""}</div>`;
     let body;
     if (!H.ready && !H.why) start();
     const fl = feedList();
-    if (fl.length) body = fl.map(slide).join("");
+    if (fl.length) body = `<div class="tt-pull" id="ttPull">↓ Pull for new videos</div>` + fl.slice(0, H.shown).map(slide).join("");
     else if (H.why === "noconfig") body = overlayMsg("Videos aren't switched on", "The app owner needs to finish setup.");
     else if (H.why === "signedout") body = overlayMsg("Sign in to watch", "Not signed in in this app. On iPhone, an app added to the Home Screen keeps its own sign-in, separate from Safari: sign in here once.", `<button class="btn" data-account="1">Sign in</button>`);
     else if (H.why === "nojoin") body = overlayMsg("Almost there", `Signed in as ${esc(acct().name || "you")}, but your account isn't set up for videos yet. Close the app completely and open it again. If this stays, ask the app admin.`, `<button class="btn" data-account="1">Account</button>`);
     else if (H.why) body = overlayMsg("Videos could not load", "Check your connection. If you're the admin, make sure update-3 was run in Supabase.", `<button class="btn" data-h="retry">Try again</button>`);
     else if (!H.ready) body = overlayMsg("Loading videos…", "");
-    else { body = overlayMsg("No videos yet", H.cat !== "all" && H.list.length ? "Nothing in this category yet. Try “For you”." : acct().admin ? (pend ? "The collector found " + pend + " channel" + (pend > 1 ? "s" : "") + " for you to check. Approve the Ethiopian Orthodox ones and their videos appear here." : "Videos appear once the collector runs and you approve EOTC channels. You can also add one with ＋.") : "Seen a good EOTC video on TikTok, Instagram, Facebook or YouTube? Tap ＋ to suggest it.", acct().admin && pend ? `<button class="btn" data-h="review">Review channels</button>` : ""); }
-    return `<div class="tt-feed" id="ttFeed">${body}</div>${tabs()}${addBtn}${H.msg ? `<div class="tt-toast">${esc(H.msg)}</div>` : ""}${H.add ? addSheet() : ""}${H.menu ? menuSheet() : ""}${H.review ? reviewSheet() : ""}`;
+    else body = overlayMsg("No videos yet", H.cat !== "all" ? "Nothing in this category yet. Try “For you”." : "Seen a good EOTC video? Tap ＋ to add it.");
+    return `${top}<div class="tt-feed" id="ttFeed">${body}</div>${H.msg ? `<div class="tt-toast">${esc(H.msg)}</div>` : ""}${H.add ? addSheet() : ""}${H.menu ? menuSheet() : ""}${H.review ? reviewSheet() : ""}`;
   }
   const IN = "width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px";
   function addSheet() {
@@ -145,22 +161,85 @@ var HOME = (function(){
   function draw() {
     if (!root || !root.isConnected) return;
     const a = document.activeElement; if (a && root.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== "file") { clearTimeout(draw.t); draw.t = setTimeout(draw, 800); return; }
-    if (H.playing && !H.add && !H.menu && !H.review && root.querySelector("iframe")) { clearTimeout(draw.t); draw.t = setTimeout(draw, 3000); return; } // never interrupt a video that is playing
-    const feed = document.getElementById("ttFeed"), top = feed ? feed.scrollTop : 0;
-    root.innerHTML = view();
-    const nf = document.getElementById("ttFeed"); if (nf) nf.scrollTop = top;
-    root.querySelectorAll("video[data-vurl]").forEach(v => { if (!v.getAttribute("src")) window.__mediaUrl && window.__mediaUrl(v.dataset.vurl).then(u => { v.src = u; }).catch(() => {}); if (v.dataset.vposter && !v.getAttribute("poster")) window.__mediaUrl(v.dataset.vposter).then(u => { v.poster = u; }).catch(() => {}); v.muted = !H.sound; });
-    watch();
+    if (H.playing && !H.add && !H.menu && !H.review && root.querySelector("#ttView iframe")) { clearTimeout(draw.t); draw.t = setTimeout(draw, 3000); return; } // never interrupt an embedded video that is playing
+    const view_ = root.querySelector("#ttView"), feed = document.getElementById("ttFeed"), top = feed ? feed.scrollTop : 0;
+    view_.innerHTML = view();
+    const nf = document.getElementById("ttFeed"); if (nf) { nf.scrollTop = top; nf.onscroll = onScroll; bindPull(nf); }
+    hydrate(view_); watch();
   }
-  function watch() { // play the uploaded video in view, stop everything that scrolls away
+  function hydrate(el) { el.querySelectorAll("video[data-vurl]").forEach(v => { if (!v.getAttribute("src")) window.__mediaUrl && window.__mediaUrl(v.dataset.vurl).then(u => { v.src = u; }).catch(() => {}); if (v.dataset.vposter && !v.getAttribute("poster")) window.__mediaUrl(v.dataset.vposter).then(u => { v.poster = u; }).catch(() => {}); v.muted = !H.sound; }); }
+  function more() { // add the next slides when you get near the end (keeps the page light)
+    const feed = document.getElementById("ttFeed"), fl = feedList(); if (!feed || H.shown >= fl.length) return;
+    const add = fl.slice(H.shown, H.shown + 20); H.shown += add.length;
+    feed.insertAdjacentHTML("beforeend", add.map(slide).join("")); hydrate(feed); watch();
+  }
+  function watch() { // which slide is on screen: start it, stop the others
     if (io) io.disconnect();
     const feed = document.getElementById("ttFeed"); if (!feed || !("IntersectionObserver" in window)) return;
     io = new IntersectionObserver(es => es.forEach(e => {
       const id = e.target.dataset.vid, vid = e.target.querySelector("video");
-      if (e.isIntersecting && e.intersectionRatio > .6) { H.active = id; if (vid) { vid.muted = !H.sound; vid.play().catch(() => {}); } }
-      else { if (vid) vid.pause(); if (H.playing === id) { H.playing = null; const f = e.target.querySelector("iframe"); if (f) { e.target.outerHTML = slide(findV(id) || {id}); watch(); } } }
+      if (e.isIntersecting && e.intersectionRatio > .6) {
+        if (H.active !== id) { H.active = id; clearTimeout(watch.seen); watch.seen = setTimeout(() => { if (H.active === id) markSeen(id); }, 2500); }
+        if (vid) { vid.muted = !H.sound; vid.play().catch(() => {}); }
+        const slides = [...feed.querySelectorAll(".tt-slide[data-vid]")]; if (slides.indexOf(e.target) > slides.length - 6) more();
+        settle();
+      } else {
+        if (vid) vid.pause();
+        if (H.playing === id) { H.playing = null; const f = e.target.querySelector(".tt-stage iframe"); if (f) { e.target.outerHTML = slide(findV(id) || {id}); watch(); } }
+      }
     }), {root:feed, threshold:[0, .6, 1]});
     feed.querySelectorAll(".tt-slide[data-vid]").forEach(s => io.observe(s));
+  }
+  // ---- one YouTube player for the whole feed (YouTube's IFrame API). It sits exactly over the video area of the slide on screen;
+  // nothing of ours covers it. It starts when more than half of it is visible and only one plays at a time, as YouTube requires.
+  let YT_OK = false, ytLoad = null, player = null, playerReady = false, pbox = null, ytCur = "";
+  function loadYT() {
+    if (ytLoad) return ytLoad;
+    ytLoad = new Promise(res => {
+      if (window.YT && window.YT.Player) return res(true);
+      const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { if (prev) try { prev(); } catch(e) {} res(true); };
+      const sc = document.createElement("script"); sc.src = "https://www.youtube.com/iframe_api"; sc.async = true; sc.onerror = () => res(false); document.head.appendChild(sc);
+      setTimeout(() => res(!!(window.YT && window.YT.Player)), 12000);
+    }).then(ok => { YT_OK = ok; return ok; });
+    return ytLoad;
+  }
+  function ensurePlayer() {
+    if (player || !YT_OK || !root) return;
+    pbox = root.querySelector("#ttPlayerBox"); if (!pbox) return;
+    player = new YT.Player("ttPlayer", {host:"https://www.youtube-nocookie.com", width:"100%", height:"100%",
+      playerVars:{playsinline:1, controls:0, rel:0, modestbranding:1, iv_load_policy:3, fs:0, disablekb:1, mute:1},
+      events:{
+        onReady:() => { playerReady = true; settle(); },
+        onStateChange:ev => { if (ev.data === 0) { try { player.seekTo(0, true); player.playVideo(); } catch(e) {} } }, // loop, like other short-video apps
+        onError:() => { if (ytCur) { const v = H.order && pool().find(x => x.yt === ytCur); if (v) { broken[v.id] = 1; try { localStorage.setItem("geez-broken-videos", JSON.stringify(broken)); } catch(e) {} } } next(); }}});
+  }
+  function next() { const f = document.getElementById("ttFeed"); if (f) f.scrollBy({top:f.clientHeight, behavior:"smooth"}); }
+  function pausePlayer() { if (pbox) pbox.classList.remove("on"); if (player && playerReady) { try { player.pauseVideo(); } catch(e) {} } }
+  function settle() { // after the swipe stops: load the video on screen into the player
+    clearTimeout(settle.t); settle.t = setTimeout(() => {
+      const feed = document.getElementById("ttFeed"), v = H.active && findV(H.active);
+      if (!feed || !v || !v.yt || H.add || H.menu || H.review || !root || !root.isConnected) return pausePlayer();
+      const s = feed.querySelector(`.tt-slide[data-vid="${CSS.escape(v.id)}"]`); if (!s || Math.abs(s.offsetTop - feed.scrollTop) > 6) return;
+      if (!YT_OK) { loadYT().then(ok => { if (ok) { ensurePlayer(); settle(); } }); return; }
+      ensurePlayer(); if (!playerReady) return;
+      try {
+        if (ytCur !== v.yt) { ytCur = v.yt; player.loadVideoById({videoId:v.yt, startSeconds:0}); } else player.playVideo();
+        if (H.sound) player.unMute(); else player.mute();
+      } catch(e) {}
+      pbox.classList.add("on");
+    }, 140);
+  }
+  function onScroll() {
+    const feed = document.getElementById("ttFeed"); if (!feed) return;
+    const s = H.active && feed.querySelector(`.tt-slide[data-vid="${CSS.escape(H.active)}"]`);
+    if (pbox && pbox.classList.contains("on") && (!s || Math.abs(s.offsetTop - feed.scrollTop) > 6)) pausePlayer();
+    settle();
+  }
+  function bindPull(feed) { // pull down at the top for a fresh mix
+    let y0 = null, dy = 0; const tip = () => document.getElementById("ttPull");
+    feed.addEventListener("touchstart", e => { y0 = feed.scrollTop <= 0 ? e.touches[0].clientY : null; dy = 0; }, {passive:true});
+    feed.addEventListener("touchmove", e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; const t = tip(); if (t) { t.style.height = Math.min(70, Math.max(0, dy / 2)) + "px"; t.textContent = dy > 110 ? "↻ Release for new videos" : "↓ Pull for new videos"; } }, {passive:true});
+    feed.addEventListener("touchend", () => { const t = tip(); if (t) t.style.height = "0"; if (y0 != null && dy > 110) refresh(); y0 = null; dy = 0; }, {passive:true});
   }
   const flash = m => { H.msg = m; draw(); setTimeout(() => { if (H.msg === m) { H.msg = ""; draw(); } }, 2500); };
   async function saveBlock(fn) { const b = {ids:[...(H.block.ids || [])], channels:[...(H.block.channels || [])], approved:[...(H.block.approved || [])]}; fn(b); H.block = b; await H.db.doc("config/video-block").set(b); }
@@ -179,7 +258,7 @@ var HOME = (function(){
   async function onClick(e) {
     const t = e.target.closest("[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap],[data-happrove],[data-hprev],[data-hok],[data-hno]"); if (!t) return;
     const d = t.dataset;
-    if (d.h === "review") { H.review = true; H.menu = null; H.playing = null; return draw(); }
+    if (d.h === "review") { H.review = true; H.menu = null; H.playing = null; pausePlayer(); return draw(); }
     if (d.h === "closereview") { H.review = false; H.preview = null; return draw(); }
     if (d.hprev) { H.preview = d.hprev; return draw(); }
     if (d.hok) { try { await H.db.doc("videos/" + d.hok).update({status:"ok", created:Date.now()}); flash("Approved"); } catch(err) { flash("Could not approve (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
@@ -187,18 +266,18 @@ var HOME = (function(){
     if (d.h === "approveall") { const ids = pendingChannels().map(c => c.id); if (!ids.length || !confirm("Mark all " + ids.length + " channels as checked? You can still hide a video or block a channel later.")) return; try { await saveBlock(b => ids.forEach(id => { if (!b.approved.includes(id)) b.approved.push(id); })); flash(ids.length + " channels marked as checked"); } catch(err) { flash("Could not approve (" + ((err && (err.message || err.code)) || "error") + ")"); } return draw(); }
     if (d.happrove) { try { await saveBlock(b => { if (!b.approved.includes(d.happrove)) b.approved.push(d.happrove); }); flash("Channel approved"); } catch(err) { flash("Could not approve (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
     if (d.h === "closemenu" && e.target !== t && t.classList.contains("tt-sheet")) return; // taps inside the sheet
-    if (d.hcat) { H.cat = d.hcat; H.playing = null; try { localStorage.setItem("geez-home-cat", H.cat); } catch(err) {} draw(); const f = document.getElementById("ttFeed"); if (f) f.scrollTop = 0; return; }
-    if (d.hplay) { H.playing = d.hplay; const s = root.querySelector(`.tt-slide[data-vid="${CSS.escape(d.hplay)}"]`); if (s) { s.outerHTML = slide(findV(d.hplay)); watch(); } return; }
+    if (d.hcat) { H.cat = d.hcat; H.playing = null; H.shown = 24; pausePlayer(); try { localStorage.setItem("geez-home-cat", H.cat); } catch(err) {} draw(); const f = document.getElementById("ttFeed"); if (f) f.scrollTop = 0; return; }
+    if (d.hplay) { const pv = findV(d.hplay); if (pv && pv.yt && YT_OK) { H.active = d.hplay; settle(); return; } H.playing = d.hplay; const s = root.querySelector(`.tt-slide[data-vid="${CSS.escape(d.hplay)}"]`); if (s) { s.outerHTML = slide(findV(d.hplay)); watch(); } return; }
     if (d.tap) { const v = t; if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
-    if (d.hsound) { H.sound = !H.sound; root.querySelectorAll("video").forEach(v => { v.muted = !H.sound; }); const cur = root.querySelector(`.tt-slide[data-vid="${CSS.escape(H.active || "")}"] video`); if (cur && H.sound) cur.play().catch(() => {}); root.querySelectorAll("[data-hsound]").forEach(b => b.innerHTML = `<span>${H.sound ? "🔊" : "🔇"}</span><small>${H.sound ? "Sound" : "Muted"}</small>`); return; }
+    if (d.hsound) { H.sound = !H.sound; root.querySelectorAll("#ttView video").forEach(v => { v.muted = !H.sound; }); const cur = root.querySelector(`.tt-slide[data-vid="${CSS.escape(H.active || "")}"] video`); if (cur && H.sound) cur.play().catch(() => {}); if (player && playerReady) { try { if (H.sound) { player.unMute(); player.setVolume(100); player.playVideo(); } else player.mute(); } catch(err) {} } root.querySelectorAll("[data-hsound]").forEach(b => { b.innerHTML = `<span>${H.sound ? "🔊" : "🔇"}</span><small>${H.sound ? "Sound on" : "Sound"}</small>`; }); return; }
     if (d.hlike) { likes[d.hlike] = !likes[d.hlike]; if (!likes[d.hlike]) delete likes[d.hlike]; try { localStorage.setItem("geez-likes", JSON.stringify(likes)); } catch(err) {} const on = !!likes[d.hlike]; t.setAttribute("aria-pressed", on); t.querySelector("span").textContent = on ? "♥" : "♡"; t.querySelector("span").style.color = on ? "#ff3b5c" : "#fff"; return; }
     if (d.hshare) { const v = findV(d.hshare); if (!v) return; const url = v.link || (v.yt ? "https://youtu.be/" + v.yt : location.href.split("#")[0]); try { if (navigator.share) await navigator.share({title:v.title, url}); else { await navigator.clipboard.writeText(url); flash("Link copied"); } } catch(err) {} return; }
-    if (d.hmenu) { H.menu = d.hmenu; return draw(); }
+    if (d.hmenu) { H.menu = d.hmenu; pausePlayer(); return draw(); }
     if (d.h === "closemenu") { H.menu = null; return draw(); }
     if (d.hhide) { const v = findV(d.hhide); H.menu = null; try { if (v && (v.auto || v.yt && /^st_/.test(v.id))) await saveBlock(b => b.ids.push(v.id)); else if (v) { await H.db.doc("videos/" + v.id).delete(); if (v.url && H.assets && H.assets.removeMedia) { H.assets.removeMedia(v.url); if (v.poster) H.assets.removeMedia(v.poster); } } flash("Video hidden"); } catch(err) { flash("Could not hide (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
     if (d.hblock) { H.menu = null; H.preview = null; try { await saveBlock(b => { b.channels.push(d.hblock); b.approved = b.approved.filter(c => c !== d.hblock); }); flash("Channel blocked"); } catch(err) { flash("Could not block (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
     if (d.h === "retry") { H.why = ""; H.started = false; return draw(); }
-    if (d.h === "add") { H.add = true; return draw(); }
+    if (d.h === "add") { H.add = true; pausePlayer(); return draw(); }
     if (d.h === "cancel") { H.add = false; return draw(); }
     if (d.h === "addlink") {
       const id = ytId(H.form.link); if (!H.form.title.trim()) return flash("Give the video a title");
@@ -226,9 +305,12 @@ var HOME = (function(){
       catch(err) { H.busy = ""; flash("Upload failed: " + ((err && (err.message || err.code)) || "error")); }
     }
   }
+  let hiddenAt = 0; // coming back to the app after a while: a fresh mix, like opening it again
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { hiddenAt = Date.now(); pausePlayer(); } else if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3 && root && root.isConnected) refresh(); else settle(); });
   return {
-    mount(el) { root = el; root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); draw(); },
-    stop() { if (io) io.disconnect(); root && root.querySelectorAll("video").forEach(v => v.pause()); },
+    mount(el) { root = el; player = null; playerReady = false; ytCur = ""; root.innerHTML = `<div id="ttView" class="tt-view"></div><div id="ttPlayerBox" class="tt-pbox"><div id="ttPlayer"></div></div>`; root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); loadYT(); draw(); },
+    stop() { if (io) io.disconnect(); pausePlayer(); root && root.querySelectorAll("video").forEach(v => v.pause()); },
+    refresh() { if (root && root.isConnected) refresh(); },
     _ytId:ytId, _parse:parseLink, _embed:embedUrl
   };
 })();

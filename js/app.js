@@ -369,7 +369,7 @@ function unitLesson(id) {
 function feastLesson(j) { const f = mainFeast(info(j)) || {t:"general"}; const th = D.themes[f.t] || D.themes.general; startLesson(makeLesson(th.items.concat([th.phrase]), th.items, {art:f.t})); }
 
 // ---------- events ----------
-document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("button"); if (b) go(b.dataset.t); });
+document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.t === "today" && tab === "today" && window.HOME && HOME.refresh) return HOME.refresh(); go(b.dataset.t); });
 function act(e) {
   const t = e.target.closest("[data-act],[data-unit],[data-f],[data-seg],[data-lseg],[data-libseg],[data-text],[data-day],[data-saint],[data-guide],[data-cal],[data-close],[data-zema],[data-gomsg],.text-line");
   if (!t) return;
