@@ -22,7 +22,7 @@
   })();
   if (sb) sb.auth.onAuthStateChange((ev, s) => {
     if (ev === "PASSWORD_RECOVERY") { A.recovery = true; setTimeout(() => openAccount(), 300); }
-    if (ev === "SIGNED_IN" && !A.session && s && !A.recovery) location.reload();
+    // No reload here: supabase-js also reports SIGNED_IN at start-up for a stored session, which caused a reload loop.
   });
 
   // ---------- documents ----------
