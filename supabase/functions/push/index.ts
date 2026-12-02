@@ -6,6 +6,9 @@
 //   {action:"key"}             -> {key}  public key phones subscribe with
 //   {action:"call", id}        -> rings the other members of the call's conversation
 //   {action:"msg",  id}        -> tells the other members of the message's conversation
+//   {action:"remind"} + header x-cron  -> daily practice reminders (called every 15 min by pg_cron, update-10).
+//      For this one call the gateway's JWT check must be off: Edge Functions → push → Details →
+//      "Verify JWT" / "Enforce JWT verification" off. Every other action still checks the signed-in user here.
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -82,6 +85,38 @@ async function sendOne(s: Sub, data: unknown, keys: { pub: string; priv: JsonWeb
   return r.status;
 }
 
+type Db = (path: string, init?: RequestInit) => Promise<any>;
+// Who should get a reminder now: chose this hour (in their own time zone), hasn't practised today, not reminded today.
+export function dueForReminder(rows: { user_id: string; streak: number; last_day: string; tz_offset: number; remind_hour: number; last_reminded: string }[], now = Date.now()) {
+  const out: { user_id: string; day: string; streak: number }[] = [];
+  for (const r of rows) {
+    const local = new Date(now - r.tz_offset * 60000), day = local.toISOString().slice(0, 10);
+    const yday = new Date(now - r.tz_offset * 60000 - 864e5).toISOString().slice(0, 10);
+    if (local.getUTCHours() !== r.remind_hour || r.last_day === day || r.last_reminded === day) continue;
+    out.push({ user_id: r.user_id, day, streak: r.last_day === yday ? r.streak : 0 });
+  }
+  return out;
+}
+async function remind(db: Db, keys: () => Promise<{ pub: string; priv: JsonWebKey }>) {
+  const rows = await db("progress?remind_hour=not.is.null&select=user_id,streak,last_day,tz_offset,remind_hour,last_reminded");
+  const due = dueForReminder(rows);
+  if (!due.length) return { due: 0, sent: 0 };
+  let sent = 0; const k = await keys();
+  for (let i = 0; i < due.length; i += 100) {
+    const part = due.slice(i, i + 100), ids = part.map((d) => d.user_id).join(",");
+    const subs = await db(`push_subs?user_id=in.(${ids})&select=id,user_id,endpoint,p256dh,auth`) as (Sub & { user_id: string })[];
+    await Promise.all(subs.map(async (s) => {
+      const d = part.find((x) => x.user_id === s.user_id)!;
+      try {
+        const st = await sendOne(s, { t: "remind", streak: d.streak }, k, 4 * 3600, "remind");
+        if (st === 404 || st === 410) await db(`push_subs?id=eq.${s.id}`, { method: "DELETE" }); else if (st < 300) sent++;
+      } catch (_) { /* skip this phone */ }
+    }));
+    for (const d of part) await db(`progress?user_id=eq.${d.user_id}`, { method: "PATCH", body: JSON.stringify({ last_reminded: d.day }) });
+  }
+  return { due: due.length, sent };
+}
+
 if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const url = Deno.env.get("SUPABASE_URL") || "";
@@ -91,11 +126,6 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   if (!service) service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
   const apikey = req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "", auth = req.headers.get("Authorization") || "";
   if (!url || !service) return json({ error: "server not configured" }, 500);
-  if (!/^Bearer .+/.test(auth)) return json({ error: "sign in first" }, 401);
-  const who = await fetch(url + "/auth/v1/user", { headers: { Authorization: auth, apikey } });
-  if (!who.ok) return json({ error: "sign in first" }, 401);
-  const uid = (await who.json()).id as string;
-
   // database access as the server (bypasses row security; every check below is done by hand)
   const H: Record<string, string> = { apikey: service, "Content-Type": "application/json" };
   if (service.startsWith("eyJ")) H.Authorization = "Bearer " + service;
@@ -116,6 +146,18 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
 
   let p: { action?: string; id?: string } = {};
   try { p = await req.json(); } catch (_) { /* empty body */ }
+  if (p.action === "remind") {
+    try {
+      const sec = ((await db("push_cron?id=eq.1&select=secret"))[0] || {}).secret;
+      if (!sec || req.headers.get("x-cron") !== sec) return json({ error: "not allowed" }, 403);
+      return json(await remind(db, keys));
+    } catch (e) { return json({ error: String((e as Error).message || e) }, 500); }
+  }
+  if (!/^Bearer .+/.test(auth)) return json({ error: "sign in first" }, 401);
+  const who = await fetch(url + "/auth/v1/user", { headers: { Authorization: auth, apikey } });
+  if (!who.ok) return json({ error: "sign in first" }, 401);
+  const uid = (await who.json()).id as string;
+
   try {
     if (p.action === "key") return json({ key: (await keys()).pub });
     if ((p.action !== "call" && p.action !== "msg") || !/^[0-9a-f-]{36}$/.test(p.id || "")) return json({ error: "bad request" }, 400);

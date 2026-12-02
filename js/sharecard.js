@@ -26,7 +26,7 @@ var SHARECARD = (function(){
     const M = 110, max = W - 2 * M; let y = 300;
     x.textBaseline = "alphabetic"; x.fillStyle = "#f2b632"; x.font = `800 34px ${SANS}`; x.fillText(String(c.label || "GE'EZ DAILY").toUpperCase(), M, y); y += 40;
     x.fillStyle = "#f2b632"; x.fillRect(M, y, 90, 6); y += 90;
-    if (c.head) { const r = fit(x, c.head, s => `800 ${s}px ${SANS}`, max, 3, 64, 44); x.fillStyle = "#fff"; r.l.forEach(l => { y += r.s * 1.1; x.fillText(l, M, y); }); y += 40; }
+    if (c.head) { const r = c.big ? fit(x, c.head, s => `900 ${s}px ${SANS}`, max, 1, 230, 120) : fit(x, c.head, s => `800 ${s}px ${SANS}`, max, 3, 64, 44); x.fillStyle = c.big ? "#f2b632" : "#fff"; r.l.forEach(l => { y += r.s * 1.1; x.fillText(l, M, y); }); y += 40; }
     if (c.geez) { const r = fit(x, c.geez, s => `${s}px ${GZ}`, max, 6, 96, 52); x.fillStyle = "#fff"; r.l.forEach(l => { y += r.s * 1.32; x.fillText(l, M, y); }); y += 26; }
     if (c.tr) { const r = fit(x, c.tr, s => `italic 500 ${s}px ${SANS}`, max, 3, 40, 30); x.fillStyle = "rgba(255,255,255,.7)"; r.l.forEach(l => { y += r.s * 1.3; x.fillText(l, M, y); }); y += 30; }
     if (c.text) { const room = Math.max(3, Math.floor((Hh - 420 - y) / 64)); const r = fit(x, (c.quote ? "“" + c.text + "”" : c.text), s => `500 ${s}px ${SANS}`, max, room, 54, 34); x.fillStyle = "#f6efe6"; r.l.forEach(l => { y += r.s * 1.38; x.fillText(l, M, y); }); y += 30; }

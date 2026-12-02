@@ -36,7 +36,7 @@ var PUSH = (function(){
     try {
       const p = await Notification.requestPermission();
       if (p !== "granted") note = p === "denied" ? "Notifications are blocked for this site. Allow them in your browser's site settings, then try again." : "Not turned on.";
-      else { await register(); note = "✓ On. You'll get calls and messages on this device even when the app is closed."; }
+      else { await register(); note = "✓ On. You'll get calls and messages on this device even when the app is closed."; if (window.SYNC && SYNC.ready() && SYNC.prefs().remind_hour == null) await SYNC.setPref({remind_hour:19}); }
     } catch(e) { note = (e && e.message) || "Could not turn on notifications."; }
     busy = false; redraw();
   }
@@ -69,13 +69,24 @@ var PUSH = (function(){
   function inner() {
     const s = state(), btn = (a, t, cls) => `<button class="btn ${cls || ""}" data-push="${a}" ${busy ? "disabled" : ""} style="min-height:40px;margin-top:8px">${busy ? "…" : t}</button>`;
     let body = "";
-    if (s === "on") body = `<p class="mute" style="margin:4px 0 0">On for this device. Calls and messages arrive even when the app is closed.</p>${btn("test", "Send a test", "ghost")} ${btn("off", "Turn off", "ghost")}`;
+    if (s === "on") body = `<p class="mute" style="margin:4px 0 0">On for this device. Calls and messages arrive even when the app is closed.</p>${remindRow()}${btn("test", "Send a test", "ghost")} ${btn("off", "Turn off", "ghost")}`;
     else if (s === "ios-home") body = `<p class="mute" style="margin:4px 0 0">On iPhone, first add the app to your Home Screen: tap <b>Share</b> → <b>Add to Home Screen</b>, then open it from the new icon and come back here.</p>`;
     else if (s === "unsupported") body = `<p class="mute" style="margin:4px 0 0">This browser can't show notifications when the app is closed. Try Chrome on Android, or Safari on iPhone after adding the app to the Home Screen.</p>`;
     else if (s === "blocked") body = `<p class="mute" style="margin:4px 0 0">Notifications are blocked for this site. Allow them in your browser's site settings (the icon left of the address), then reload.</p>`;
     else body = `<p class="mute" style="margin:4px 0 0">Get a notification when someone calls or messages you, even when the app is closed.</p>${btn("on", "Turn on notifications", "red")}`;
     return `<div style="display:flex;gap:10px;align-items:flex-start"><span style="font-size:24px">🔔</span><div style="flex:1"><b>Call & message alerts</b>${body}${note ? `<p class="note" style="margin:8px 0 0">${note}</p>` : ""}</div></div>`;
   }
+  function remindRow() {
+    if (!window.SYNC || !SYNC.ready()) return "";
+    const h = SYNC.prefs().remind_hour, opt = (v, t) => `<option value="${v}" ${String(h == null ? "" : h) === String(v) ? "selected" : ""}>${t}</option>`;
+    const hrs = [6, 7, 8, 12, 17, 18, 19, 20, 21, 22].map(x => opt(x, (x % 12 || 12) + (x < 12 ? " am" : " pm"))).join("");
+    return `<label style="display:flex;align-items:center;gap:8px;margin-top:10px">🔥 Daily reminder <select data-pushremind="1" style="font-size:15px;padding:6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">${opt("", "Off")}${hrs}</select></label><p class="note" style="margin:2px 0 0">Only if you haven't practised yet that day.</p>`;
+  }
+  document.addEventListener("change", async e => {
+    const t = e.target; if (!t.dataset || !t.dataset.pushremind) return;
+    const v = t.value === "" ? null : +t.value, ok = window.SYNC && await SYNC.setPref({remind_hour:v});
+    note = ok ? (v == null ? "Daily reminder off." : "✓ Daily reminder at " + t.selectedOptions[0].textContent + ".") : "Could not save. Reminders need the database update (update-10)."; redraw();
+  });
   function card(opts) {
     const s = state(); if (opts && opts.onlyIfOff && (s === "on" || s === "unsupported")) return "";
     return `<div class="card" data-pushcard="1">${inner()}</div>`;
@@ -93,6 +104,7 @@ var PUSH = (function(){
   // Tapped a notification while the app was already open: go to the conversation.
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", e => { const d = e.data || {}; if (d.push) openFrom(d.push); });
   function openFrom(d) {
+    if (d && d.t === "remind" && window.__geezGo) return window.__geezGo("learn");
     if (!d || !d.conv) return;
     const S = window.SOCIAL && SOCIAL._S; if (!S) return;
     S.m.conv = d.conv; S.m.view = "thread"; S.m.note = "";

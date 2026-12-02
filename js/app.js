@@ -3,7 +3,7 @@
 const KEY = "geez-daily-v1";
 let S = {xp:0, streak:0, last:"", hearts:5, heartDay:"", done:{}, srs:{}, today:{date:"", xp:0}, best:0, lessons:0};
 try { const r = localStorage.getItem(KEY); if (r) S = Object.assign(S, JSON.parse(r)); } catch(e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} if (window.SYNC) SYNC.soon(); };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -154,7 +154,7 @@ function vLearn() {
   if (learnTab === "guide") return `<h1>Grammar guide</h1>` + seg + D.units.filter(u => u.tip).map(u => `<div class="card"><div class="note">Unit ${D.units.indexOf(u)+1}</div><h3>${esc(u.name)} <span class="gz" style="color:var(--red)">${u.g}</span></h3>${u.tip}</div>`).join("");
   const cur = nextUnit();
   const dp = dailyParts();
-  return `<h1>Learn</h1>` + (window.STORIES ? STORIES.row() : "") + (window.CHAL ? CHAL.card() : "") + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
+  return `<h1>Learn</h1>` + (window.STORIES ? STORIES.row() : "") + (window.CHAL ? CHAL.card() : "") + (window.LEAGUE ? LEAGUE.card() : "") + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
     D.sections.map(sec => `<div class="sect"><h2 style="margin:0">${sec.name}</h2><span class="gz">${sec.g}</span></div>` + sec.units.map(id => {
       const ui = D.units.findIndex(u => u.id === id), u = D.units[ui], n = S.done[u.id] || 0, open = unitOpen(ui);
       const offs = [0, 44, -44];
@@ -449,6 +449,8 @@ window.__geezLesson = items => startLesson(makeLesson(items, items, {art:"apostl
 window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn, isoDay,
   today: () => { const inf = info(todayJdn()), f = mainFeast(inf); return {inf, feast:f, theme:D.themes[(f && f.t) || "general"] || D.themes.general}; },
   stats: () => { touchDay(); return {xp:S.xp, streak:S.streak, maxStreak:Math.max(S.maxStreak || 0, S.streak), lessons:S.lessons, todayXp:S.today.xp, goal:50, learned:learned(), hearts:S.hearts, days:Object.assign({}, S.days || {})}; },
-  words: () => Object.values(ALL), openSaint, openDay, startFeastLesson: () => feastLesson(todayJdn())};
+  words: () => Object.values(ALL), openSaint, openDay, startFeastLesson: () => feastLesson(todayJdn()),
+  stateKey: KEY, getState: () => JSON.parse(JSON.stringify(S)),
+  setState: o => { S = Object.assign(S, o); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} stats(); if (!document.getElementById("lesson") || document.getElementById("lesson").hidden) render(true); }};
 document.addEventListener("click", e => { if (e.target.closest("[data-profile]") && window.PROFILE) PROFILE.open(); });
 }

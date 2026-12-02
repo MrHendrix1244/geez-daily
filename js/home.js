@@ -8,7 +8,8 @@ var HOME = (function(){
   const likes = (() => { try { return JSON.parse(localStorage.getItem("geez-likes") || "{}"); } catch(e) { return {}; } })();
   const store = k => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch(e) { return {}; } };
   const saved = store("geez-saved"), likedMeta = store("geez-liked-meta");
-  const put = (k, o) => { try { localStorage.setItem(k, JSON.stringify(o)); } catch(e) {} };
+  const put = (k, o) => { try { localStorage.setItem(k, JSON.stringify(o)); } catch(e) {} if (window.SYNC) SYNC.soon(); };
+  function reloadStores() { [[likes, "geez-likes"], [saved, "geez-saved"], [likedMeta, "geez-liked-meta"]].forEach(([o, k]) => { Object.keys(o).forEach(x => delete o[x]); Object.assign(o, store(k)); }); }
   function snap(v) { const c = v.card; return c ? {at:Date.now(), kind:c.kind, label:c.label, title:c.head || c.cite || c.label, g:c.geez || c.g || "", text:String(c.text || "").slice(0, 160)} : {at:Date.now(), kind:"video", title:v.title, yt:v.yt || "", by:v.channel || v.by || ""}; }
   function setLike(id, on) { const v = findV(id); if (on) { likes[id] = true; if (v) likedMeta[id] = snap(v); } else { delete likes[id]; delete likedMeta[id]; } put("geez-likes", likes); put("geez-liked-meta", likedMeta);
     root && root.querySelectorAll(`[data-hlike="${CSS.escape(id)}"]`).forEach(b => { b.setAttribute("aria-pressed", on); const sp = b.querySelector("span"); sp.textContent = on ? "♥" : "♡"; sp.style.color = on ? "#ff3b5c" : "#fff"; if (on) { sp.classList.remove("tt-pop"); void sp.offsetWidth; sp.classList.add("tt-pop"); } }); }
@@ -372,6 +373,7 @@ var HOME = (function(){
   let hiddenAt = 0; // coming back to the app after a while: a fresh mix, like opening it again
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { hiddenAt = Date.now(); pausePlayer(); } else if (hiddenAt && Date.now() - hiddenAt > 10 * 60e3 && root && root.isConnected) refresh(); else settle(); });
   return {
+    reloadStores,
     mount(el) { root = el; player = null; playerReady = false; ytCur = ""; root.innerHTML = `<div id="ttView" class="tt-view"></div><div id="ttPlayerBox" class="tt-pbox"><div id="ttPlayer"></div></div>`; root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); loadYT(); draw(); },
     stop() { if (io) io.disconnect(); pausePlayer(); root && root.querySelectorAll("video").forEach(v => v.pause()); },
     refresh() { if (root && root.isConnected) refresh(); },

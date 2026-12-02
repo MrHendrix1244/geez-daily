@@ -204,5 +204,5 @@
   function close() { const el = document.getElementById("acct"); if (el) el.remove(); }
   document.addEventListener("click", e => { if (e.target.closest("[data-account]")) { e.preventDefault(); openAccount(); } });
   window.GEEZ_SB = sb; window.GEEZ_ASSETS = assets;
-  window.GEEZ_ACCOUNT = {open:openAccount, state:() => ({configured:!!sb, signedIn:!!A.session, member:!!A.role, admin:A.role === "admin", name:A.name, uid:A.session ? A.session.user.id : ""}), ready:A.ready};
+  window.GEEZ_ACCOUNT = {sb, open:openAccount, state:() => ({configured:!!sb, signedIn:!!A.session, member:!!A.role, admin:A.role === "admin", name:A.name, uid:A.session ? A.session.user.id : ""}), ready:A.ready};
 })();

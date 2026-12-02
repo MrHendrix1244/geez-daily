@@ -1,11 +1,11 @@
 // Offline support. App files: network first (so updates arrive), cache when offline.
 // Fonts: cache first. Supabase (messages, recordings) is never cached here.
-const VERSION = "geez-daily-v25";
+const VERSION = "geez-daily-v26";
 const SHELL = [
   "./", "./index.html", "./config.js", "./manifest.webmanifest",
   "./vendor/supabase.js",
   "./js/backend.js", "./js/data.js", "./js/content.js", "./js/theo.js", "./js/theo-deep.js", "./js/art.js",
-  "./js/words.js", "./js/zema.js", "./js/zema-known.js", "./js/chat.js", "./vendor/qrcode.js", "./js/invite.js", "./js/social.js", "./js/calls.js", "./js/push.js", "./js/starter-videos.js", "./js/feed-verses.js", "./js/feed-cards.js", "./js/feed-comments.js", "./js/sharecard.js", "./js/stories.js", "./js/explore.js", "./js/profile.js", "./js/home.js", "./js/challenge.js", "./js/reader.js", "./js/app.js",
+  "./js/words.js", "./js/zema.js", "./js/zema-known.js", "./js/chat.js", "./vendor/qrcode.js", "./js/invite.js", "./js/social.js", "./js/calls.js", "./js/push.js", "./js/sync.js", "./js/league.js", "./js/starter-videos.js", "./js/feed-verses.js", "./js/feed-cards.js", "./js/feed-comments.js", "./js/sharecard.js", "./js/stories.js", "./js/explore.js", "./js/profile.js", "./js/home.js", "./js/challenge.js", "./js/reader.js", "./js/app.js",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"
 ];
 self.addEventListener("install", e => {
@@ -39,6 +39,12 @@ self.addEventListener("push", e => {
     const wins = await self.clients.matchAll({type:"window", includeUncontrolled:true});
     const looking = wins.some(w => w.visibilityState === "visible" && w.focused);
     if (d.t === "msg" && looking) return; // the open app already shows new messages
+    if (d.t === "remind") {
+      if (looking) return;
+      return self.registration.showNotification(d.streak > 0 ? "🔥 Keep your " + d.streak + "-day streak" : "📖 Your daily Ge'ez", {
+        body: d.streak > 0 ? "One short lesson today keeps it going." : "A few minutes of Ge'ez today. Your lesson is ready.",
+        icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "remind", data: {t: "remind"}});
+    }
     const call = d.t === "call", who = d.name || "Someone", where = d.group ? " · " + d.group : "";
     const title = call ? (d.kind === "video" ? "🎥 " : "📞 ") + who + (d.group ? " is calling " + d.group : " is calling you") : who + where;
     await self.registration.showNotification(title, {
@@ -53,7 +59,7 @@ self.addEventListener("push", e => {
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
-  const d = e.notification.data || {}, url = new URL("./" + (d.conv ? "?conv=" + d.conv : ""), self.registration.scope).href;
+  const d = e.notification.data || {}, url = new URL("./" + (d.conv ? "?conv=" + d.conv : d.t === "remind" ? "#learn" : ""), self.registration.scope).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({type:"window", includeUncontrolled:true});
     const w = wins.find(x => x.url.startsWith(self.registration.scope));

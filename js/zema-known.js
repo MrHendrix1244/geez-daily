@@ -92,7 +92,7 @@ var ZKNOWN = (function(){
       <div class="card" style="background:var(--bg);margin:10px 0;padding:12px">${A().bar("Melody", r.score)}${A().bar("Rhythm", r.rhythm)}${A().bar("Ornaments", r.orn)}${A().bar("Pitch level", r.key)}</div>
       ${A().plot(r).replace("reference's key", "recording's key").replace("> reference", "> recording")}<ul style="padding-left:20px;margin:10px 0">${A().detailFeedback(r).map(t => `<li>${esc(neutral(t))}</li>`).join("")}</ul>
       ${s.length > 1 ? `<div class="note">Your attempts on this line: ${s.map(x => x.s).join(" → ")}</div>` : ""}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" data-zk="rec">Try again</button>${K.ph < it.ph.length - 1 ? `<button class="btn" data-zk="next">Next line ›</button>` : ""}</div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" data-zk="rec">Try again</button>${window.SHARECARD ? `<button class="btn ghost" data-zk="share">↗ Share score</button>` : ""}${K.ph < it.ph.length - 1 ? `<button class="btn" data-zk="next">Next line ›</button>` : ""}</div></div>`;
   }
   async function score(att) {
     const it = item(); if (!it) return; const key = hkey(it);
@@ -119,6 +119,8 @@ var ZKNOWN = (function(){
     if (a === "cat") { A().stopPlay(); K.cat = d.v; K.g = 0; K.i = 0; K.ph = 0; K.res = null; K.msg = ""; save(); redraw(); }
     else if (a === "today") { K.g = +d.g; K.i = +d.i; K.ph = 0; K.res = null; save(); redraw(); }
     else if (a === "ph") { A().stopPlay(); K.ph = +d.v; K.res = null; save(); redraw(); }
+    else if (a === "share" && it && K.res && !K.res.err) { const r = K.res, cat = ((K.idx && K.idx.cats.find(c => c.cat === K.cat)) || {}).name || "Zema";
+      SHARECARD.share({label:"Zema practice · " + cat, head:r.overall + "%", big:true, text:"I sang " + it.title + ", line " + (K.ph + 1) + ", and matched the recording " + r.overall + "%. Melody " + r.score + " · Rhythm " + r.rhythm + " · Ornaments " + r.orn + ".", cite:"Practise against the recordings in Ge'ez Daily"}); }
     else if (a === "next" && it) { K.ph = Math.min(it.ph.length - 1, K.ph + 1); K.res = null; save(); redraw(); }
     else if (a === "listen" && it) { if (A().playing("zk")) A().stopPlay(); else A().playSrc(it.url, "zk", it.o + it.ph[K.ph][0], it.o + it.ph[K.ph][1] + 0.3).catch(() => {}); }
     else if (a === "whole" && it) { if (A().playing("zkall")) A().stopPlay(); else A().playSrc(it.url, "zkall").catch(() => {}); }
