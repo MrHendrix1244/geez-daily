@@ -480,11 +480,8 @@ var ZEMA = (function(){
       <p class="note" style="margin:6px 0 0">Compares the sounds of your words with his recording, ignoring melody and voice. It finds where you differ from him; it does not understand Ge'ez. ${words.length ? "Word positions are estimated, so a flag may fall on the word next to the real one." : "Add the Ge'ez words to the chant to see which word was flagged."}</p></div>`;
   }
   function playSeg(a, b) {
-    if (!P.segUrl) return; audio();
-    const el = new Audio(P.segUrl); const s = Math.max(0, a - 0.4), e = b + 0.3;
-    el.addEventListener("loadedmetadata", () => { el.currentTime = s; el.play().catch(() => {}); }, {once:true});
-    el.addEventListener("timeupdate", () => { if (el.currentTime >= e) el.pause(); });
-    el.load();
+    if (!P.segUrl) return;
+    playSrc(P.segUrl, "seg", Math.max(0, a - 0.4), b + 0.3).catch(() => {});
   }
   function pResult(lineId) {
     const r = P.res; if (!r) return "";
@@ -653,6 +650,7 @@ var ZEMA = (function(){
   }
   async function qRecord(who) {
     if (Q.rec) { if (live) live.stop = true; return; }
+    stopPlay();
     Q.rec = who; Q.msg = ""; if (who === "student") Q.res = null; draw();
     const pts = [];
     try {
@@ -668,8 +666,20 @@ var ZEMA = (function(){
       if (who === "priest") savePriest(f); else scoreStudent(f);
     } catch(e) { Q.rec = ""; micFail(e); draw(); }
   }
-  async function playFile(f) { if (f) playBlob(f); }
-  async function playPriest() { const ref = refOf(current()); if (!ref) return; if (ref.blob) return playBlob(ref.blob); try { const u = await recUrl(ref.rec); if (u) { await new Audio(u).play(); return; } } catch(e) {} playContour(ref.contour); }
+  function playBlob(blob, key) { if (!blob) return; playSrc(urlFor(blob), key).catch(() => { playBlobWebAudio(blob); }); }
+  function playFile(f) { if (playing("me")) return stopPlay(); if (f) playBlob(f, "me"); }
+  function playPriest() {
+    if (playing("priest")) return stopPlay();
+    const ref = refOf(current()); if (!ref) return;
+    if (ref.blob) return playBlob(ref.blob, "priest");
+    if (Q.priestUrl && Q.priestUrlFor === ref.rec.id) return playSrc(Q.priestUrl, "priest").catch(() => {});
+    Q.msg = "Still loading the priest's recording. Try again in a moment."; draw(); prefetchPriest(ref);
+  }
+  function prefetchPriest(ref) { // shared recordings need a signed address first; fetch it before the tap so play() stays inside the tap
+    if (!ref || !ref.rec || Q.priestUrlFor === ref.rec.id || Q.priestLoading === ref.rec.id) return;
+    Q.priestLoading = ref.rec.id;
+    recUrl(ref.rec).then(u => { Q.priestLoading = ""; if (u) { Q.priestUrl = u; Q.priestUrlFor = ref.rec.id; if (/Still loading/.test(Q.msg)) { Q.msg = ""; draw(); } } }).catch(() => { Q.priestLoading = ""; });
+  }
 
   const MIC = `<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
   const STOP = `<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>`;
@@ -695,7 +705,7 @@ var ZEMA = (function(){
       ${plot(r).replace("reference", "priest")}
       ${tips.length ? `<ul style="padding-left:20px;margin:10px 0;text-align:left">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p style="margin:10px 0">Your singing follows the priest closely. Well done.</p>`}
       <div class="note" style="margin-bottom:10px">Words: ${esc(wLabel)}. The words check is experimental.</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ghost" data-q="playpriest">▶ Priest</button><button class="btn ghost" data-q="playme">▶ You</button></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ghost" data-q="playpriest">${playing("priest") ? "■ Stop" : "▶ Priest"}</button><button class="btn ghost" data-q="playme">${playing("me") ? "■ Stop" : "▶ You"}</button></div>
       ${shared() && window.__geezSendForReview ? `<button class="btn ghost wide" data-q="send" style="margin-top:8px">Send to the priest for review</button>` : ""}`;
   }
   function vPractice() {
@@ -704,10 +714,11 @@ var ZEMA = (function(){
     if (!Q.sel && !Q.newMode && list.length) { Q.sel = list[0].id; qSave(); }
     const c = current(); if (c && c.shared && L2.line !== c.lineId) setTimeout(() => openLine(c.lineId), 0);
     const ref = refOf(c), hasPriest = !!ref, loadingRef = c && c.shared && !ref;
+    if (ref && ref.rec) prefetchPriest(ref);
     const picker = list.length ? `<div style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><select id="q_sel" aria-label="Chant" style="flex:1;min-width:0;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><option value="">＋ New chant</option>${list.map(x => `<option value="${esc(x.id)}" ${x.id === Q.sel ? "selected" : ""}>${esc(x.title)}${x.by ? " · " + esc(x.by) : ""}</option>`).join("")}</select></div>` : "";
     const where = shared() ? "Saved to your parish group, so it can be practised on any phone." : `Saved on this phone. <button data-account="1" style="background:none;border:0;padding:0;color:var(--red);font-weight:700;cursor:pointer;text-decoration:underline">Sign in</button> to share with other phones.`;
     const step1 = `<div class="card qcard">${stepHead(1, "Priest records", hasPriest, !hasPriest)}
-      ${hasPriest && Q.rec !== "priest" ? `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn" data-q="playpriest">▶ Listen to the priest</button><span class="note">${ref.dur ? ref.dur.toFixed(0) + " s" : ""}</span></div>
+      ${hasPriest && Q.rec !== "priest" ? `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="btn" data-q="playpriest">${playing("priest") ? "■ Stop" : "▶ Listen to the priest"}</button><span class="note">${ref.dur ? ref.dur.toFixed(0) + " s" : ""}</span></div>
         <label style="display:block;margin-top:12px" class="note">Name of this chant<input id="q_name" value="${esc(Q.nameDraft != null ? Q.nameDraft : c.title)}" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px"></label>
         <button data-qrec="priest" style="background:none;border:0;padding:0;margin-top:10px;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:14px" ${Q.rec || Q.busy ? "disabled" : ""}>Record the priest again</button>`
       : loadingRef ? `<p class="mute">Loading the priest's recording…</p>` : `<p class="mute" style="margin:0 0 14px">Priest: tap the button, sing one line or one short chant, then tap Stop.</p>${bigButton("priest", "Priest: record", "#b8102a", true)}<p class="note" style="margin:10px 0 0;text-align:center">${where}</p>`}</div>`;
@@ -838,8 +849,24 @@ var ZEMA = (function(){
     if (key.startsWith("ex:")) { const ex = EX.find(e => e.id === key.slice(3)); return {contour:synthContour(ex.notes, BASE[z.voice]), absolute:!!ex.abs, ex, play:() => playNotes(ex.notes, BASE[z.voice]), dur:ex.notes.reduce((s,n) => s+n.d, 0)}; }
     const r = z.refs.find(x => x.id === key.slice(4)); return r && {contour:r.contour, absolute:false, play:() => playBlob(r.blob), dur:r.contour.length ? r.contour[r.contour.length-1][0] : 5};
   }
+  // Recordings play through a media element: on iPhone, Web Audio output after using the microphone can go to the
+  // quiet earpiece or stay paused. play() is called synchronously inside the tap, as iPhone requires.
+  let curEl = null, curKey = "";
+  const urlFor = (() => { const m = new WeakMap(); return b => { if (!m.has(b)) m.set(b, URL.createObjectURL(b)); return m.get(b); }; })();
+  function playSrc(src, key, from, to) {
+    stopPlay();
+    try { if (navigator.audioSession && !live) navigator.audioSession.type = "playback"; } catch(e) {}
+    const el = new Audio(); el.preload = "auto"; el.setAttribute("playsinline", ""); el.src = src; curEl = el; curKey = key || "";
+    if (from != null) el.addEventListener("loadedmetadata", () => { try { el.currentTime = from; } catch(e) {} }, {once:true});
+    el.addEventListener("timeupdate", () => { if (to != null && el.currentTime >= to) stopPlay(); });
+    el.addEventListener("ended", () => { if (curEl === el) stopPlay(); });
+    const p = el.play(); draw();
+    return Promise.resolve(p).catch(e => { if (curEl === el) { curEl = null; curKey = ""; Q.msg = "Could not play the recording (" + ((e && (e.name || e.message)) || "error") + "). Check the volume and that the phone is not on silent, then try again."; draw(); } throw e; });
+  }
+  function stopPlay() { if (curEl) { try { curEl.pause(); } catch(e) {} curEl = null; const had = curKey; curKey = ""; if (had) draw(); } }
+  const playing = k => curKey === k && !!curEl;
   let curSrc = null;
-  async function playBlob(blob) { if (!blob) return; try { const A = audio(); if (curSrc) try { curSrc.stop(); } catch(e) {} const buf = await new Promise((res, rej) => { blob.arrayBuffer().then(ab => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); }); curSrc = A.createBufferSource(); curSrc.buffer = buf; curSrc.connect(A.destination); curSrc.start(); } catch(e) {} }
+  async function playBlobWebAudio(blob) { if (!blob) return; try { const A = audio(); if (curSrc) try { curSrc.stop(); } catch(e) {} const buf = await new Promise((res, rej) => { blob.arrayBuffer().then(ab => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }); }); curSrc = A.createBufferSource(); curSrc.buffer = buf; curSrc.connect(A.destination); curSrc.start(); } catch(e) {} }
   function setResult(key, ref, att, blob) {
     const res = compare(ref.contour, att, ref.absolute); res.key = key; res.ex = ref.ex; res.blob = blob || null; z.res = res; z.guess = null; z.busy = ""; draw();
   }
