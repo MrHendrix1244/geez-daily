@@ -7,7 +7,7 @@ var SYNC = (function(){
   const sb = () => window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.sb, uid = () => window.GEEZ_ACCOUNT ? GEEZ_ACCOUNT.state().uid : "";
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch(e) { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} };
-  let ready = false, missing = false, timer = null, lastSent = "", P = {listed:true, remind_hour:null}, listeners = [];
+  let ready = false, missing = false, timer = null, lastSent = "", P = {listed:false, remind_hour:null}, listeners = [];
 
   // ---------- merging two copies of the same progress ----------
   const isObj = v => v && typeof v === "object" && !Array.isArray(v);

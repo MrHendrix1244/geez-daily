@@ -61,7 +61,7 @@ var CALLS = (function(){
     try { C.local = await getMedia(kind, C.facing); } catch(e) { return fail(micText(e)); }
     showSelf();
     const {data, error} = await sb().from("calls").insert({conversation_id:conv, kind}).select().single();
-    if (error || !data) return fail(/calls|relation|schema/i.test((error && error.message) || "") ? "Calls need the database update (update-6). Ask the app admin." : "Could not call: " + ((error && error.message) || "error"));
+    if (error || !data) return fail(/calls|relation|schema/i.test((error && error.message) || "") ? "Calls need the database update (update-6). Ask the app admin." : /row-level security/i.test((error && error.message) || "") ? "You can call this person only after you can message each other (classmates, priest and student, or an accepted message request)." : "Could not call: " + ((error && error.message) || "error"));
     C.id = data.id; C.row = data; rows.unshift(data); if (window.PUSH) PUSH.notify("call", data.id);
     setStatus(groupConv(conv) ? "Calling the class…" : "Ringing…");
     await openChannel();

@@ -35,6 +35,8 @@ var SOCIAL = (function(){
         q("lesson_targets"), q("attempts", x => x.order("created_at", {ascending:false}).limit(400)), q("feedback", x => x.order("created_at", {ascending:false}).limit(400))]);
       S.people = {}; people.forEach(p => S.people[p.id] = p); S.me = S.people[S.uid] || null;
       Object.assign(S, {convs, members, msgs:msgs.reverse(), reacts, blocks, teach, classes, cmembers, lessons, targets, attempts, feedback, ready:true, failed:""});
+      const [ages, creqs] = await Promise.all([S.sb.from("user_age").select("birth_year").eq("user_id", S.uid), S.sb.from("contact_requests").select("*")]);
+      S.safety = !ages.error; S.age = !ages.error && ages.data && ages.data[0] ? ages.data[0].birth_year : null; S.creq = creqs.error ? [] : creqs.data || [];
       people.filter(p => p.avatar_url).forEach(p => window.__mediaUrl && window.__mediaUrl(p.avatar_url).catch(() => {}));
     } catch(e) { S.failed = /relation|does not exist|schema cache/i.test((e && e.message) || "") ? "setup" : "error"; S.failedMsg = (e && e.message) || ""; }
     S.loading = false; counts(); redraw();
@@ -48,7 +50,7 @@ var SOCIAL = (function(){
     if (!window.GEEZ_SB || !st.signedIn) { S.failed = "signin"; S.ready = true; return redraw(); }
     if (!st.member) { S.failed = "member"; S.ready = true; return redraw(); }
     S.sb = window.GEEZ_SB; S.uid = st.uid; await load();
-    try { chan = S.sb.channel("social-" + S.uid); ["messages","conversation_members","reactions","teach","class_members","lesson_targets","attempts","feedback","profiles"].forEach(t => chan.on("postgres_changes", {event:"*", schema:"public", table:t}, () => { clearTimeout(load.t); load.t = setTimeout(load, 250); })); chan.subscribe(); } catch(e) {}
+    try { chan = S.sb.channel("social-" + S.uid); ["messages","conversation_members","reactions","teach","contact_requests","class_members","lesson_targets","attempts","feedback","profiles"].forEach(t => chan.on("postgres_changes", {event:"*", schema:"public", table:t}, () => { clearTimeout(load.t); load.t = setTimeout(load, 250); })); chan.subscribe(); } catch(e) {}
     timer = setInterval(load, 20000);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
   }
@@ -83,9 +85,66 @@ var SOCIAL = (function(){
       <div style="display:grid;gap:10px"><label>Name<input id="s_name" value="${esc(f.display_name)}" placeholder="e.g. Dawit Alemu" style="${IN}"></label>
       <label>Username<input id="s_user" value="${esc(f.username)}" placeholder="e.g. dawit.a" autocapitalize="none" autocorrect="off" style="${IN}"><span class="note">3–20 letters, numbers, dots or underscores. Others can find you by it.</span></label>
       <div><span class="note">I am</span><div class="seg" style="margin-top:6px"><button data-srole="student" aria-pressed="${f.role === "student"}">a student</button><button data-srole="priest" aria-pressed="${f.role === "priest"}">a priest / teacher</button></div>${f.role === "priest" ? `<p class="note" style="margin:6px 0 0">Students will see you as a priest. The app admin can add a ✓ verified badge after checking.</p>` : ""}</div>
+      ${ageField()}
       <label>About you (optional)<textarea id="s_bio" rows="3" maxlength="300" placeholder="${f.role === "priest" ? "e.g. Mergeta at Debre Selam; I teach Deggwa and aquaquam" : "e.g. Learning zema and wereb"}" style="${IN}">${esc(f.bio)}</textarea></label>
       ${S.m.note ? `<div class="card" style="background:var(--bad);margin:0">${esc(S.m.note)}</div>` : ""}
       <button class="btn" data-s="saveprofile" ${S.m.busy ? "disabled" : ""}>${S.m.busy || "Save"}</button>${S.me ? `<button class="btn ghost" data-s="canceledit">Cancel</button>` : ""}</div></div>`;
+  }
+  // ---------- safety (update-11): birth year, who you may contact, requests, reports ----------
+  const isMinorMe = () => S.age == null || new Date().getFullYear() - S.age < 19;
+  function yearSelect(idAttr) { const y = new Date().getFullYear(); let o = `<option value="">Choose year</option>`; for (let i = y - 5; i >= y - 100; i--) o += `<option value="${i}">${i}</option>`; return `<select ${idAttr} style="${IN}">${o}</select>`; }
+  function ageField() {
+    if (!S.safety) return "";
+    if (S.age != null) return `<p class="note" style="margin:0">Birth year saved. ${isMinorMe() ? "Under 18: only your classmates and priests can message you." : ""} To change it, ask the app admin.</p>`;
+    return `<label>Birth year<span class="note" style="display:block">Needed to keep children safe. Only you and the app admin can see it, and you can set it once.</span>${yearSelect('id="s_byear"')}</label>`;
+  }
+  function ageCard() {
+    if (!S.safety || S.age != null) return "";
+    return `<div class="card"><b>Add your birth year to message people</b><p class="mute" style="margin:4px 0 8px">Messages and calls are open only between classmates, priests and their students, and adults who accept each other. Under 18s can talk only with their classmates and priests. Only you and the app admin see your birth year.</p><div style="display:flex;gap:8px;align-items:center">${yearSelect('id="s_byear2"')}<button class="btn" data-s="saveage" style="min-height:44px">Save</button></div></div>`;
+  }
+  async function saveAge(y) {
+    if (!y) { S.m.note = "Choose your birth year."; return drawM(); }
+    const {error} = await S.sb.rpc("set_birth_year", {y:+y}); if (error) { S.m.note = error.message; return drawM(); }
+    S.age = +y; S.cstate = {}; S.m.note = ""; await load();
+  }
+  S.cstate = {};
+  function contactState(id) {
+    if (!S.safety) return "ok";
+    if (S.cstate[id]) return S.cstate[id];
+    S.cstate[id] = "…"; S.sb.rpc("contact_state", {other:id}).then(({data, error}) => { S.cstate[id] = error ? "ok" : data; drawM(); });
+    return "…";
+  }
+  function contactButtons(id) {
+    const st = contactState(id), out = S.creq.find(r => r.from_id === S.uid && r.to_id === id), inc = S.creq.find(r => r.from_id === id && r.to_id === S.uid);
+    if (st === "ok") return `<button class="btn" data-sdm="${esc(id)}">Message</button>`;
+    if (st === "…" || st === "blocked") return "";
+    if (st === "closed") return `<p class="note" style="text-align:center;margin:0">${S.age == null ? "Add your birth year (Edit profile) before messaging people." : "Under 18, you can message only your classmates and priests."}</p>`;
+    if (inc && inc.status === "pending") return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-screq="${esc(id)}" data-a="accepted">Accept message request</button><button class="btn ghost" data-screq="${esc(id)}" data-a="declined">Decline</button></div>`;
+    if (out && out.status === "pending") return `<button class="btn ghost" data-scunreq="${esc(id)}">Message request sent · Cancel</button>`;
+    if (out && out.status === "declined") return `<p class="note" style="text-align:center;margin:0">They declined your message request.</p>`;
+    return `<button class="btn" data-scask="${esc(id)}">Ask to message</button><p class="note" style="text-align:center;margin:0">They can accept or ignore it. You can chat once they accept.</p>`;
+  }
+  function requestsCard() {
+    const inc = S.creq.filter(r => r.to_id === S.uid && r.status === "pending"); if (!inc.length) return "";
+    return `<div class="card"><b>Message requests</b>${inc.map(r => `<div style="display:flex;align-items:center;gap:10px;margin-top:10px"><button class="ig-row" data-sperson="${esc(r.from_id)}" style="flex:1;padding:0">${avatar(r.from_id, 40)}<span style="text-align:left">${nameLine(r.from_id)}</span></button><button class="btn" data-screq="${esc(r.from_id)}" data-a="accepted" style="min-height:38px">Accept</button><button class="btn ghost" data-screq="${esc(r.from_id)}" data-a="declined" style="min-height:38px">Decline</button></div>`).join("")}</div>`;
+  }
+  async function reportMsg(id) {
+    const why = window.prompt("Report this message to the app admin. What's wrong? (optional)", ""); if (why === null) return;
+    const {error} = await S.sb.rpc("report_message", {m:id, why:why.slice(0, 300)});
+    const m = S.msgs.find(x => x.id === id), other = m && m.sender_id;
+    if (error) { S.m.note = /report_message|function/i.test(error.message) ? "Reporting needs the database update (update-11)." : error.message; return drawM(); }
+    if (other && window.confirm("Reported. Do you also want to block this person? They won't be able to message or call you.")) { await S.sb.from("blocks").insert({blocker:S.uid, blocked:other}); S.cstate = {}; await load(); }
+    S.m.note = "Thank you. The app admin will look at it."; drawM();
+  }
+  async function vReports() {
+    const {data, error} = await S.sb.rpc("admin_reports");
+    S.m.reports = error ? {err:error.message} : data || []; drawM();
+  }
+  function vReportsView() {
+    const r = S.m.reports;
+    const body = !r ? (vReports(), `<p class="mute">Loading…</p>`) : r.err ? `<p class="mute">${esc(r.err)}</p>` : !r.length ? `<p class="mute">No reports.</p>`
+      : r.map(x => `<div class="card" style="${x.status === "closed" ? "opacity:.6" : ""}"><div class="note">${esc(x.src)} · ${ago(x.created_at)} · ${esc(x.status)}${x.reported_minor ? " · <b>reported person is under 18 or age unknown</b>" : ""}</div><p style="margin:6px 0"><b>${esc(x.reported_name || "Someone")}</b>: ${x.kind === "text" ? esc(x.body) : "[" + esc(x.kind) + "] " + esc(x.body || "")}</p><div class="note">Reported by ${esc(x.reporter_name || "someone")}${x.reason ? ": “" + esc(x.reason) + "”" : ""}</div>${x.src === "message" && x.status === "open" ? `<button class="btn ghost" data-sclosereport="${esc(x.id)}" style="min-height:36px;margin-top:8px">Mark handled</button>` : ""}${x.reported ? ` <button class="btn ghost" data-sperson="${esc(x.reported)}" style="min-height:36px;margin-top:8px">Profile</button>` : ""}</div>`).join("");
+    return `<div class="ig-top"><button class="ig-ic" data-sback="1" aria-label="Back">‹</button><b style="flex:1">Reports</b></div>${body}`;
   }
   function vProfile(id) {
     const p = P(id), me = id === S.uid, link = S.teach.find(t => (t.student_id === S.uid && t.priest_id === id) || (t.priest_id === S.uid && t.student_id === id)), blocked = S.blocks.some(b => b.blocker === S.uid && b.blocked === id);
@@ -94,7 +153,8 @@ var SOCIAL = (function(){
     if (!me && isPriest() && link && link.status === "accepted" && link.priest_id === S.uid) learn = `<span class="ev" style="background:var(--green);color:#fff;padding:8px 12px">Your student ✓</span>`;
     return `<div class="ig-top"><button class="ig-ic" data-sback="1" aria-label="Back">‹</button><b style="flex:1">@${esc(p.username)}</b></div>
       <div style="text-align:center;padding:10px 0 4px">${avatar(id, 96)}<h2 style="margin:10px 0 2px">${esc(p.display_name)}</h2><div class="note">@${esc(p.username)} ${badge(p)}</div>${p.bio ? `<p style="max-width:40ch;margin:10px auto 0">${esc(p.bio)}</p>` : ""}</div>
-      <div style="display:grid;gap:8px;margin:16px 0">${me ? `<button class="btn ghost" data-s="editprofile">Edit profile</button>${window.INVITE ? `<button class="btn ghost" data-sinvite="1">＋ Invite friends</button>` : ""}` : `${blocked ? "" : `<button class="btn" data-sdm="${esc(id)}">Message</button>`}${learn}`}
+      <div style="display:grid;gap:8px;margin:16px 0">${me ? `<button class="btn ghost" data-s="editprofile">Edit profile</button>${window.INVITE ? `<button class="btn ghost" data-sinvite="1">＋ Invite friends</button>` : ""}` : `${blocked ? "" : contactButtons(id)}${learn}`}
+      ${me && admin() ? `<button class="btn ghost" data-s="reports">🚩 Reports</button>` : ""}
       ${admin() && p.role === "priest" ? `<button class="btn ghost" data-sverify="${esc(id)}" data-v="${p.verified ? 0 : 1}">${p.verified ? "Remove verified badge" : "Verify this priest (admin)"}</button>` : ""}
       ${!me ? `<button class="btn ghost" data-sblock="${esc(id)}" style="color:var(--red)">${blocked ? "Unblock" : "Block"}</button>` : ""}</div>`;
   }
@@ -116,7 +176,7 @@ var SOCIAL = (function(){
     const hasDM = id => S.convs.some(v => v.kind === "dm" && S.members.some(m => m.conversation_id === v.id && m.user_id === id) && S.msgs.some(m => m.conversation_id === v.id));
     const inv = window.INVITE ? INVITE.card(S.people, S.uid, hasDM) : "";
     const invRow = window.INVITE ? `<button class="ig-row" data-sinvite="1"><span style="width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--card);font-size:24px;flex:none">＋</span><span style="flex:1;text-align:left"><b>Invite friends</b><br><span class="note">Share a link or a QR code</span></span></button>` : "";
-    return head() + inv + (window.PUSH ? PUSH.card({onlyIfOff:true}) : "") + (rows.length ? rows.map(r => { const cls = r.v.kind === "class", other = convOther(r.v.id);
+    return head() + (S.m.note ? `<div class="card" style="background:var(--bad)">${esc(S.m.note)}</div>` : "") + ageCard() + requestsCard() + inv + (window.PUSH ? PUSH.card({onlyIfOff:true}) : "") + (rows.length ? rows.map(r => { const cls = r.v.kind === "class", other = convOther(r.v.id);
       return `<button class="ig-row" data-sconv="${esc(r.v.id)}">${cls ? avatar(r.v.id, 54, r.un, true) : avatar(other, 54, r.un)}<span style="flex:1;min-width:0;text-align:left"><span style="display:block;font-weight:${r.un ? 800 : 600}">${esc(convTitle(r.v.id))} ${cls ? `<span class="ev" style="font-size:11px">Class</span>` : badge(P(other))}</span><span class="note" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${r.un ? "color:var(--ink);font-weight:700" : ""}">${r.last ? esc((r.last.sender_id === S.uid ? "You: " : cls ? P(r.last.sender_id).display_name.split(" ")[0] + ": " : "") + preview(r.last)) + " · " + ago(r.last.created_at) : "Class chat"}</span></span>${r.un ? `<span style="width:10px;height:10px;border-radius:50%;background:#3b82f6;flex:none"></span>` : ""}</button>`; }).join("")
       : `<div class="card" style="text-align:center"><b>No messages yet</b><p class="mute" style="margin:6px 0 0">Search for a person above by name or @username, then tap Message.</p></div>`) + invRow;
   }
@@ -156,12 +216,13 @@ var SOCIAL = (function(){
       ${S.m.note ? `<div class="card" style="background:var(--bad);margin:8px 0">${esc(S.m.note)}</div>` : ""}
       <div id="s_callbar">${window.CALLS && !blocked ? CALLS.banner(c) : ""}</div>
       <div id="s_list" class="ig-list">${vThreadBody()}</div>${S.m.busy ? `<p class="note" style="text-align:right">${esc(S.m.busy)}</p>` : ""}
-      ${blocked ? `<p class="note" style="text-align:center">You blocked this person. Unblock them from their profile to message again.</p>` : S.m.vr ? `<div class="ig-comp"><button class="ig-ic" data-s="vcancel" style="color:var(--red)">✕</button><div style="flex:1;display:flex;align-items:center;gap:10px;background:var(--card);border-radius:22px;padding:10px 14px"><span class="ig-dot"></span><b id="s_vtime">0:00</b><span class="note">Recording…</span></div><button class="ig-send" data-s="vsend">➤</button></div>`
+      ${blocked ? `<p class="note" style="text-align:center">You blocked this person. Unblock them from their profile to message again.</p>` : !cls && other && S.safety && !["ok", "…"].includes(contactState(other)) ? `<p class="note" style="text-align:center;padding:0 12px">This chat is closed under the safety rules. ${contactState(other) === "request" ? `Open their profile to send a message request.` : S.age == null ? "Add your birth year in your profile." : "Under 18s can message only classmates and priests."}</p>` : S.m.vr ? `<div class="ig-comp"><button class="ig-ic" data-s="vcancel" style="color:var(--red)">✕</button><div style="flex:1;display:flex;align-items:center;gap:10px;background:var(--card);border-radius:22px;padding:10px 14px"><span class="ig-dot"></span><b id="s_vtime">0:00</b><span class="note">Recording…</span></div><button class="ig-send" data-s="vsend">➤</button></div>`
       : `<div class="ig-comp"><label class="ig-ic" style="cursor:pointer" aria-label="Send a photo"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12.5" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg><input type="file" accept="image/*" class="vh" data-sphoto="1"></label><textarea id="s_text" rows="1" placeholder="Message…" aria-label="Message"></textarea><button class="ig-ic" data-s="vstart" id="s_mic" aria-label="Voice message"><svg width="22" height="22" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="ig-send" data-s="send" id="s_send" hidden aria-label="Send">➤</button></div>`}
       <p class="note" style="text-align:center;margin:6px 0 0">🔒 Only ${cls ? "this class" : "the two of you"} can read these messages.</p>`;
   }
   function vMessages() {
     const g = gate("send private messages"); if (g) return g;
+    if (S.m.view === "reports") return vReportsView();
     if (S.m.view === "person" && S.m.person) return vProfile(S.m.person);
     if (S.m.view === "thread" && S.m.conv) return vThread();
     return vInbox();
@@ -197,13 +258,14 @@ var SOCIAL = (function(){
   }
   async function openDM(id) {
     try { const {data, error} = await S.sb.rpc("start_dm", {other:id}); if (error) throw error; if (!S.convs.find(v => v.id === data)) await load(); S.m.conv = data; S.m.view = "thread"; S.m.note = ""; if (window.__geezGo) window.__geezGo("msg"); else drawM(); }
-    catch(e) { S.m.note = /blocked/.test(e.message || "") ? "You can't message this person." : "Could not open the chat (" + (e.message || "error") + ")"; drawM(); }
+    catch(e) { S.m.note = /blocked/.test(e.message || "") ? "You can't message this person." : /not_allowed/.test(e.message || "") ? "You can message this person only after they accept a message request." : "Could not open the chat (" + (e.message || "error") + ")"; drawM(); }
   }
   function menu(id, mine) {
     const el = document.createElement("div"); el.className = "ig-menu";
-    el.innerHTML = `<div class="ig-menu-box"><div style="display:flex;gap:6px;justify-content:space-between">${["❤️","🙏","👍","😂","😮","😢"].map(e => `<button data-react="${e}">${e}</button>`).join("")}</div>${mine ? `<button data-unsend="1" class="ig-menu-row" style="color:var(--red)">Unsend</button>` : ""}<button data-close="1" class="ig-menu-row">Cancel</button></div>`;
+    el.innerHTML = `<div class="ig-menu-box"><div style="display:flex;gap:6px;justify-content:space-between">${["❤️","🙏","👍","😂","😮","😢"].map(e => `<button data-react="${e}">${e}</button>`).join("")}</div>${mine ? `<button data-unsend="1" class="ig-menu-row" style="color:var(--red)">Unsend</button>` : `<button data-report="1" class="ig-menu-row" style="color:var(--red)">Report</button>`}<button data-close="1" class="ig-menu-row">Cancel</button></div>`;
     el.onclick = async e => { const b = e.target.closest("button"); if (e.target === el || (b && b.dataset.close)) return el.remove(); if (!b) return; el.remove();
       if (b.dataset.react) react(id, b.dataset.react);
+      if (b.dataset.report) reportMsg(id);
       if (b.dataset.unsend) { await S.sb.from("messages").delete().eq("id", id); S.msgs = S.msgs.filter(m => m.id !== id); drawM(); } };
     document.body.appendChild(el);
   }
@@ -330,7 +392,7 @@ var SOCIAL = (function(){
 
   // ---------- events ----------
   async function onClick(e) {
-    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm]"); if (!t) return;
+    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport]"); if (!t) return;
     const d = t.dataset;
     if (d.srole) { saveForm(); S.form.role = d.srole; return redraw(); }
     if (d.s === "saveprofile") return saveProfile();
@@ -340,8 +402,15 @@ var SOCIAL = (function(){
     if (d.sgoz) { if (window.__geezGo) window.__geezGo("zema"); return; }
     if (d.sperson) { S.m.view = "person"; S.m.person = d.sperson; if (tRoot && tRoot.contains(t) && window.__geezGo) window.__geezGo("msg"); return drawM(); }
     if (d.sconv) { S.m.conv = d.sconv; S.m.view = "thread"; S.m.note = ""; if (tRoot && tRoot.contains(t) && window.__geezGo) window.__geezGo("msg"); return drawM(); }
+    if (d.sback && S.m.view === "reports") { S.m.view = "person"; S.m.person = S.uid; return drawM(); }
     if (d.sback) { if (S.m.vr) { await E().stopRecording(); S.m.vr = false; } S.m.view = "inbox"; S.m.search = ""; return drawM(); }
     if (d.sdm) return openDM(d.sdm);
+    if (d.s === "saveage") return saveAge((document.getElementById("s_byear2") || {}).value);
+    if (d.s === "reports") { S.m.view = "reports"; S.m.reports = null; return drawM(); }
+    if (d.sclosereport) { await S.sb.from("message_reports").update({status:"closed"}).eq("id", d.sclosereport); S.m.reports = null; return drawM(); }
+    if (d.scask) { const {error} = await S.sb.from("contact_requests").insert({from_id:S.uid, to_id:d.scask}); S.m.note = error ? (/too many/.test(error.message) ? "You've sent a lot of requests today. Try tomorrow." : /duplicate/.test(error.message) ? "" : "Could not send the request.") : ""; await load(); return; }
+    if (d.scunreq) { await S.sb.from("contact_requests").delete().eq("from_id", S.uid).eq("to_id", d.scunreq); await load(); return; }
+    if (d.screq) { await S.sb.from("contact_requests").update({status:d.a, updated_at:new Date().toISOString()}).eq("from_id", d.screq).eq("to_id", S.uid); S.cstate = {}; await load(); if (d.a === "accepted") return openDM(d.screq); return; }
     if (d.sinvite && window.INVITE) return INVITE.open();
     if (d.sinvdm) { if (window.INVITE) INVITE.done(); return openDM(d.sinvdm); }
     if (d.scall && window.CALLS) return CALLS.start(S.m.conv, d.scall);
@@ -350,7 +419,7 @@ var SOCIAL = (function(){
     if (d.sreq) { const note = prompt ? "" : ""; const {error} = await S.sb.from("teach").insert({student_id:S.uid, priest_id:d.sreq, note}); if (error) S.m.note = error.message; await load(); return; }
     if (d.sunreq) { await S.sb.from("teach").delete().eq("student_id", S.uid).eq("priest_id", d.sunreq); await load(); return; }
     if (d.sverify) { const {error} = await S.sb.rpc("set_verified", {person:d.sverify, value:d.v === "1"}); if (error) S.m.note = error.message; await load(); return; }
-    if (d.sblock) { const ex = S.blocks.some(b => b.blocker === S.uid && b.blocked === d.sblock); if (ex) await S.sb.from("blocks").delete().eq("blocker", S.uid).eq("blocked", d.sblock); else await S.sb.from("blocks").insert({blocker:S.uid, blocked:d.sblock}); await load(); return; }
+    if (d.sblock) { const ex = S.blocks.some(b => b.blocker === S.uid && b.blocked === d.sblock); if (ex) await S.sb.from("blocks").delete().eq("blocker", S.uid).eq("blocked", d.sblock); else await S.sb.from("blocks").insert({blocker:S.uid, blocked:d.sblock}); S.cstate = {}; await load(); return; }
     if (d.s === "send") { const ta = document.getElementById("s_text"), txt = (ta.value || "").trim(); if (!txt) return; ta.value = ""; toggleSend(); try { await send({kind:"text", body:txt.slice(0, 2000)}); } catch(err) { ta.value = txt; S.m.note = "Not sent: " + (err.message || "error"); drawM(); } return; }
     if (d.s === "vstart") { try { if (window.CHAT && CHAT.api) { await CHAT.api.recorder.start(s => { const el = document.getElementById("s_vtime"); if (el) el.textContent = mmss(s); }); S.m.vr = true; drawM(); } } catch(err) { S.m.note = "The microphone didn't start (" + (err.name || err.message) + ")."; drawM(); } return; }
     if (d.s === "vcancel") { await CHAT.api.recorder.stop(); S.m.vr = false; return drawM(); }
@@ -398,6 +467,7 @@ var SOCIAL = (function(){
     if (f.avatar_url) row.avatar_url = f.avatar_url;
     const {error} = await S.sb.from("profiles").upsert(row, {onConflict:"id"});
     S.m.busy = ""; if (error) { S.m.note = /duplicate|unique/i.test(error.message) ? "That username is taken. Try another." : error.message; return redraw(); }
+    const by = document.getElementById("s_byear"); if (by && by.value) { const r = await S.sb.rpc("set_birth_year", {y:+by.value}); if (r.error) { S.m.note = r.error.message; return redraw(); } S.age = +by.value; S.cstate = {}; }
     S.m.edit = false; S.form = null; await load();
   }
   function toggleSend() { const ta = document.getElementById("s_text"), has = !!(ta && ta.value.trim()); const a = document.getElementById("s_send"), b = document.getElementById("s_mic"); if (a) a.hidden = !has; if (b) b.hidden = has; }
