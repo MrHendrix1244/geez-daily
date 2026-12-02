@@ -97,7 +97,7 @@
   };
 
   // ---------- recordings: private storage bucket ----------
-  const EXT = {"audio/mp4":"m4a","audio/x-m4a":"m4a","audio/m4a":"m4a","video/mp4":"m4a","audio/aac":"aac","audio/mpeg":"mp3","audio/mp3":"mp3","audio/wav":"wav","audio/x-wav":"wav","audio/wave":"wav","audio/webm":"webm","audio/ogg":"ogg"};
+  const EXT = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/heic":"heic","video/quicktime":"mov","video/webm":"webm","video/mp4v":"mp4","audio/mp4":"m4a","audio/x-m4a":"m4a","audio/m4a":"m4a","video/mp4":"m4a","audio/aac":"aac","audio/mpeg":"mp3","audio/mp3":"mp3","audio/wav":"wav","audio/x-wav":"wav","audio/wave":"wav","audio/webm":"webm","audio/ogg":"ogg"};
   const assets = {
     any:true,
     async upload(blob, opts) {
@@ -106,15 +106,25 @@
       if (error) throw {code:"upload_failed", message:error.message};
       return {id:path, url:"sb:" + path, sizeBytes:blob.size, contentType:type};
     },
+    async uploadMedia(blob, opts) { // photos and videos: private "media" bucket
+      const type = (blob.type || (opts && opts.type) || "application/octet-stream").split(";")[0];
+      const ext = /^video\/mp4/.test(type) ? "mp4" : (EXT[type] || (type.split("/")[1] || "bin").slice(0, 5));
+      const path = A.session.user.id + "/" + uuid() + "." + ext;
+      const {error} = await sb.storage.from("media").upload(path, blob, {contentType:type, upsert:false});
+      if (error) throw {code:"upload_failed", message:/exceed|too large|size/i.test(error.message) ? "The file is larger than 50 MB. Record a shorter clip." : error.message};
+      return {id:path, url:"sbm:" + path, sizeBytes:blob.size, contentType:type};
+    },
+    async removeMedia(url) { const p = String(url || "").replace(/^sbm:/, ""); const {error} = await sb.storage.from("media").remove([p]); return {deleted:!error}; },
     async delete(id) { const {error} = await sb.storage.from("audio").remove([String(id).replace(/^sb:/, "")]); return {deleted:!error}; },
     async list() { return {assets:[], usage:{files:0, bytes:0, maxFiles:0, maxBytes:0}}; }
   };
   const signed = {};
+  window.__mediaUrlNow = u => { u = String(u || ""); const bucket = u.startsWith("sbm:") ? "media" : "audio", k = u.slice(bucket === "media" ? 4 : 3), c = signed[bucket + "/" + k]; return c && c.until > Date.now() ? c.url : ""; };
   window.__mediaUrl = async u => {
-    if (!u || !String(u).startsWith("sb:") || !sb) return u;
-    const k = u.slice(3), c = signed[k]; if (c && c.until > Date.now()) return c.url;
-    const {data, error} = await sb.storage.from("audio").createSignedUrl(k, 3600); if (error) throw new Error(error.message);
-    signed[k] = {url:data.signedUrl, until:Date.now() + 50 * 60000}; return data.signedUrl;
+    u = String(u || ""); if (!sb || !/^sbm?:/.test(u)) return u;
+    const bucket = u.startsWith("sbm:") ? "media" : "audio", k = u.slice(bucket === "media" ? 4 : 3), key = bucket + "/" + k, c = signed[key]; if (c && c.until > Date.now()) return c.url;
+    const {data, error} = await sb.storage.from(bucket).createSignedUrl(k, 3600); if (error) throw new Error(error.message);
+    signed[key] = {url:data.signedUrl, until:Date.now() + 50 * 60000}; return data.signedUrl;
   };
 
   // ---------- capability gate used by the app's modules ----------
@@ -182,5 +192,5 @@
   function openAccount() { render(); }
   function close() { const el = document.getElementById("acct"); if (el) el.remove(); }
   document.addEventListener("click", e => { if (e.target.closest("[data-account]")) { e.preventDefault(); openAccount(); } });
-  window.GEEZ_ACCOUNT = {open:openAccount, state:() => ({configured:!!sb, signedIn:!!A.session, member:!!A.role, name:A.name}), ready:A.ready};
+  window.GEEZ_ACCOUNT = {open:openAccount, state:() => ({configured:!!sb, signedIn:!!A.session, member:!!A.role, admin:A.role === "admin", name:A.name, uid:A.session ? A.session.user.id : ""}), ready:A.ready};
 })();

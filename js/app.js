@@ -108,6 +108,7 @@ function vToday() {
     </div>
   </section>
 
+  <div id="homeRoot"></div>
   <h2>Chant practice</h2>
   <button class="card continue" data-zema="1"><div class="thumb">${ART("apostle")}</div><div><span class="gz" style="color:var(--red);font-size:19px">ዜማ ወዐቋቋም</span><h3>Zema &amp; Aquaquam</h3><div class="mute">Pitch lab, your teacher's recordings, ear check and rhythm with staff and drum.</div></div></button>
 
@@ -245,13 +246,14 @@ function msgSummary() {
   if (!c.total) return "Talk with your priest and classmates; send recordings for review.";
   return [c.inbox && c.inbox + " recording" + (c.inbox > 1 ? "s" : "") + " to review", c.reviews && c.reviews + " new review" + (c.reviews > 1 ? "s" : ""), c.dm && c.dm + " direct message" + (c.dm > 1 ? "s" : ""), c.chat && c.chat + " group message" + (c.chat > 1 ? "s" : "")].filter(Boolean).join(" · ");
 }
-const vMsg = () => `<h1>Messages <span class="gz" style="color:var(--red)">መልእክት</span></h1><div id="chatRoot"></div>`;
+const vMsg = () => `<div id="chatRoot"></div>`;
 const VIEWS = {msg:vMsg, today:vToday, learn:vLearn, zema:vZema, cal:vCal, lib:vLib, theo:vTheo};
 function render(keep) {
   stats(); const y = $("main").scrollTop;
   $("view").innerHTML = VIEWS[tab]();
   const zr = $("zemaRoot"); if (zr && window.ZEMA) ZEMA.mount(zr);
   const cr = $("chatRoot"); if (cr && window.CHAT) CHAT.mount(cr);
+  const hr = $("homeRoot"); if (hr && window.HOME) HOME.mount(hr);
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === tab));
   $("main").scrollTop = keep ? y : 0;
 }

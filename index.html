@@ -191,6 +191,66 @@ a{color:var(--red)}
 .wl{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:8px 0 16px}
 .wl div{background:var(--card);border-radius:12px;padding:8px 10px}
 .wl .gz{font-size:20px;display:block}
+/* home video feed */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none;margin:0 -2px}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:8px 14px;font:600 14px Inter,"Abyssinica SIL",sans-serif;cursor:pointer;white-space:nowrap}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.vid-feed{display:grid;gap:18px}
+.vid-card{background:var(--card);border-radius:20px;overflow:hidden}
+.vid-box{position:relative;width:100%;background:#000;display:block;border:0;padding:0;margin:0 auto}
+.vid-poster{background-size:cover;background-position:center;cursor:pointer}
+.vid-btn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:24px;display:grid;place-items:center;padding-left:4px}
+.vid-meta{display:flex;gap:10px;align-items:flex-start;padding:12px 14px 14px}
+.vid-title{display:block;font-size:16px;line-height:1.3;margin-bottom:2px;font-family:Inter,"Abyssinica SIL",sans-serif}
+.vid-more{border:0;background:none;color:var(--mute);font-size:20px;cursor:pointer;min-width:44px;min-height:36px;border-radius:10px}
+.vid-empty{text-align:center;padding:26px 18px}
+@media(min-width:700px){.vid-feed{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* polish */
+.hero{min-height:260px}
+h2{font-size:21px}
+.card{border:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.seg{background:var(--card);padding:4px;border-radius:14px;gap:4px;width:max-content;max-width:100%;flex-wrap:wrap}
+.seg button{border:0;background:none;padding:8px 14px;border-radius:10px}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18);border:0}
+details.topic{border:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.list-row{border-radius:12px;padding-left:6px;padding-right:6px}
+/* messages (Instagram-style) */
+.ig-head{display:flex;align-items:center;gap:10px;margin:4px 0}
+.ig-row{display:flex;align-items:center;gap:12px;width:100%;padding:8px 4px;background:none;border:0;color:inherit;cursor:pointer;text-align:left;border-radius:14px;font:inherit}
+.ig-row:active{background:var(--card)}
+.ig-badge{background:var(--red);color:#fff;border-radius:99px;padding:2px 9px;font-weight:800;font-size:13px}
+.ig-top{position:sticky;top:-16px;z-index:3;background:var(--bg);display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);margin:-8px 0 8px}
+.ig-ic{width:44px;height:44px;border:0;background:none;color:var(--ink);font-size:28px;display:grid;place-items:center;cursor:pointer;border-radius:50%;flex:none;line-height:1}
+.ig-list{padding:4px 0 8px;min-height:40vh}
+.ig-day{text-align:center;font-size:12px;color:var(--mute);margin:16px 0 8px;font-weight:600}
+.ig-line{display:flex;align-items:flex-end;gap:8px;margin:2px 0}
+.ig-line.mine{justify-content:flex-end}
+.ig-b{max-width:74%;padding:9px 14px;border-radius:22px;background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.35;font-family:Inter,"Abyssinica SIL",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ig-b.mine{background:linear-gradient(135deg,#0b5e40,#1f7a55);color:#fff}
+.ig-b:not(.mine):not(.first){border-top-left-radius:6px}
+.ig-b:not(.mine):not(.last){border-bottom-left-radius:6px}
+.ig-b.mine:not(.first){border-top-right-radius:6px}
+.ig-b.mine:not(.last){border-bottom-right-radius:6px}
+.ig-b.media{padding:0;background:none;overflow:hidden}
+.ig-photo{display:block;width:min(240px,62vw);border-radius:18px;object-fit:cover;background:var(--card);cursor:zoom-in}
+.ig-voice{display:flex;align-items:center;gap:10px;border:0;border-radius:22px;padding:8px 14px 8px 8px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.ig-b.mine .ig-voice{background:linear-gradient(135deg,#0b5e40,#1f7a55);color:#fff}
+.ig-play{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 18%,transparent);font-size:12px}
+.ig-bars{display:flex;align-items:center;gap:2px;height:26px}
+.ig-bars i{width:3px;border-radius:2px;background:currentColor;opacity:.7;display:block}
+.ig-rx{font-size:14px;background:var(--card);border:2px solid var(--bg);border-radius:99px;padding:1px 7px;display:flex;gap:2px;align-items:center;margin:-6px 0 4px 44px;position:relative;z-index:1;width:max-content}
+.ig-rx.mine{margin-left:auto;margin-right:6px}
+.ig-rx span{font-size:12px;color:var(--mute);margin-left:2px}
+.ig-seen{text-align:right;font-size:12px;color:var(--mute);margin:4px 4px 0}
+.ig-comp{position:sticky;bottom:-40px;background:var(--bg);display:flex;align-items:flex-end;gap:6px;padding:10px 0 8px;margin-top:6px}
+.ig-comp textarea{flex:1;min-width:0;font-size:16px;padding:11px 16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:none;max-height:120px;font-family:Inter,"Abyssinica SIL",sans-serif;line-height:1.3}
+.ig-send{width:44px;height:44px;border-radius:50%;border:0;background:#3b82f6;color:#fff;font-size:18px;cursor:pointer;flex:none}
+.ig-dot{width:10px;height:10px;border-radius:50%;background:var(--red);animation:gl 1s infinite alternate;flex:none}
+.ig-menu{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px}
+.ig-menu-box{background:var(--bg);border-radius:20px;padding:12px;width:min(360px,100%);display:grid;gap:6px}
+.ig-menu-box button[data-react]{font-size:26px;background:var(--card);border:0;border-radius:50%;width:46px;height:46px;cursor:pointer}
+.ig-menu-row{background:none;border:0;color:var(--ink);font:600 16px Inter,sans-serif;padding:12px;border-radius:12px;cursor:pointer}
 /* zema practice */
 .qcard{padding:20px}
 .qbig{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;min-height:150px;border:0;border-radius:24px;background:var(--qc);color:#fff;font:800 20px Inter,sans-serif;cursor:pointer;box-shadow:0 6px 0 color-mix(in srgb,var(--qc) 55%,#000);position:relative}
@@ -255,7 +315,7 @@ a{color:var(--red)}
   </header>
   <main id="main"><div class="wrap" id="view"></div></main>
   <nav role="tablist">
-    <button role="tab" data-t="today"><span class="g">ዮም</span>Today</button>
+    <button role="tab" data-t="today"><span class="g">ቤት</span>Home</button>
     <button role="tab" data-t="learn"><span class="g">ተምህሮ</span>Learn</button>
     <button role="tab" data-t="zema"><span class="g">ዜማ</span>Zema</button>
     <button role="tab" data-t="cal"><span class="g">በዓላት</span>Calendar</button>
@@ -286,6 +346,7 @@ window.addEventListener("unhandledrejection",function(e){var r=e.reason;__showEr
 <script src="js/words.js"></script>
 <script src="js/zema.js"></script>
 <script src="js/chat.js"></script>
+<script src="js/home.js"></script>
 <script src="js/app.js"></script>
 <script>
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
