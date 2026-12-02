@@ -254,3 +254,19 @@ create policy "members upload media to own folder" on storage.objects for insert
 drop policy if exists "owners remove media" on storage.objects;
 create policy "owners remove media" on storage.objects for delete to authenticated
   using (bucket_id = 'media' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- 7. Automatic video feed (existing projects: run update-3-video-feed.sql instead).
+
+-- Videos found automatically by the collector belong to no person (only admins can remove them).
+alter table public.docs alter column owner drop not null;
+
+-- 'config' holds the admin's hidden-video and blocked-channel lists: only admins may write it.
+create or replace function public.can_write(c text, i text) returns boolean language sql stable
+as $$
+  select case
+    when c in ('people','msgs','subs','revs') then i = auth.uid()::text
+    when c ~ '^(subs|revs)/[^/]+/audio$' then split_part(c, '/', 2) = auth.uid()::text
+    when c in ('lines','recs','audio','videos') then true
+    when c = 'config' then public.is_admin()
+    else false end
+$$;

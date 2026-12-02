@@ -84,7 +84,7 @@ const evTag = ev => ev ? `<span class="ev">${EVL[ev] || ev}</span>` : "";
 const mainFeast = inf => inf.feasts.find(f => f.major) || inf.feasts[0];
 
 // ---------- TODAY ----------
-function vToday() {
+function dailyParts() {
   const inf = info(todayJdn()), e = inf.e;
   const f = mainFeast(inf) || {g:"ዕለት", en:"An ordinary day", t:"general", s:"No feast is listed in this app's calendar for today. Keep your streak going with a lesson."};
   const others = inf.feasts.filter(x => x !== f);
@@ -96,7 +96,7 @@ function vToday() {
   // upcoming feasts
   const up = []; for (let j = inf.j + 1; j < inf.j + 90 && up.length < 10; j++) { const x = info(j), m = x.feasts.find(f => f.major); if (m) up.push([j, m]); }
   const sk = Object.keys(D.saints), sid = sk[e.d % sk.length], sn = D.saints[sid];
-  return `
+  const html = `
   <section class="hero">
     ${sceneBox(f.t)}
     <div class="dt"><span class="tag gz">${D.weekdays[inf.wd]} · ${D.months[e.m-1]} ${gNum(e.d)} · ${gNum(e.y)}</span><span class="tag">${D.monthsEn[e.m-1]} ${e.d}, ${e.y} E.C.</span></div>
@@ -108,7 +108,6 @@ function vToday() {
     </div>
   </section>
 
-  <div id="homeRoot"></div>
   <h2>Chant practice</h2>
   <button class="card continue" data-zema="1"><div class="thumb">${ART("apostle")}</div><div><span class="gz" style="color:var(--red);font-size:19px">ዜማ ወዐቋቋም</span><h3>Zema &amp; Aquaquam</h3><div class="mute">Pitch lab, your teacher's recordings, ear check and rhythm with staff and drum.</div></div></button>
 
@@ -137,8 +136,13 @@ function vToday() {
 
   <h2>Saint to study</h2>
   <button class="card continue" data-saint="${sid}"><div class="thumb">${ART(sn.t)}</div><div><span class="gz" style="color:var(--red);font-size:19px">${sn.g}</span><h3>${sn.n}</h3><div class="mute" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${sn.b}</div></div></button>
-  <p class="note" style="text-align:center;margin-top:20px">Version 10 · Messages & reviews</p>`;
+  `;
+  const hero = html.slice(0, html.indexOf("</section>") + 10), rest = html.slice(html.indexOf("</section>") + 10);
+  const cut = (s, from, to) => { const a0 = s.indexOf(from); if (a0 < 0) return ""; const b0 = to ? s.indexOf(to, a0 + 1) : s.length; return s.slice(a0, b0 < 0 ? s.length : b0); };
+  return {hero, chant:cut(rest, "  <h2>Chant practice</h2>", "  <h2>Keep going</h2>"), keep:cut(rest, "  <h2>Keep going</h2>", "  <h2>Coming feasts</h2>"), coming:cut(rest, "  <h2>Coming feasts</h2>", "  <h2>Saint to study</h2>"), saint:cut(rest, "  <h2>Saint to study</h2>", null)};
 }
+// Home: the video feed and nothing else
+function vToday() { return `<div id="homeRoot" class="feedroot"></div>`; }
 
 // ---------- LEARN ----------
 let learnTab = "path", fSel = "ሀ";
@@ -147,7 +151,8 @@ function vLearn() {
   if (learnTab === "fidel") return `<h1>Learn</h1>` + seg + vFidel();
   if (learnTab === "guide") return `<h1>Grammar guide</h1>` + seg + D.units.filter(u => u.tip).map(u => `<div class="card"><div class="note">Unit ${D.units.indexOf(u)+1}</div><h3>${esc(u.name)} <span class="gz" style="color:var(--red)">${u.g}</span></h3>${u.tip}</div>`).join("");
   const cur = nextUnit();
-  return `<h1>Learn</h1><p class="mute">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
+  const dp = dailyParts();
+  return `<h1>Learn</h1>` + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
     D.sections.map(sec => `<div class="sect"><h2 style="margin:0">${sec.name}</h2><span class="gz">${sec.g}</span></div>` + sec.units.map(id => {
       const ui = D.units.findIndex(u => u.id === id), u = D.units[ui], n = S.done[u.id] || 0, open = unitOpen(ui);
       const offs = [0, 44, -44];
@@ -181,7 +186,8 @@ function vCal() {
     if (x.feasts.length) list.push(x);
     cells += `<button class="day ${x.feasts.length?"f":""} ${maj?"M":""} ${x.fast?"fast":""} ${j===t.j?"today":""}" data-day="${j}" aria-label="${D.monthsEn[calM-1]} ${d}"><span class="n gz">${gNum(d)}</span><span class="gd">${gStr(j)}</span><span class="dot"></span></button>`;
   }
-  return `<div class="calhead"><button class="navb" data-cal="-1" aria-label="Previous month">‹</button><h1><span class="gz">${D.months[calM-1]}</span> <span style="font-size:20px" class="mute">${D.monthsEn[calM-1]} ${calY}</span></h1><button class="navb" data-cal="1" aria-label="Next month">›</button></div>
+  const dp = dailyParts();
+  return (calY === t.e.y && calM === t.e.m ? dp.hero + dp.coming + `<h2>This month</h2>` : "") + `<div class="calhead"><button class="navb" data-cal="-1" aria-label="Previous month">‹</button><h1><span class="gz">${D.months[calM-1]}</span> <span style="font-size:20px" class="mute">${D.monthsEn[calM-1]} ${calY}</span></h1><button class="navb" data-cal="1" aria-label="Next month">›</button></div>
   <div class="cal">${cells}</div>
   <div class="legend"><span><i style="background:var(--red)"></i>Major feast</span><span><i style="background:var(--gold)"></i>Monthly feast</span><span><i style="background:#8a7a5a"></i>Fast day</span>${calY!==t.e.y||calM!==t.e.m?`<button class="seg" style="border:0;background:none;color:var(--red);font-weight:700;cursor:pointer;padding:0;margin:0" data-cal="0">Back to today</button>`:""}</div>
   <h2>This month</h2>${list.map(x => x.feasts.map(f => `<button class="list-row" data-day="${x.j}"><span class="d">${D.monthsEn[calM-1].slice(0,3)} ${x.e.d}<br><span class="note">${gStr(x.j)}</span></span><span style="flex:1"><span class="gz">${esc(f.g)}</span><br>${esc(f.en)}</span>${f.major?`<span class="ev" style="background:var(--red);color:#fff">Major</span>`:""}</button>`).join("")).join("")}
@@ -253,6 +259,8 @@ function render(keep) {
   $("view").innerHTML = VIEWS[tab]();
   const zr = $("zemaRoot"); if (zr && window.ZEMA) ZEMA.mount(zr);
   const cr = $("chatRoot"); if (cr && window.CHAT) CHAT.mount(cr);
+  $("main").classList.toggle("feedmode", tab === "today");
+  if (tab !== "today" && window.HOME) HOME.stop();
   const hr = $("homeRoot"); if (hr && window.HOME) HOME.mount(hr);
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === tab));
   $("main").scrollTop = keep ? y : 0;

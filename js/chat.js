@@ -125,7 +125,7 @@ var CHAT = (function(){
       const use = window.claude && window.claude.use;
       if (!use) { C.failed = "Messages are not available in this version of the app."; return redraw(); }
       const [db, user, assets] = await Promise.all([use("db"), use("user"), use("assets").catch(() => null)]);
-      if (!db || !user) { C.failed = "Sign in and join your parish group to send messages and recordings."; return redraw(); }
+      if (!db || !user) { const st = window.GEEZ_ACCOUNT ? GEEZ_ACCOUNT.state() : {}; C.failed = !st.signedIn ? "You're not signed in in this app. On iPhone, an app on the Home Screen keeps its own sign-in, separate from Safari: sign in here once." : !st.member ? "Signed in as " + (st.name || "you") + ". Enter your parish join code to use messages." : "Messages could not load. Check your connection and try again."; return redraw(); }
       C.db = db; C.user = user; C.assets = assets; C.uid = await user.id();
       try { C.setup.name = (await user.name()) || ""; } catch(e) {}
       const timer = setTimeout(() => { if (C.loaded < 4) { C.note = "Messages are taking long to load. Check your connection."; redraw(); } }, 10000);
@@ -296,7 +296,7 @@ var CHAT = (function(){
     return h;
   }
   function view() {
-    if (C.failed) return `<div class="card"><h3>Sign in to use messages</h3><p class="mute" style="margin:0">${esc(C.failed)}</p><div style="margin-top:12px"><button class="btn" data-account="1">Sign in or join</button></div></div>`;
+    if (C.failed) return `<div class="card"><h3>Sign in to use messages</h3><p class="mute" style="margin:0">${esc(C.failed)}</p><div style="margin-top:12px"><button class="btn" data-account="1">${/join code/.test(C.failed) ? "Enter join code" : "Sign in"}</button></div></div>`;
     if (!C.ready || C.loaded < 4) { init(); return `<p class="mute">Loading messages…</p>${C.note ? `<div class="card" style="background:var(--bad)">${esc(C.note)}</div>` : ""}`; }
     if (!me()) return vSetup();
     if (C.view === "thread" && C.conv) return vThread();

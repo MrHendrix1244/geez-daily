@@ -1,105 +1,145 @@
-// Home video feed: werebs, zema, aquaquam and feast videos that play inside the app.
-// Videos are added by priests/teachers and admins: either uploaded (private "media" bucket) or a YouTube link (played embedded).
-// Stored in the shared documents: videos/<id> {title, cat, yt?, url?, mime?, poster?, by, byId, created}
+// Home: a full-screen vertical video feed (swipe up for the next video), EOTC videos only.
+// Sources: videos the collector finds on YouTube (played in YouTube's embedded player) and videos priests/admins add.
+// Stored in shared documents: videos/<id> {title, cat, yt?|url?, channel?, channelId?, by?, byId?, created, auto?}
 var HOME = (function(){
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const CATS = [["all","All"],["wereb","Wereb ወረብ"],["zema","Zema ዜማ"],["aquaquam","Aquaquam ዐቋቋም"],["feast","Feasts በዓላት"],["teaching","Teaching ትምህርት"]];
-  const H = {db:null, assets:null, ready:false, failed:"", list:[], cat:"all", playing:null, add:false, form:{title:"", cat:"wereb", link:""}, busy:"", msg:"", del:null, started:false};
-  let root = null;
+  const CATS = [["all","For you"],["wereb","Wereb"],["zema","Zema"],["aquaquam","Aquaquam"],["kidase","Kidase"],["mezmur","Mezmur"],["teaching","Teachings"],["feast","Feasts"]];
+  const H = {db:null, assets:null, ready:false, why:"", list:[], cat:"all", active:null, playing:null, sound:false, add:false, form:{title:"", cat:"wereb", link:""}, busy:"", msg:"", menu:null, block:{ids:[], channels:[]}, started:false};
+  const likes = (() => { try { return JSON.parse(localStorage.getItem("geez-likes") || "{}"); } catch(e) { return {}; } })();
+  let root = null, io = null;
   try { H.cat = localStorage.getItem("geez-home-cat") || "all"; } catch(e) {}
   const acct = () => (window.GEEZ_ACCOUNT ? GEEZ_ACCOUNT.state() : {});
   const canAdd = () => { const a = acct(); return a.admin || (window.CHAT && CHAT.api && CHAT.api.ready() && CHAT.api.isTeacher()); };
   function ytId(u) { const m = String(u || "").trim().match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/); return m ? m[1] : (/^[A-Za-z0-9_-]{11}$/.test(String(u || "").trim()) ? String(u).trim() : ""); }
-  const ago = t => { const s = (Date.now() - t) / 1000; return s < 3600 ? Math.max(1, Math.floor(s / 60)) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : s < 604800 ? Math.floor(s / 86400) + "d" : new Date(t).toLocaleDateString([], {day:"numeric", month:"short"}); };
+  const ago = t => { const s = (Date.now() - t) / 1000; return s < 3600 ? Math.max(1, Math.floor(s / 60)) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : s < 2592000 ? Math.floor(s / 86400) + "d" : new Date(t).toLocaleDateString([], {month:"short", year:"numeric"}); };
 
   async function start() {
     if (H.started) return; H.started = true;
     try {
-      const use = window.claude && window.claude.use;
-      const [db, assets] = use ? await Promise.all([use("db"), use("assets").catch(() => null)]) : [null, null];
-      if (!db) { H.failed = "signin"; return draw(); }
-      H.db = db; H.assets = assets;
-      db.collection("videos").orderBy("created", "desc").limit(200).onSnapshot(s => { H.list = s.docs.map(d => Object.assign({id:d.id}, d.data())); H.ready = true; draw(); }, () => { H.failed = "error"; draw(); });
-    } catch(e) { H.failed = "error"; draw(); }
+      const st = await (window.GEEZ_ACCOUNT ? GEEZ_ACCOUNT.ready : Promise.resolve()).then(() => acct());
+      const use = window.claude && window.claude.use, db = use ? await use("db") : null;
+      if (!db) { H.why = !st.configured ? "noconfig" : !st.signedIn ? "signedout" : !st.member ? "nojoin" : "error"; return draw(); }
+      H.db = db; H.assets = use ? await use("assets").catch(() => null) : null;
+      db.collection("videos").orderBy("created", "desc").limit(400).onSnapshot(s => { H.list = s.docs.map(d => Object.assign({id:d.id}, d.data())); H.ready = true; draw(); }, () => { H.why = "error"; draw(); });
+      db.doc("config/video-block").onSnapshot(s => { if (s.exists) H.block = Object.assign({ids:[], channels:[]}, s.data()); }, () => {});
+    } catch(e) { H.why = "error"; draw(); }
   }
-  const signed = {};
-  function mediaUrl(u, cb) { if (!u) return; const now = window.__mediaUrlNow ? window.__mediaUrlNow(u) : ""; if (now) return cb(now); if (signed[u]) return; signed[u] = 1; window.__mediaUrl(u).then(x => { signed[u] = 0; cb(x); }).catch(() => { signed[u] = 0; }); }
-
-  function card(v) {
-    const cat = (CATS.find(c => c[0] === v.cat) || ["", ""])[1], mine = acct().uid && v.byId === acct().uid, del = mine || acct().admin;
+  function feedList() {
+    const day = Math.floor(Date.now() / 864e5);
+    let l = H.list.filter(v => (H.cat === "all" || v.cat === H.cat) && !(H.block.ids || []).includes(v.id) && !(v.channelId && (H.block.channels || []).includes(v.channelId)));
+    if (H.cat === "all") { // newest first, lightly mixed each day so it doesn't always open on the same video
+      l = l.map((v, i) => ({v, k:i + ((((day * 9301 + i * 49297) % 233280) / 233280) * 6)})).sort((a, b) => a.k - b.k).map(x => x.v);
+    }
+    return l;
+  }
+  function slide(v) {
+    const liked = !!likes[v.id], cat = (CATS.find(c => c[0] === v.cat) || ["", ""])[1], by = v.channel || v.by || "";
     let media;
     if (v.yt) {
-      const vertical = /shorts/.test(v.link || "");
       media = H.playing === v.id
-        ? `<div class="vid-box" style="aspect-ratio:${vertical ? "9/16" : "16/9"}"><iframe src="https://www.youtube-nocookie.com/embed/${esc(v.yt)}?autoplay=1&playsinline=1&rel=0&modestbranding=1" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>`
-        : `<button class="vid-box vid-poster" data-hplay="${esc(v.id)}" aria-label="Play ${esc(v.title)}" style="aspect-ratio:${vertical ? "9/16" : "16/9"};background-image:url('https://i.ytimg.com/vi/${esc(v.yt)}/hqdefault.jpg')"><span class="vid-btn">▶</span></button>`;
+        ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.yt)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen class="tt-frame ${v.short ? "tall" : ""}"></iframe>`
+        : `<button class="tt-poster" data-hplay="${esc(v.id)}" aria-label="Play ${esc(v.title)}"><span class="tt-bg" style="background-image:url('https://i.ytimg.com/vi/${esc(v.yt)}/hqdefault.jpg')"></span><img src="https://i.ytimg.com/vi/${esc(v.yt)}/hqdefault.jpg" alt="" loading="lazy" class="tt-img"><span class="tt-playbtn">▶</span></button>`;
     } else {
       const src = window.__mediaUrlNow ? window.__mediaUrlNow(v.url) : "", poster = v.poster && window.__mediaUrlNow ? window.__mediaUrlNow(v.poster) : "";
-      media = `<div class="vid-box" style="aspect-ratio:${v.w && v.h ? v.w + "/" + v.h : "9/16"};max-height:72vh"><video data-vurl="${esc(v.url)}" ${v.poster ? `data-vposter="${esc(v.poster)}"` : ""} ${src ? `src="${esc(src)}"` : ""} ${poster ? `poster="${esc(poster)}"` : ""} controls playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000"></video></div>`;
+      media = `<video data-vurl="${esc(v.url)}" ${v.poster ? `data-vposter="${esc(v.poster)}"` : ""} ${src ? `src="${esc(src)}"` : ""} ${poster ? `poster="${esc(poster)}"` : ""} playsinline loop muted preload="metadata" class="tt-video" data-tap="${esc(v.id)}"></video>`;
     }
-    return `<article class="vid-card">${media}<div class="vid-meta"><div style="flex:1;min-width:0"><b class="vid-title">${esc(v.title)}</b><span class="note">${esc(cat)}${v.by ? " · " + esc(v.by) : ""} · ${ago(v.created || Date.now())}</span></div>${del ? `<button class="vid-more" data-hdel="${esc(v.id)}" aria-label="Remove video">${H.del === v.id ? "Remove?" : "⋯"}</button>` : ""}</div></article>`;
+    return `<section class="tt-slide" data-vid="${esc(v.id)}">${media}
+      <div class="tt-info"><b class="tt-by">${esc(by)}</b><p class="tt-title">${esc(v.title)}</p><span class="tt-chip">${esc(cat)}</span>${v.created ? `<span class="tt-when">${ago(v.created)}</span>` : ""}</div>
+      <div class="tt-actions">
+        <button data-hlike="${esc(v.id)}" aria-label="Like" aria-pressed="${liked}"><span style="color:${liked ? "#ff3b5c" : "#fff"}">${liked ? "♥" : "♡"}</span><small>Like</small></button>
+        <button data-hshare="${esc(v.id)}" aria-label="Share"><span>↗</span><small>Share</small></button>
+        ${!v.yt ? `<button data-hsound="1" aria-label="Sound"><span>${H.sound ? "🔊" : "🔇"}</span><small>${H.sound ? "Sound" : "Muted"}</small></button>` : ""}
+        ${acct().admin || (v.byId && v.byId === acct().uid) ? `<button data-hmenu="${esc(v.id)}" aria-label="More"><span>⋯</span><small>More</small></button>` : ""}
+      </div></section>`;
   }
-  function addForm() {
-    const f = H.form;
-    return `<div class="card" style="border:2px solid var(--gold)"><h3>Add a video</h3><div style="display:grid;gap:10px">
-      <label>Title<input id="h_title" value="${esc(f.title)}" placeholder="e.g. Timket wereb, Gondar" style="${IN}"></label>
-      <label>Type<select id="h_cat" style="${IN}">${CATS.slice(1).map(c => `<option value="${c[0]}" ${f.cat === c[0] ? "selected" : ""}>${c[1]}</option>`).join("")}</select></label>
-      <label>YouTube link<input id="h_link" value="${esc(f.link)}" placeholder="https://youtube.com/watch?v=…" inputmode="url" style="${IN}"></label>
-      <button class="btn" data-h="addlink" ${H.busy ? "disabled" : ""}>Add YouTube video</button>
-      <div class="note" style="text-align:center">or</div>
-      <label class="btn red" style="cursor:pointer;${H.busy ? "opacity:.5;pointer-events:none" : ""}">⇪ Upload a video from this phone<input type="file" accept="video/*" class="vh" data-hfile="1"></label>
-      <p class="note" style="margin:0">Uploads: up to 50 MB (about 1 minute of phone video). Only add videos you recorded or have permission to share. YouTube videos play inside the app.</p>
-      <button class="btn ghost" data-h="cancel">Cancel</button></div></div>`;
+  function overlayMsg(title, text, btn) { return `<section class="tt-slide tt-empty"><div><h2 style="color:#fff;margin:0 0 8px">${title}</h2><p style="color:#ddd;max-width:34ch;margin:0 auto 16px">${text}</p>${btn || ""}</div></section>`; }
+  function view() {
+    const tabs = `<div class="tt-tabs">${CATS.map(c => `<button data-hcat="${c[0]}" aria-pressed="${H.cat === c[0]}">${c[1]}</button>`).join("")}</div>`;
+    const addBtn = canAdd() ? `<button class="tt-add" data-h="add" aria-label="Add a video">＋</button>` : "";
+    let body;
+    if (H.why === "noconfig") body = overlayMsg("Videos aren't switched on", "The app owner needs to finish setup.");
+    else if (H.why === "signedout") body = overlayMsg("Sign in to watch", "Not signed in in this app. On iPhone, an app added to the Home Screen keeps its own sign-in, separate from Safari: sign in here once.", `<button class="btn" data-account="1">Sign in</button>`);
+    else if (H.why === "nojoin") body = overlayMsg("One more step", `Signed in as ${esc(acct().name || "you")}. Enter your parish join code to see the videos.`, `<button class="btn" data-account="1">Enter join code</button>`);
+    else if (H.why) body = overlayMsg("Videos could not load", "Check your connection. If you're the admin, make sure update-3 was run in Supabase.", `<button class="btn" data-h="retry">Try again</button>`);
+    else if (!H.ready) { start(); body = overlayMsg("Loading videos…", ""); }
+    else { const l = feedList(); body = l.length ? l.map(slide).join("") : overlayMsg("No videos yet", H.list.length ? "Nothing in this category yet. Try “For you”." : "New EOTC videos are collected automatically every few hours once the collector is set up." + (canAdd() ? " You can also add one with ＋." : ""), ""); }
+    return `<div class="tt-feed" id="ttFeed">${body}</div>${tabs}${addBtn}${H.msg ? `<div class="tt-toast">${esc(H.msg)}</div>` : ""}${H.add ? addSheet() : ""}${H.menu ? menuSheet() : ""}`;
   }
   const IN = "width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px";
-  function view() {
-    const chips = `<div class="chips">${CATS.map(c => `<button data-hcat="${c[0]}" aria-pressed="${H.cat === c[0]}">${c[1]}</button>`).join("")}</div>`;
-    const head = `<div style="display:flex;align-items:baseline;gap:10px;margin:22px 0 4px"><h2 style="margin:0;flex:1">Watch <span class="gz" style="color:var(--red);font-weight:400">ተመልከት</span></h2>${canAdd() && !H.add ? `<button class="btn ghost" data-h="add" style="min-height:38px;padding:0 14px">＋ Add video</button>` : ""}</div>`;
-    if (H.failed === "signin") return head + `<div class="card vid-empty"><b>Videos of werebs, zema and aquaquam</b><p class="mute">Your parish's videos appear here once you sign in and join your group.</p><button class="btn" data-account="1">Sign in or join</button></div>`;
-    if (H.failed) return head + `<div class="card" style="background:var(--bad)">Videos could not load. ${H.failed === "error" ? "If you are the admin, run update-2 in Supabase." : ""}</div>`;
-    if (!H.ready) { start(); return head + `<div class="card"><p class="mute" style="margin:0">Loading videos…</p></div>`; }
-    const list = H.list.filter(v => H.cat === "all" || v.cat === H.cat);
-    return head + chips + (H.msg ? `<div class="card" style="background:${/^✓/.test(H.msg) ? "var(--ok)" : "var(--bad)"}">${esc(H.msg)}</div>` : "") + (H.busy ? `<div class="card" style="display:flex;gap:10px;align-items:center"><span class="qspin"></span>${esc(H.busy)}</div>` : "") + (H.add ? addForm() : "") +
-      (list.length ? `<div class="vid-feed">${list.map(card).join("")}</div>` : `<div class="card vid-empty"><b>${H.list.length ? "No videos in this category yet" : "No videos yet"}</b><p class="mute" style="margin:6px 0 0">${canAdd() ? "Add the first one: upload a video you recorded, or paste a YouTube link." : "Your priests and the app admin can add videos of werebs, zema and aquaquam here."}</p></div>`);
+  function addSheet() {
+    const f = H.form;
+    return `<div class="tt-sheet"><div class="tt-sheet-box"><h3 style="margin:0 0 10px">Add a video</h3><div style="display:grid;gap:10px">
+      <label>Title<input id="h_title" value="${esc(f.title)}" placeholder="e.g. Timket wereb, Gondar" style="${IN}"></label>
+      <label>Type<select id="h_cat" style="${IN}">${CATS.slice(1).map(c => `<option value="${c[0]}" ${f.cat === c[0] ? "selected" : ""}>${c[1]}</option>`).join("")}</select></label>
+      <label>YouTube link<input id="h_link" value="${esc(f.link)}" placeholder="https://youtube.com/…" inputmode="url" style="${IN}"></label>
+      <button class="btn" data-h="addlink" ${H.busy ? "disabled" : ""}>Add YouTube video</button>
+      <label class="btn red" style="cursor:pointer;${H.busy ? "opacity:.5;pointer-events:none" : ""}">⇪ Upload a video from this phone<input type="file" accept="video/*" class="vh" data-hfile="1"></label>
+      ${H.busy ? `<p class="note" style="margin:0">${esc(H.busy)}</p>` : `<p class="note" style="margin:0">Uploads up to 50 MB (about 1 minute). Only add videos you recorded or may share.</p>`}
+      <button class="btn ghost" data-h="cancel">Close</button></div></div></div>`;
+  }
+  function menuSheet() {
+    const v = H.list.find(x => x.id === H.menu); if (!v) return "";
+    return `<div class="tt-sheet" data-h="closemenu"><div class="tt-sheet-box"><b style="display:block;margin-bottom:10px">${esc(v.title)}</b>
+      <button class="btn ghost wide" data-hhide="${esc(v.id)}">Hide this video</button>
+      ${v.channelId && acct().admin ? `<button class="btn ghost wide" data-hblock="${esc(v.channelId)}" style="margin-top:8px;color:var(--red)">Block channel “${esc(v.channel || "")}”</button>` : ""}
+      <p class="note" style="margin:8px 0">Hidden videos and blocked channels never come back, also not from the automatic collector.</p>
+      <button class="btn wide" data-h="closemenu" style="margin-top:4px">Cancel</button></div></div>`;
   }
   function draw() {
     if (!root || !root.isConnected) return;
     const a = document.activeElement; if (a && root.contains(a) && /INPUT|SELECT/.test(a.tagName) && a.type !== "file") { clearTimeout(draw.t); draw.t = setTimeout(draw, 800); return; }
-    const playingVid = [...root.querySelectorAll("video")].find(v => !v.paused); if (playingVid) { clearTimeout(draw.t); draw.t = setTimeout(draw, 2000); return; } // never interrupt a playing video
+    if (H.playing && !H.add && !H.menu && root.querySelector("iframe") && H.ready) { clearTimeout(draw.t); draw.t = setTimeout(draw, 3000); return; } // never interrupt a video that is playing
+    const feed = document.getElementById("ttFeed"), top = feed ? feed.scrollTop : 0;
     root.innerHTML = view();
-    root.querySelectorAll("video[data-vurl]").forEach(v => { if (!v.getAttribute("src")) mediaUrl(v.dataset.vurl, u => { v.src = u; }); if (v.dataset.vposter && !v.getAttribute("poster")) mediaUrl(v.dataset.vposter, u => { v.poster = u; }); });
+    const nf = document.getElementById("ttFeed"); if (nf) nf.scrollTop = top;
+    root.querySelectorAll("video[data-vurl]").forEach(v => { if (!v.getAttribute("src")) window.__mediaUrl && window.__mediaUrl(v.dataset.vurl).then(u => { v.src = u; }).catch(() => {}); if (v.dataset.vposter && !v.getAttribute("poster")) window.__mediaUrl(v.dataset.vposter).then(u => { v.poster = u; }).catch(() => {}); v.muted = !H.sound; });
+    watch();
   }
-  async function posterOf(file) { // first frame as a small JPEG, so the feed shows a picture before playing
-    return new Promise(res => {
-      try {
-        const v = document.createElement("video"), url = URL.createObjectURL(file); let done = false; const fin = x => { if (done) return; done = true; URL.revokeObjectURL(url); res(x); };
-        v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
-        v.onloadeddata = () => { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch(e) { fin(null); } };
-        v.onseeked = () => { try { const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas"); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => fin(b ? {blob:new File([b], "poster.jpg", {type:"image/jpeg"}), w:v.videoWidth, h:v.videoHeight} : null), "image/jpeg", 0.8); } catch(e) { fin(null); } };
-        v.onerror = () => fin(null); setTimeout(() => fin(null), 8000);
-      } catch(e) { res(null); }
-    });
+  function watch() { // play the uploaded video in view, stop everything that scrolls away
+    if (io) io.disconnect();
+    const feed = document.getElementById("ttFeed"); if (!feed || !("IntersectionObserver" in window)) return;
+    io = new IntersectionObserver(es => es.forEach(e => {
+      const id = e.target.dataset.vid, vid = e.target.querySelector("video");
+      if (e.isIntersecting && e.intersectionRatio > .6) { H.active = id; if (vid) { vid.muted = !H.sound; vid.play().catch(() => {}); } }
+      else { if (vid) vid.pause(); if (H.playing === id) { H.playing = null; const f = e.target.querySelector("iframe"); if (f) { e.target.outerHTML = slide(H.list.find(x => x.id === id) || {id}); watch(); } } }
+    }), {root:feed, threshold:[0, .6, 1]});
+    feed.querySelectorAll(".tt-slide[data-vid]").forEach(s => io.observe(s));
   }
+  const flash = m => { H.msg = m; draw(); setTimeout(() => { if (H.msg === m) { H.msg = ""; draw(); } }, 2500); };
+  async function saveBlock(fn) { const b = {ids:[...(H.block.ids || [])], channels:[...(H.block.channels || [])]}; fn(b); H.block = b; await H.db.doc("config/video-block").set(b); }
   async function save(extra) {
     const f = H.form, a = acct();
     await H.db.collection("videos").add(Object.assign({title:f.title.trim().slice(0, 120), cat:f.cat, by:a.name || "", byId:a.uid || "", created:Date.now()}, extra));
-    H.form = {title:"", cat:f.cat, link:""}; H.add = false; H.msg = "✓ Video added."; H.busy = ""; draw(); setTimeout(() => { if (/^✓/.test(H.msg)) { H.msg = ""; draw(); } }, 3000);
+    H.form = {title:"", cat:f.cat, link:""}; H.add = false; H.busy = ""; flash("Video added");
+  }
+  async function posterOf(file) {
+    return new Promise(res => { try { const v = document.createElement("video"), url = URL.createObjectURL(file); let done = false; const fin = x => { if (done) return; done = true; URL.revokeObjectURL(url); res(x); };
+      v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+      v.onloadeddata = () => { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch(e) { fin(null); } };
+      v.onseeked = () => { try { const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas"); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => fin(b ? {blob:new File([b], "poster.jpg", {type:"image/jpeg"}), w:v.videoWidth, h:v.videoHeight} : null), "image/jpeg", 0.8); } catch(e) { fin(null); } };
+      v.onerror = () => fin(null); setTimeout(() => fin(null), 8000); } catch(e) { res(null); } });
   }
   async function onClick(e) {
-    const t = e.target.closest("[data-hcat],[data-hplay],[data-h],[data-hdel]"); if (!t) return;
+    const t = e.target.closest("[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap]"); if (!t) return;
     const d = t.dataset;
-    if (d.hcat) { H.cat = d.hcat; try { localStorage.setItem("geez-home-cat", H.cat); } catch(err) {} return draw(); }
-    if (d.hplay) { H.playing = d.hplay; return draw(); }
-    if (d.h === "add") { H.add = true; H.msg = ""; return draw(); }
+    if (d.h === "closemenu" && e.target !== t && t.classList.contains("tt-sheet")) return; // taps inside the sheet
+    if (d.hcat) { H.cat = d.hcat; H.playing = null; try { localStorage.setItem("geez-home-cat", H.cat); } catch(err) {} draw(); const f = document.getElementById("ttFeed"); if (f) f.scrollTop = 0; return; }
+    if (d.hplay) { H.playing = d.hplay; const s = root.querySelector(`.tt-slide[data-vid="${CSS.escape(d.hplay)}"]`); if (s) { s.outerHTML = slide(H.list.find(x => x.id === d.hplay)); watch(); } return; }
+    if (d.tap) { const v = t; if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
+    if (d.hsound) { H.sound = !H.sound; root.querySelectorAll("video").forEach(v => { v.muted = !H.sound; }); const cur = root.querySelector(`.tt-slide[data-vid="${CSS.escape(H.active || "")}"] video`); if (cur && H.sound) cur.play().catch(() => {}); root.querySelectorAll("[data-hsound]").forEach(b => b.innerHTML = `<span>${H.sound ? "🔊" : "🔇"}</span><small>${H.sound ? "Sound" : "Muted"}</small>`); return; }
+    if (d.hlike) { likes[d.hlike] = !likes[d.hlike]; if (!likes[d.hlike]) delete likes[d.hlike]; try { localStorage.setItem("geez-likes", JSON.stringify(likes)); } catch(err) {} const on = !!likes[d.hlike]; t.setAttribute("aria-pressed", on); t.querySelector("span").textContent = on ? "♥" : "♡"; t.querySelector("span").style.color = on ? "#ff3b5c" : "#fff"; return; }
+    if (d.hshare) { const v = H.list.find(x => x.id === d.hshare); if (!v) return; const url = v.yt ? "https://youtu.be/" + v.yt : location.href.split("#")[0]; try { if (navigator.share) await navigator.share({title:v.title, url}); else { await navigator.clipboard.writeText(url); flash("Link copied"); } } catch(err) {} return; }
+    if (d.hmenu) { H.menu = d.hmenu; return draw(); }
+    if (d.h === "closemenu") { H.menu = null; return draw(); }
+    if (d.hhide) { const v = H.list.find(x => x.id === d.hhide); H.menu = null; try { if (v && v.auto) await saveBlock(b => b.ids.push(v.id)); else if (v) { await H.db.doc("videos/" + v.id).delete(); if (v.url && H.assets && H.assets.removeMedia) { H.assets.removeMedia(v.url); if (v.poster) H.assets.removeMedia(v.poster); } } flash("Video hidden"); } catch(err) { flash("Could not hide (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
+    if (d.hblock) { H.menu = null; try { await saveBlock(b => b.channels.push(d.hblock)); flash("Channel blocked"); } catch(err) { flash("Could not block (" + ((err && (err.message || err.code)) || "error") + ")"); } return; }
+    if (d.h === "retry") { H.why = ""; H.started = false; return draw(); }
+    if (d.h === "add") { H.add = true; return draw(); }
     if (d.h === "cancel") { H.add = false; return draw(); }
     if (d.h === "addlink") {
-      const id = ytId(H.form.link); if (!H.form.title.trim()) { H.msg = "Give the video a title."; return draw(); } if (!id) { H.msg = "That doesn't look like a YouTube link. Copy it from YouTube's Share button."; return draw(); }
-      H.busy = "Adding…"; H.msg = ""; draw(); try { await save({yt:id, link:H.form.link.trim().slice(0, 300)}); } catch(err) { H.busy = ""; H.msg = "Could not add the video (" + ((err && (err.message || err.code)) || "error") + ")."; draw(); }
-    }
-    if (d.hdel) {
-      if (H.del !== d.hdel) { H.del = d.hdel; return draw(); }
-      const v = H.list.find(x => x.id === d.hdel); H.del = null;
-      try { await H.db.doc("videos/" + d.hdel).delete(); if (v && v.url && H.assets && H.assets.removeMedia) { H.assets.removeMedia(v.url); if (v.poster) H.assets.removeMedia(v.poster); } } catch(err) { H.msg = "Could not remove (" + ((err && (err.message || err.code)) || "error") + ")."; } draw();
+      const id = ytId(H.form.link); if (!H.form.title.trim()) return flash("Give the video a title");
+      if (!id) return flash("That isn't a YouTube link. Use YouTube's Share → Copy link.");
+      H.busy = "Adding…"; draw(); try { await save({yt:id, link:H.form.link.trim().slice(0, 300), short:/shorts/.test(H.form.link)}); } catch(err) { H.busy = ""; flash("Could not add (" + ((err && (err.message || err.code)) || "error") + ")"); }
     }
   }
   async function onChange(e) {
@@ -107,19 +147,18 @@ var HOME = (function(){
     if (t.id === "h_title") H.form.title = t.value; if (t.id === "h_cat") H.form.cat = t.value; if (t.id === "h_link") H.form.link = t.value;
     if (e.type === "change" && t.dataset.hfile && t.files[0]) {
       const file = t.files[0];
-      if (!H.form.title.trim()) { H.msg = "Give the video a title first, then choose the file."; return draw(); }
-      if (file.size > 50 * 1024 * 1024) { H.msg = "That video is " + Math.round(file.size / 1048576) + " MB; the limit is 50 MB. Trim it in Photos (Edit) or record a shorter clip."; return draw(); }
-      if (!H.assets || !H.assets.uploadMedia) { H.msg = "Video upload isn't available. Ask the app admin to run update-2 in Supabase."; return draw(); }
-      H.busy = "Uploading video… this can take a minute on mobile data."; H.msg = ""; draw();
-      try {
-        const p = await posterOf(file), up = await H.assets.uploadMedia(file);
-        let poster = ""; if (p) { try { poster = (await H.assets.uploadMedia(p.blob)).url; } catch(err) {} }
-        await save({url:up.url, mime:file.type || "video/mp4", poster, w:p ? p.w : 0, h:p ? p.h : 0});
-      } catch(err) { H.busy = ""; H.msg = "Upload failed: " + ((err && (err.message || err.code)) || "error") + "."; draw(); }
+      if (!H.form.title.trim()) return flash("Give the video a title first");
+      if (file.size > 50 * 1024 * 1024) return flash("That video is " + Math.round(file.size / 1048576) + " MB; the limit is 50 MB");
+      if (!H.assets || !H.assets.uploadMedia) return flash("Uploads need the database update (update-2)");
+      H.busy = "Uploading… this can take a minute on mobile data."; draw();
+      try { const p = await posterOf(file), up = await H.assets.uploadMedia(file); let poster = ""; if (p) { try { poster = (await H.assets.uploadMedia(p.blob)).url; } catch(err) {} }
+        await save({url:up.url, mime:file.type || "video/mp4", poster, w:p ? p.w : 0, h:p ? p.h : 0}); }
+      catch(err) { H.busy = ""; flash("Upload failed: " + ((err && (err.message || err.code)) || "error")); }
     }
   }
   return {
     mount(el) { root = el; root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); draw(); },
+    stop() { if (io) io.disconnect(); root && root.querySelectorAll("video").forEach(v => v.pause()); },
     _ytId:ytId
   };
 })();
