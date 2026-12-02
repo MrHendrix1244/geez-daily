@@ -17,4 +17,10 @@ t("merge stamped objects", () => assert.deepEqual(J(S._merge({at:1, v:"old"}, {a
 t("merge arrays by time", () => assert.deepEqual(J(S._merge([{t:1}, {t:3}], [{t:2}, {t:3}]).map(x => x.t)), [1, 2, 3]));
 t("main state: newer day wins streak", () => { const o = S._mergeMain({last:"2026-12-01", streak:4, xp:10, today:{date:"2026-12-01", xp:5}}, {last:"2026-12-02", streak:5, xp:12, today:{date:"2026-12-02", xp:3}}); assert.equal(o.streak, 5); assert.equal(o.xp, 12); assert.equal(o.today.date, "2026-12-02"); });
 t("ISO week", () => { assert.equal(S._isoWeek(new Date(Date.UTC(2026, 0, 1))), "2026-W01"); assert.equal(S._isoWeek(new Date(Date.UTC(2027, 0, 1))), "2026-W53"); });
+// FSRS scheduling
+const F = load("js/fsrs.js", {}).FSRS, DAY = 864e5;
+t("FSRS: good reviews grow the interval", () => { let c = null, now = 0; const iv = []; for (let i = 0; i < 4; i++) { c = F.next(c, 3, now + 1); iv.push(Math.round((c.due - c.last) / DAY)); now = c.due; } assert.ok(iv[0] >= 2 && iv[1] > iv[0] && iv[2] > iv[1] && iv[3] > iv[2], iv.join(",")); });
+t("FSRS: forgetting shortens stability", () => { let c = F.next(null, 3, 1); c = F.next(c, 3, c.due); const s = c.s; c = F.next(c, 1, c.due); assert.ok(c.s < s && c.lapses === 1 && c.due - c.last === 10 * 60e3); });
+t("FSRS: recall is 90% at the due date", () => { const c = F.next(F.next(null, 3, 1), 3, 4 * DAY); assert.ok(Math.abs(F.recall(c, c.due) - 0.9) < 0.02, F.recall(c, c.due)); });
+t("FSRS: old boxes convert", () => { const c = F.fromBox({b:3, due:10 * DAY}, 0); assert.equal(c.s, 7); });
 console.log(n + " checks passed");

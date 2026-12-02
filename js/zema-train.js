@@ -76,10 +76,12 @@ var ZTRAIN = (function(){
     ["ድርስ", "Dirs", "One of two signs thought to have been added after Yared's original eight.", "Ask your mergeta how it is sung in your tradition."],
     ["አንብር", "Anbir", "The other sign thought to have been added later.", "Ask your mergeta how it is sung in your tradition."],
   ];
-  function newSignQuiz() {
-    const qs = shuffle(SIGNS.slice(0, 8)).map((s, i) => { const dir = i % 2; const wrong = shuffle(SIGNS.slice(0, 8).filter(x => x !== s)).slice(0, 3); return {s, dir, opts:shuffle([s].concat(wrong)), ans:null}; });
-    T.sq = {qs, i:0, right:0};
+  function newSignQuiz(only) {
+    const pick = only && only.length ? SIGNS.filter(x => only.includes(x[1])) : SIGNS.slice(0, 8);
+    const qs = shuffle(pick).map((s, i) => { const dir = i % 2; const wrong = shuffle(SIGNS.slice(0, 8).filter(x => x !== s)).slice(0, 3); return {s, dir, opts:shuffle([s].concat(wrong)), ans:null}; });
+    T.sq = {qs, i:0, right:0, review:!!(only && only.length)};
   }
+  function reviewSigns(names) { newSignQuiz(names); }
   function vSigns() {
     const best = get("geez-signs-best", 0), q = T.sq;
     let h = `<p class="mute">Saint Yared's notation marks how a word is sung. These are the ten signs usually listed. Learn the names and what they ask of the voice, then check yourself. How each is performed differs between schools (ቤት), so your mergeta's teaching comes first.</p>`;
@@ -128,9 +130,9 @@ var ZTRAIN = (function(){
     if (a === "mother") { const q = T.mq, s = sameWords(q.qs[q.i].s).find(x => x.mode === d.v); if (s) play(s, "zmo"); return true; }
     if (a === "mnext") { A().stopPlay(); const q = T.mq; q.i++; if (q.i >= q.qs.length) { if (q.right > get("geez-modes-best", 0)) put("geez-modes-best", q.right); xp(q.right * 2); } redraw(); return true; }
     if (a === "sstart") { newSignQuiz(); redraw(); return true; }
-    if (a === "sans") { const q = T.sq, c = q.qs[q.i]; if (c.ans != null) return true; c.ans = +d.v; if (c.opts[c.ans] === c.s) q.right++; redraw(); return true; }
-    if (a === "snext") { const q = T.sq; q.i++; if (q.i >= q.qs.length) { if (q.right > get("geez-signs-best", 0)) put("geez-signs-best", q.right); xp(q.right * 2); } redraw(); return true; }
+    if (a === "sans") { const q = T.sq, c = q.qs[q.i]; if (c.ans != null) return true; c.ans = +d.v; const ok = c.opts[c.ans] === c.s; if (ok) q.right++; if (window.REVIEW) REVIEW.grade("sign:" + c.s[1], ok ? 3 : 1, {t:c.s[0] + " " + c.s[1]}); redraw(); return true; }
+    if (a === "snext") { const q = T.sq; q.i++; if (q.i >= q.qs.length) { if (!q.review && q.right > get("geez-signs-best", 0)) put("geez-signs-best", q.right); xp(q.right * 2); } redraw(); return true; }
     return true;
   }
-  return {vModes, vSigns, hub, click, progress, _signs:SIGNS, _norm:norm, _T:T};
+  return {vModes, vSigns, hub, click, progress, reviewSigns, _signs:SIGNS, _norm:norm, _T:T};
 })();

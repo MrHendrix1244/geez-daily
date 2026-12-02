@@ -72,11 +72,21 @@ function award(xp) {
   save(); stats();
 }
 function stats() { touchDay(); $("sXp").textContent = S.xp; $("sStreak").textContent = S.streak; }
-const INTERVALS = [0, 1, 3, 7, 16, 35];
-function srsMark(id, ok) { const r = S.srs[id] || {b:0, due:0}; r.b = ok ? Math.min(r.b + 1, 5) : 1; r.due = Date.now() + INTERVALS[r.b] * 864e5; S.srs[id] = r; }
+// FSRS scheduling (js/fsrs.js). g: 1 forgot, 2 hard, 3 good, 4 easy. Old Leitner boxes {b, due} are converted on first use.
+const card = id => { const r = S.srs[id]; return !r ? null : r.s ? r : FSRS.fromBox(r, Date.now()); };
+function srsMark(id, ok, g) { // the first answer for a word in a lesson is the one that counts
+  if (L && L.graded) { if (L.graded[id]) return; L.graded[id] = 1; }
+  const c = FSRS.next(card(id), g || (ok ? 3 : 1)); c.at = c.last; S.srs[id] = c; }
+const stab = id => { const c = card(id); return c ? c.s : 0; };
 const ALL = (() => { const m = {}; D.units.forEach(u => u.items.forEach(i => m[i[0]] = i)); Object.values(D.themes).forEach(t => t.items.forEach(i => m[i[0]] = m[i[0]] || i)); return m; })();
 const dueItems = () => Object.keys(S.srs).filter(k => S.srs[k].due <= Date.now() && ALL[k]).map(k => ALL[k]);
-const learned = () => Object.keys(S.srs).filter(k => S.srs[k].b >= 3).length;
+const learned = () => Object.keys(S.srs).filter(k => stab(k) >= 7).length;
+function wordStats() {
+  const ids = Object.keys(S.srs).filter(k => ALL[k]), now = Date.now(), st = ids.map(stab);
+  const units = D.units.map(u => { const known = u.items.filter(i => stab(i[0]) >= 21).length; return {name:u.name, total:u.items.length, known, done:known === u.items.length}; }).filter(u => u.known || (S.done[D.units.find(x => x.name === u.name).id] || 0));
+  return {learning:st.filter(x => x < 21).length, known:st.filter(x => x >= 21 && x < 90).length, mastered:st.filter(x => x >= 90).length,
+    recall:ids.length ? Math.round(ids.reduce((n, k) => n + FSRS.recall(card(k), now), 0) / ids.length * 100) : null, units};
+}
 const unitOpen = i => i === 0 || (S.done[D.units[i-1].id] || 0) >= 1;
 function nextUnit() { for (let i = 0; i < D.units.length; i++) if (unitOpen(i) && (S.done[D.units[i].id] || 0) < 3) return i; return D.units.length - 1; }
 
@@ -92,7 +102,7 @@ function dailyParts() {
   const others = inf.feasts.filter(x => x !== f);
   const th = D.themes[f.t] || D.themes.general;
   const w = th.items[e.d % th.items.length];
-  const goal = 50, pct = Math.min(100, Math.round(S.today.xp / goal * 100));
+  const goal = S.goal || 50, pct = Math.min(100, Math.round(S.today.xp / goal * 100));
   const due = dueItems().length, ui = nextUnit(), u = D.units[ui], n = S.done[u.id] || 0;
   const ev = D.evangelists[e.y % 4];
   // upcoming feasts
@@ -288,11 +298,23 @@ const distract = (item, n, from) => shuffle((from && from.length > n + 1 ? from 
 const mcQ = (item, src, dir) => ({type:"mc", dir, item, opts:shuffle([item, ...distract(item, 3, src)])});
 const buildQ = item => { const words = item[0].split(" "); return {type:"build", item, words, extra:shuffle(pool().filter(x => !x[0].includes(" ")).map(x => x[0]).filter(w => !words.includes(w))).slice(0, 2)}; };
 const pairsQ = items => ({type:"pairs", items:items.slice(0, 4), item:items[0]});
+// On-screen fidel keyboard: tap a consonant, then pick its vowel form.
+function fidelKeys() {
+  return `<div class="fkeys" style="display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin-top:12px">${BASES.map(b => `<button class="tile gz" data-fk="${b}" style="min-height:40px;padding:0;font-size:19px">${String.fromCodePoint(b)}</button>`).join("")}</div>
+    <div id="fvow" style="min-height:52px;margin-top:8px">${vowelRow(null)}</div>
+    <div style="display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-top:6px"><button class="tile" data-fx="sp" style="min-height:40px">space</button><button class="tile" data-fx="del" style="min-height:40px" aria-label="Delete">⌫</button></div>`;
+}
+function vowelRow(b) {
+  if (b == null) return `<p class="note" style="text-align:center;margin:12px 0 0">Tap a letter, then choose its vowel form.</p>`;
+  return `<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px">${[0,1,2,3,4,5,6].map(o => `<button class="tile gz" data-fv="${String.fromCodePoint(b + o)}" style="min-height:46px;padding:0;font-size:22px" aria-label="${CONS[b]}${VOW[o]}">${String.fromCodePoint(b + o)}<span class="note" style="display:block;font-size:10px;font-family:inherit">${CONS[b]}${VOW[o]}</span></button>`).join("")}</div>`;
+}
 function makeLesson(items, src, opts) {
   opts = opts || {}; const qs = [], singles = items.filter(i => !i[0].includes(" ") || i[0].split(" ").length < 3);
   shuffle(items).forEach((it, i) => {
     const wc = it[0].split(" ").length;
-    if (wc >= 3 && wc <= 10) qs.push(buildQ(it)); else qs.push(mcQ(it, src, i % 2 ? "en2ge" : "ge2en"));
+    if (wc >= 3 && wc <= 10) qs.push(buildQ(it));
+    else if (opts.recall && wc <= 2 && [...it[0]].length <= 12 && (stab(it[0]) >= 3 || i % 2)) qs.push({type:"type", item:it, typed:[]});
+    else qs.push(mcQ(it, src, i % 2 ? "en2ge" : "ge2en"));
   });
   if (singles.length >= 4) qs.splice(Math.min(3, qs.length), 0, pairsQ(shuffle(singles)));
   shuffle(items).slice(0, Math.min(3, items.length)).forEach(it => qs.push(it[0].split(" ").length >= 3 ? buildQ(it) : mcQ(it, src, "en2ge")));
@@ -308,7 +330,7 @@ function fidelLesson() {
   return {qs, i:0, ok:0, combo:0, best:0, sel:null, built:[], answered:false, fidel:true, art:"apostle"};
 }
 function startLesson(l) {
-  touchDay(); $("sheet").hidden = true;
+  touchDay(); $("sheet").hidden = true; l.graded = {};
   L = l; $("lesson").hidden = false; drawQ();
 }
 function drawQ() {
@@ -323,6 +345,8 @@ function drawQ() {
   else if (q.type === "pairs") {
     q.left = shuffle(q.items.map((x,i) => i)); q.right = shuffle(q.items.map((x,i) => i)); q.matched = []; q.miss = 0; q.pick = null;
     h = `<div class="prompt-kind">Tap the matching pairs</div><div class="pairs"><div style="display:grid;gap:10px">${q.left.map(i => `<button class="pair gz" data-pl="${i}">${esc(q.items[i][0])}</button>`).join("")}</div><div style="display:grid;gap:10px">${q.right.map(i => `<button class="pair" data-pr="${i}">${esc(q.items[i][1])}</button>`).join("")}</div></div>`;
+  } else if (q.type === "type") {
+    h = `<div class="prompt-kind">Type it in Ge'ez</div><div style="font-size:24px;font-weight:800;margin-bottom:12px">${esc(q.item[1])}</div><div class="answer gz" id="ans" style="font-size:28px;min-height:52px;justify-content:center" aria-live="polite">${esc(q.typed.join("")) || "&nbsp;"}</div>${fidelKeys()}`;
   } else {
     q.tiles = shuffle([...q.words.map(w => ({w})), ...q.extra.map(w => ({w}))]);
     h = `<div class="prompt-kind">Build in Ge'ez:</div><div style="font-size:20px;font-weight:700;margin-bottom:14px">${esc(q.item[1])}</div><div class="answer" id="ans"></div><div class="tiles">${q.tiles.map((t,k) => `<button class="tile" data-k="${k}">${esc(t.w)}</button>`).join("")}</div>`;
@@ -338,7 +362,7 @@ function result(ok, q) {
     L.combo = 0;
     $("foot").className = "bad"; $("fmsg").textContent = "Correct answer:";
     $("fdet").textContent = q.dir === "fidel" ? q.item[0] + " = " + q.item[1] : q.item[0] + " · " + translit(q.item[0]) + " · " + q.item[1];
-    if (!L.fidel) L.qs.push(q.type === "mc" ? mcQ(q.item, null, q.dir) : q);
+    if (!L.fidel) L.qs.push(q.type === "mc" ? mcQ(q.item, null, q.dir) : q.type === "type" ? {type:"type", item:q.item, typed:[]} : q);
   }
   $("combo").textContent = L.combo >= 3 ? L.combo + "×" : "";
   save(); stats();
@@ -349,6 +373,7 @@ function checkQ() {
   if (L.answered) { if (L.dead) return finish(); L.i++; return L.i >= L.qs.length ? finish() : drawQ(); }
   let ok;
   if (q.type === "mc") ok = q.dir === "fidel" ? q.opts[L.sel][1] === q.item[1] : q.opts[L.sel][0] === q.item[0];
+  else if (q.type === "type") { const f = x => window.GEEZFOLD(x).replace(/\s+/g, ""); ok = f(q.typed.join("")) === f(q.item[0]); }
   else ok = L.built.map(k => q.tiles[k].w).join(" ") === q.item[0];
   result(ok, q);
 }
@@ -400,7 +425,7 @@ function act(e) {
   if (d.text) { const tx = D.texts.find(x => x.id === d.text); return startLesson(makeLesson(tx.lines, tx.lines, {max:14, art:"apostle"})); }
   if (d.act === "feast") return feastLesson(todayJdn());
   if (d.act === "feastj") return feastLesson(+d.j);
-  if (d.act === "review") { const due = shuffle(dueItems()).slice(0, 12); if (due.length) startLesson(makeLesson(due, null, {max:15})); }
+  if (d.act === "review") { if (window.REVIEW) return REVIEW.open(); const due = shuffle(dueItems()).slice(0, 12); if (due.length) startLesson(makeLesson(due, null, {max:15, recall:true})); }
   if (d.act === "fdrill") startLesson(fidelLesson());
 }
 $("view").addEventListener("click", act);
@@ -418,6 +443,13 @@ $("qi").addEventListener("click", e => {
     if (q.pick.idx === idx) { [pl, q.pick.el].forEach(b => { b.classList.add("done"); b.setAttribute("aria-pressed", "false"); }); q.matched.push(idx); q.pick = null; if (q.matched.length === q.items.length) result(q.miss <= 1, q); }
     else { q.miss++; [pl, q.pick.el].forEach(b => { b.classList.add("no"); b.setAttribute("aria-pressed", "false"); setTimeout(() => b.classList.remove("no"), 350); }); q.pick = null; }
     return;
+  }
+  const fk = e.target.closest("[data-fk],[data-fv],[data-fx]");
+  if (fk && q.type === "type") {
+    if (fk.dataset.fk) { L.cons = +fk.dataset.fk; document.getElementById("fvow").innerHTML = vowelRow(L.cons); return; }
+    if (fk.dataset.fv) { q.typed.push(fk.dataset.fv); L.cons = null; document.getElementById("fvow").innerHTML = vowelRow(null); }
+    if (fk.dataset.fx === "sp") q.typed.push(" "); if (fk.dataset.fx === "del") q.typed.pop();
+    $("ans").textContent = q.typed.join("") || "\u00a0"; $("check").disabled = !q.typed.length; return;
   }
   const tl = e.target.closest(".tile");
   if (tl) {
@@ -449,10 +481,12 @@ window.__geezSendForReview = p => { if (window.CHAT) { CHAT.attach(p); go("msg")
 window.__geezLesson = items => startLesson(makeLesson(items, items, {art:"apostle"}));
 window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn, isoDay,
   today: () => { const inf = info(todayJdn()), f = mainFeast(inf); return {inf, feast:f, theme:D.themes[(f && f.t) || "general"] || D.themes.general}; },
-  stats: () => { touchDay(); return {xp:S.xp, streak:S.streak, maxStreak:Math.max(S.maxStreak || 0, S.streak), lessons:S.lessons, todayXp:S.today.xp, goal:50, learned:learned(), hearts:S.hearts, days:Object.assign({}, S.days || {})}; },
+  stats: () => { touchDay(); return {xp:S.xp, streak:S.streak, maxStreak:Math.max(S.maxStreak || 0, S.streak), lessons:S.lessons, todayXp:S.today.xp, goal:S.goal || 50, learned:learned(), hearts:S.hearts, days:Object.assign({}, S.days || {})}; },
   words: () => Object.values(ALL), openSaint, openDay, startFeastLesson: () => feastLesson(todayJdn()),
   plan: () => { const inf = info(todayJdn()), f = mainFeast(inf), ui = nextUnit(), u = D.units[ui], e = inf.e; return {jdn:inf.j, feast:f, fast:inf.fast, due:dueItems().length, unit:u, unitNo:ui + 1, unitDone:S.done[u.id] || 0, unitTotal:3, dateEn:D.monthsEn[e.m-1] + " " + e.d + ", " + e.y + " E.C.", dateG:D.weekdays[inf.wd] + " · " + D.months[e.m-1] + " " + gNum(e.d), topics:Object.fromEntries(D.theo.map(t => [t.id, t]))}; },
   openTopic: id => window.__geezOpenTopic(id),
+  dueWords: () => dueItems().length, wordStats, setGoal: g => { S.goal = g; save(); stats(); },
+  startReview: () => { const due = shuffle(dueItems()).slice(0, 12); if (due.length) startLesson(makeLesson(due, null, {max:15, recall:true})); },
   homeMode: m => { homeMode = m === "feed" ? "feed" : "today"; try { localStorage.setItem("geez-home-mode", homeMode); } catch(e) {} if (tab === "today") render(); else go("today"); },
   stateKey: KEY, getState: () => JSON.parse(JSON.stringify(S)),
   setState: o => { S = Object.assign(S, o); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} stats(); if (!document.getElementById("lesson") || document.getElementById("lesson").hidden) render(true); }};

@@ -100,7 +100,16 @@ var ZKNOWN = (function(){
     const s = (hist()[hkey(it)] || []).slice(-8), prev = s.length > 1 ? Math.max(...s.slice(0, -1).map(x => x.s)) : null;
     return `${A().observe(r, {who:"the recording", prev, part:i => r.qt ? `data-zk="part" data-a="${(r.lead || 0) + r.qt[i][0]}" data-b="${(r.lead || 0) + r.qt[i][1]}"` : ""})}
       ${s.length > 1 ? `<div class="note">Attempts on this line: ${s.length}. Your own ear and your teacher matter more than the app's estimate.</div>` : ""}
+      ${rateBox(it)}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" data-zk="${K.lastMode === "echo" ? "echo" : "rec"}">Try again</button>${K.blob ? `<button class="btn ghost" data-zk="me">${A().playing("zkme") ? "■ Stop" : "▶ Hear yourself"}</button><button class="btn ghost" data-zk="cmp">${A().playing("zkcmp") || A().playing("zkme2") ? "■ Stop" : "▶ Recording, then you"}</button>` : ""}${K.ph < it.ph.length - 1 ? `<button class="btn" data-zk="next">Next line ›</button>` : ""}</div></div>`;
+  }
+  // memorisation: you rate how well you know the line; the review queue brings it back at the right time
+  function rateBox(it) {
+    if (!window.REVIEW) return "";
+    const id = "zema:" + hkey(it), st = REVIEW.ladderOf(id), L = REVIEW.LADDER;
+    if (K.rated === hkey(it)) return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:12px"><b>✓ In your review</b><p class="note" style="margin:4px 0 0">Next step: ${esc(L[REVIEW.ladderOf(id) || 0])}. It will come back in Review when it's due.</p></div>`;
+    return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:12px"><b>How well do you know this line?</b>${st != null ? `<div class="note">Memorising: step ${st + 1} of ${L.length}, ${esc(L[st])}</div>` : `<div class="note">Rate it to add it to your review.</div>`}
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px">${[[1, "Not yet"], [2, "Shaky"], [3, "Know it"], [4, "Easy"]].map(r => `<button class="btn ghost" data-zk="rate4" data-v="${r[0]}" style="min-height:40px;padding:0 4px;font-size:14px">${r[1]}</button>`).join("")}</div></div>`;
   }
   async function score(att) {
     const it = item(); if (!it) return; const key = hkey(it);
@@ -164,6 +173,7 @@ var ZKNOWN = (function(){
   function click(t) {
     const d = t.dataset; if (d.zk == null) return false;
     const it = item(), a = d.zk;
+    if (a !== "rate4" && a !== "me" && a !== "cmp" && a !== "part") K.rated = null;
     if (a === "cat") { A().stopPlay(); K.cat = d.v; K.g = 0; K.i = 0; K.ph = 0; K.res = null; K.msg = ""; save(); redraw(); }
     else if (a === "today") { K.g = +d.g; K.i = +d.i; K.ph = 0; K.res = null; save(); redraw(); }
     else if (a === "ph") { K.tok++; A().stopPlay(); K.ph = +d.v; K.res = null; K.ab = null; save(); redraw(); }
@@ -172,6 +182,7 @@ var ZKNOWN = (function(){
     else if (a === "listen" && it) { if (A().playing("zk")) { K.tok++; A().stopPlay(); } else listenLine(it); }
     else if (a === "prev" && it && K.ph > 0) { K.tok++; A().stopPlay(); K.ph--; K.res = null; K.ab = null; save(); redraw(); }
     else if (a === "back5") back(5);
+    else if (a === "rate4" && it && window.REVIEW) { REVIEW.grade("zema:" + hkey(it), +d.v, {t:it.title, l:K.ph + 1, c:K.cat}); K.rated = hkey(it); redraw(); }
     else if (a === "restart" && it) { savePos(it.url, 0); whole(it, 0); }
     else if (a === "abclear") { K.ab = null; K.refHtml = K.refC ? refPlot(K.refC) : K.refHtml; redraw(); }
     else if (a === "rate") { K.rate = +d.v; saveOpts(); if (A().playing("zk") && it) listenLine(it); else { const el = A().curAudio(); if (el && A().playing("zkall")) el.playbackRate = K.rate; redraw(); } }
