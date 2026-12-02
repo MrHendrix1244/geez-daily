@@ -14,11 +14,11 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const auth = req.headers.get("Authorization") || "";
   // Only real signed-in users: ask Supabase Auth who this token belongs to.
-  const url = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY");
-  if (url && anon) {
-    const who = await fetch(url + "/auth/v1/user", { headers: { Authorization: auth, apikey: anon } });
-    if (!who.ok) return json({ error: "sign in first" }, 401);
-  }
+  // The app sends its public key in the "apikey" header; works with both old and new Supabase key types.
+  const url = Deno.env.get("SUPABASE_URL"), apikey = req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "";
+  if (!url || !apikey || !/^Bearer .+/.test(auth)) return json({ error: "sign in first" }, 401);
+  const who = await fetch(url + "/auth/v1/user", { headers: { Authorization: auth, apikey } });
+  if (!who.ok) return json({ error: "sign in first" }, 401);
   const keyId = Deno.env.get("CF_TURN_KEY_ID"), token = Deno.env.get("CF_TURN_API_TOKEN");
   if (!keyId || !token) return json({ error: "TURN secrets not set" }, 500);
   const base = `https://rtc.live.cloudflare.com/v1/turn/keys/${keyId}/credentials/`;
