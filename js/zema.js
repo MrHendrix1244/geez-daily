@@ -5,7 +5,7 @@ var ZEMA = (function(){
   try { const c = JSON.parse(localStorage.getItem("geez-zema-calib") || "null"); if (c) z.calib = c; } catch(e) {}
   let root = null, ac = null, live = null;
   const audio = () => {
-    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {}
+    try { if (navigator.audioSession && !live) navigator.audioSession.type = "playback"; } catch(e) {}
     if (!ac) {
       ac = new (window.AudioContext || window.webkitAudioContext)();
       // iOS: playing a media element once moves audio to the media channel, so the ring/silent switch no longer mutes it
@@ -68,8 +68,14 @@ var ZEMA = (function(){
   // ---------- live mic ----------
   async function recordLive(seconds, onFrame) {
     const A = audio();
-    const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
-    const src = A.createMediaStreamSource(stream), an = A.createAnalyser(); an.fftSize = 2048; src.connect(an);
+    // iPhone: the "playback" audio session (used so the silent switch doesn't mute the app) forbids the microphone.
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch(e) {}
+    const restore = () => { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {} };
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); }
+    catch(e) { if (e && e.name === "OverconstrainedError") { try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch(e2) { restore(); throw e2; } } else { restore(); throw e; } }
+    if (A.state !== "running") { try { await A.resume(); } catch(e) {} }
+        const src = A.createMediaStreamSource(stream), an = A.createAnalyser(); an.fftSize = 2048; src.connect(an);
     const buf = new Float32Array(an.fftSize), out = [], t0 = A.currentTime;
     let rec = null, chunks = [];
     try { rec = new MediaRecorder(stream); rec.ondataavailable = e => chunks.push(e.data); rec.start(); } catch(e) { rec = null; }
@@ -79,7 +85,7 @@ var ZEMA = (function(){
         an.getFloatTimeDomainData(buf); const t = A.currentTime - t0;
         const f = yin(down2(buf), A.sampleRate / 2); const m = f > 60 && f < 1100 ? midi(f) : null; out.push([t, m]); onFrame && onFrame(t, m);
         if (t < seconds && !live.stop) requestAnimationFrame(tick);
-        else { stream.getTracks().forEach(tr => tr.stop()); live = null;
+        else { stream.getTracks().forEach(tr => tr.stop()); live = null; restore();
           const done = () => resolve({contour:trim(smooth(out)), blob:chunks.length ? new Blob(chunks, {type:chunks[0].type}) : null});
           if (rec && rec.state !== "inactive") { rec.onstop = done; rec.stop(); } else done(); }
       };
@@ -158,6 +164,22 @@ var ZEMA = (function(){
   async function dbPut(o) { try { const d = await idb(); await new Promise(r => { const t = d.transaction("refs", "readwrite"); t.objectStore("refs").put(o); t.oncomplete = r; t.onerror = r; }); return true; } catch(e) { return false; } }
   async function dbDel(id) { try { const d = await idb(); await new Promise(r => { const t = d.transaction("refs", "readwrite"); t.objectStore("refs").delete(id); t.oncomplete = r; t.onerror = r; }); } catch(e) {} }
 
+  // ---------- microphone failure: remember why, explain how to fix ----------
+  function micFail(e) {
+    z.micBlocked = true;
+    const n = (e && e.name) || "", m = (e && e.message) || "";
+    z.micErr = n === "NotAllowedError" || n === "SecurityError" ? "denied" : n === "NotReadableError" || n === "AbortError" ? "busy" : n === "NotFoundError" ? "none" : "other";
+    z.micErrText = (n ? n + ": " : "") + m;
+  }
+  function micHelp() {
+    const why = {
+      denied:"Microphone permission was refused. On iPhone open <b>Settings → Apps → Safari → Microphone</b> and choose <b>Ask</b> or <b>Allow</b>. If you use the app from the Home Screen, also check <b>Settings → Privacy &amp; Security → Microphone</b>. Then tap Try again and choose <b>Allow</b> when asked.",
+      busy:"The microphone is in use by something else (a call, Voice Memos, another recording app). Close it, then tap Try again.",
+      none:"No microphone was found on this device.",
+      other:"The microphone did not start."
+    }[z.micErr || "other"];
+    return `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>The microphone didn't start.</b><p class="mute" style="margin:6px 0">${why}</p>${z.micErrText ? `<p class="note" style="margin:0 0 8px">Details: ${esc(z.micErrText)}</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-z="micretry">Try again</button></div><p class="note" style="margin:8px 0 0">You can still record in Voice Memos and use Upload.</p></div>`;
+  }
   // ---------- shared chant library (shared database + recordings storage) ----------
   // lines: {title, text, mode, occasion, created}
   // recs:  {lineId, singer, role, assetUrl, assetId, c (contour, 20 fps, semitone*10 or -1), dur, created}
@@ -376,7 +398,7 @@ var ZEMA = (function(){
       if (!out.blob) { P.msg = "This phone could not save the recording. Use Upload instead."; return pDraw(); }
       const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : "m4a";
       done(new File([out.blob], "recording." + ext, {type:out.blob.type || "audio/mp4"}));
-    } catch(e) { P.live = ""; z.micBlocked = true; P.msg = "The microphone is not available (" + ((e && (e.message || e.name)) || "blocked") + "). Allow microphone access for this app in Settings, or use Upload."; pDraw(); }
+    } catch(e) { P.live = ""; micFail(e); P.msg = ""; pDraw(); }
   }
   try { P.mode = localStorage.getItem("geez-p-mode") || "student"; P.name = localStorage.getItem("geez-p-name") || ""; } catch(e) {}
   const pSave = (k, v) => { try { localStorage.setItem(k, v); } catch(e) {} };
@@ -506,7 +528,7 @@ var ZEMA = (function(){
     if (L2.failed) return `<div class="card"><h3>Sign in to practise with your priest</h3><p class="mute" style="margin:0">Your priest's recordings are shared with your parish group. Sign in and join with your group's code.</p><div style="margin-top:12px"><button class="btn" data-account="1">Sign in or join</button></div></div>`;
     const mine = L2.lines.filter(l => l.kind === "teacher");
     const modeSeg = `<div class="seg"><button data-pm="student" aria-pressed="${P.mode==="student"}">I'm practising</button><button data-pm="teacher" aria-pressed="${P.mode==="teacher"}">I'm the priest / teacher</button></div>`;
-    const msg = P.msg ? `<div class="card" style="background:${/Saved\./.test(P.msg) ? "var(--ok)" : "var(--bad)"}">${esc(P.msg)}</div>` : "", busy = P.busy ? `<p class="note">${esc(P.busy)}</p>` : "";
+    const msg = (z.micBlocked ? micHelp() : "") + (P.msg ? `<div class="card" style="background:${/Saved\./.test(P.msg) ? "var(--ok)" : "var(--bad)"}">${esc(P.msg)}</div>` : ""), busy = P.busy ? `<p class="note">${esc(P.busy)}</p>` : "";
     if (P.mode === "teacher") return modeSeg + `<p class="mute">Record one chant or one line at a time, slowly and clearly, with the phone about 30 cm away. Your student will try to copy it and be scored against you.</p>${msg}
       <div class="card"><div style="display:grid;gap:10px">
         <label>Your name${inp("p_name", P.name, "e.g. Kesis Tesfaye")}</label>
@@ -643,7 +665,7 @@ var ZEMA = (function(){
   function view() {
     const tabs = [["priest","My priest"],["learn","About"],["wereb","Wereb ወረብ"],["lib","Mergeta library"],["lab","Pitch lab"],["refs","On this phone"],["quiz","Ear check"],["rhythm","Aquaquam rhythm"]];
     let b = z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
-    const micNote = hasMic() ? "" : `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>Live microphone is not available in this view.</b><p class="mute" style="margin:0">Record in the Voice Memos app, then use <b>Upload</b>; the app analyses the file. When this app is hosted on its own website, "Sing now" records live.</p></div>`;
+    const micNote = hasMic() ? "" : z.micBlocked ? micHelp() : `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>This browser can't record live.</b><p class="mute" style="margin:0">Record in the Voice Memos app, then use <b>Upload</b>; the app analyses the file. Recording live works in Safari on iPhone and in Chrome.</p></div>`;
     return `<div class="seg">${tabs.map(t => `<button data-zt="${t[0]}" aria-pressed="${z.sub===t[0]}">${t[1]}</button>`).join("")}</div>${(z.sub === "lab" || z.sub === "refs" || ((z.sub === "lib" || z.sub === "wereb") && L2.line)) ? micNote : ""}${b}`;
   }
   function draw() { if (!root || !root.isConnected) return; const y = document.getElementById("main").scrollTop; root.innerHTML = view(); document.getElementById("main").scrollTop = y; }
@@ -669,7 +691,7 @@ var ZEMA = (function(){
     try {
       const out = await recordLive(ref.dur + 1.5, (t, m) => { if (m != null) pts.push([t, m]); const pl = document.getElementById("livepl"), nt = document.getElementById("livenote"); if (pl && pts.length > 1) { const lo = Math.min(...pts.map(p => p[1])) - 1, hi = Math.max(...pts.map(p => p[1])) + 1; pl.setAttribute("points", pts.map(p => (p[0] / (ref.dur + 1.5) * 600).toFixed(1) + "," + (115 - (p[1] - lo) / (hi - lo) * 110).toFixed(1)).join(" ")); } if (nt) nt.textContent = m != null ? "Hearing " + nName(m) : "Listening…"; });
       setResult(key, ref, out.contour, out.blob);
-    } catch(e) { z.micBlocked = true; z.busy = ""; alertBox("Microphone not available here (" + ((e && (e.message || e.name)) || "blocked") + "). Use Upload instead."); }
+    } catch(e) { micFail(e); z.busy = ""; draw(); }
   }
   async function saveRef(contour, blob) {
     const f = z.form;
@@ -690,11 +712,12 @@ var ZEMA = (function(){
     if (d.zp) { z.rhythm.pat = +d.zp; z.rhythm.res = null; return draw(); }
     if (d.zg !== undefined) { z.guess = +d.zg; const r = z.res, actual = r.absolute ? r.mean : r.end, act = Math.abs(actual) < (r.absolute ? 0.2 : 0.5) ? 0 : Math.sign(actual); z.calib.n++; if (act === z.guess) z.calib.ok++; try { localStorage.setItem("geez-zema-calib", JSON.stringify(z.calib)); } catch(e) {} return draw(); }
     const a = d.z;
+    if (a === "micretry") { z.micBlocked = false; z.micErr = ""; z.micErrText = ""; return draw(); }
     if (a === "listen") { const r = refFor(d.k); r && r.play(); }
     if (a === "rec") recAttempt(d.k);
     if (a === "stop" && live) live.stop = true;
     if (a === "playme" && z.res) playBlob(z.res.blob);
-    if (a === "recref") { z.busy = "newref"; draw(); recordLive(60).then(o => { z.busy = "saving"; draw(); saveRef(o.contour, o.blob); }).catch(() => { z.micBlocked = true; z.busy = ""; draw(); }); }
+    if (a === "recref") { z.busy = "newref"; draw(); recordLive(60).then(o => { z.busy = "saving"; draw(); saveRef(o.contour, o.blob); }).catch(e => { micFail(e); z.busy = ""; draw(); }); }
     if (a === "playref") { const r = z.refs.find(x => x.id === d.id); r && playBlob(r.blob); }
     if (a === "delref") { if (z.pendingDel === d.id) { dbDel(d.id).then(async () => { z.refs = await dbAll(); z.pendingDel = null; draw(); }); } else { z.pendingDel = d.id; draw(); } }
     if (a === "qstart") { z.quiz = {n:0, right:0, cents:200, msg:""}; quizNext(); draw(); quizPlay(); }
