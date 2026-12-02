@@ -152,7 +152,7 @@ function vLearn() {
   if (learnTab === "guide") return `<h1>Grammar guide</h1>` + seg + D.units.filter(u => u.tip).map(u => `<div class="card"><div class="note">Unit ${D.units.indexOf(u)+1}</div><h3>${esc(u.name)} <span class="gz" style="color:var(--red)">${u.g}</span></h3>${u.tip}</div>`).join("");
   const cur = nextUnit();
   const dp = dailyParts();
-  return `<h1>Learn</h1>` + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
+  return `<h1>Learn</h1>` + (window.CHAL ? CHAL.card() : "") + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
     D.sections.map(sec => `<div class="sect"><h2 style="margin:0">${sec.name}</h2><span class="gz">${sec.g}</span></div>` + sec.units.map(id => {
       const ui = D.units.findIndex(u => u.id === id), u = D.units[ui], n = S.done[u.id] || 0, open = unitOpen(ui);
       const offs = [0, 44, -44];
