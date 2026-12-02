@@ -11,7 +11,9 @@ const {YT_API_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY, DRY_RUN} = process.env;
 export const QUERIES = [
   "ወረብ", "ዐቋቋም", "ማኅሌት ዜማ", "ቅዳሴ ግዕዝ", "ኦርቶዶክስ ተዋሕዶ ስብከት", "የኦርቶዶክስ መዝሙር", "ያሬዳዊ ዜማ", "ኦርቶዶክስ ትምህርት",
   "Ethiopian Orthodox Tewahedo zema", "Ethiopian Orthodox wereb", "Ethiopian Orthodox Tewahedo sermon", "EOTC teaching English",
-  "ኪዳነ ምሕረት መዝሙር", "ጥምቀት ወረብ", "መስቀል ወረብ", "ኦርቶዶክስ ተዋሕዶ ዝማሬ"
+  "ኪዳነ ምሕረት መዝሙር", "ጥምቀት ወረብ", "መስቀል ወረብ", "ኦርቶዶክስ ተዋሕዶ ዝማሬ",
+  // hashtags people put on Shorts
+  "#ወረብ #shorts", "#ኦርቶዶክስ #shorts", "#ተዋሕዶ", "#eotc", "#ethiopianorthodox", "#orthodoxtewahedo"
 ];
 // "Orthodox" in English counts only together with "Ethiopian" (Greek, Russian, Coptic etc. use it too).
 const ORTHODOX = /ኦርቶዶክስ|ተዋሕዶ|ተዋህዶ|ethiopian orthodox|ethiopian church|tewahe?do|tewahido|\beotc\b|ወረብ|ዐቋቋም|አቋቋም|ማኅሌት|ማሕሌት|ቅዳሴ|ያሬድ|ያሬዳዊ|ማኅበረ ቅዱሳን|ማህበረ ቅዱሳን|mahibere kidusan|ሰንበት ትምህርት ቤት|ቀሲስ|ዲያቆን|መምህር|ሊቀ ሊቃውንት|ሊቀ ጠበብት|መጋቤ|አቡነ|ብፁዕ|ኪዳነ ምሕረት|ኪዳነ ምህረት/i;
