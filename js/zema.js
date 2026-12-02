@@ -702,11 +702,11 @@ var ZEMA = (function(){
     return `<div style="display:grid;justify-items:center;text-align:center;gap:4px">${ring(r.match)}<b style="font-size:18px">${verdict(r.match)}</b>${h.length > 1 ? `<span class="note">Your tries on this chant: ${h.slice(-5).join(" → ")}%${h.length > 5 ? "" : ""} · best ${Math.max(...h)}%</span>` : ""}</div>
       <div style="margin:16px 0 6px">${bar("Tone (melody)", r.score)}${bar("Rhythm", r.rhythm)}${bar("Ornaments", r.orn)}${bar("Pitch level", r.key)}${r.wScore != null ? bar("Words", r.wScore) : ""}</div>
       ${w && !w.err && w.ratio <= 0.88 && w.spans.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${w.spans.map(s => `<button class="btn ghost" data-pseg="${s.a},${s.b}" style="min-height:38px;font-size:14px">▶ Priest: ${s.words.length ? `<span class="gz">${esc(s.words.join(" "))}</span>` : s.a.toFixed(1) + "–" + s.b.toFixed(1) + " s"}</button>`).join("")}</div>` : ""}
-      ${plot(r).replace("reference", "priest")}
+      ${plot(r).split("reference").join("priest")}
       ${tips.length ? `<ul style="padding-left:20px;margin:10px 0;text-align:left">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p style="margin:10px 0">Your singing follows the priest closely. Well done.</p>`}
       <div class="note" style="margin-bottom:10px">Words: ${esc(wLabel)}. The words check is experimental.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ghost" data-q="playpriest">${playing("priest") ? "■ Stop" : "▶ Priest"}</button><button class="btn ghost" data-q="playme">${playing("me") ? "■ Stop" : "▶ You"}</button></div>
-      ${shared() && window.__geezSendForReview ? `<button class="btn ghost wide" data-q="send" style="margin-top:8px">Send to the priest for review</button>` : ""}`;
+      ${CA() ? (Q.sentFor === Q.res ? `<p style="text-align:center;margin:10px 0 0;color:var(--green);font-weight:700">✓ Sent to the priest. His feedback will appear on this chant.</p>` : `<button class="btn red wide" data-q="send" style="margin-top:10px" ${Q.sending ? "disabled" : ""}>${Q.sending ? "Sending…" : "Send to the priest for feedback"}</button>`) : shared() ? `<p class="note" style="text-align:center;margin-top:10px">To send attempts to the priest, open Messages once and choose your name.</p>` : ""}`;
   }
   function vPractice() {
     if (!L2.ready && !L2.failed) libInit();
@@ -727,17 +727,23 @@ var ZEMA = (function(){
     const step3 = Q.res && c ? `<div class="card qcard">${stepHead(3, "Your match", true, false)}${vResult(c)}</div>` : hasPriest ? `<div class="card qcard" style="opacity:.55">${stepHead(3, "Your match", false, false)}<p class="mute" style="margin:0">Appears after you sing.</p></div>` : "";
     const status = (z.micBlocked ? micHelp() : "") + (Q.busy ? `<div class="card" style="display:flex;gap:10px;align-items:center"><span class="qspin"></span>${esc(Q.busy)}</div>` : "") + (Q.msg ? `<div class="card" style="background:var(--bad)">${esc(Q.msg)}</div>` : "");
     const more = [["learn","About zema & aquaquam"],["wereb","Werebs"],["lib","Mergeta library"],["lab","Pitch warm-ups"],["quiz","Ear check"],["rhythm","Aquaquam rhythm"],["refs","Saved on this phone"]];
-    return picker + status + step1 + step2 + step3 + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+    hookFeedback();
+    return picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   function qClick(t) {
     const d = t.dataset;
     if (d.qrec) { if (d.qrec === "student") { Q.res = null; } qRecord(d.qrec); return true; }
     if (d.q === "playpriest") { playPriest(); return true; }
     if (d.q === "playme") { playFile(Q.attBlob); return true; }
-    if (d.q === "send" && Q.res && Q.attFile) { const r = Q.res, w = r.words, c = current(); window.__geezSendForReview({title:(c && c.title) || "Practice", file:Q.attFile, auto:{overall:r.match, melody:r.score, rhythm:r.rhythm, orn:r.orn, key:r.key, words:w && !w.err ? (w.ratio > 0.88 ? "different words" : w.spans.length ? w.spans.length + " place(s) differ" : "all matched") : ""}}); return true; }
+    if (d.q === "send" && Q.res && Q.attFile && CA()) { const r = Q.res, w = r.words, c = current(); Q.sending = true; draw();
+      CA().submit({title:(c && c.title) || "Practice", file:Q.attFile, chantId:c ? c.id : "", auto:{overall:r.match, melody:r.score, rhythm:r.rhythm, orn:r.orn, key:r.key, words:w && !w.err ? (w.ratio > 0.88 ? "different words" : w.spans.length ? w.spans.length + " place(s) differ" : "all matched") : ""}})
+        .then(() => { Q.sending = false; Q.sentFor = r; toastZ("Sent to the priest"); draw(); }).catch(e => { Q.sending = false; Q.msg = "Could not send: " + ((e && (e.message || e.code)) || "error"); draw(); });
+      return true; }
+    if (d.q === "send" && Q.res && Q.attFile && window.__geezSendForReview) { const r = Q.res, w = r.words, c = current(); window.__geezSendForReview({title:(c && c.title) || "Practice", file:Q.attFile, auto:{overall:r.match, melody:r.score, rhythm:r.rhythm, orn:r.orn, key:r.key, words:w && !w.err ? (w.ratio > 0.88 ? "different words" : w.spans.length ? w.spans.length + " place(s) differ" : "all matched") : ""}}); return true; }
     return false;
   }
   function qChange(t, e) {
+    if (t.id === "fb_text") { F.text = t.value; return true; }
     if (t.id === "q_sel" && e.type === "change") { select(t.value || null); return true; }
     if (t.id === "q_name") { Q.nameDraft = t.value; if (e.type === "change") renameCurrent(t.value); return true; }
     if (e.type === "change" && t.dataset && t.dataset.qfile && t.files[0]) { const f = t.files[0]; if (t.dataset.qfile === "priest") savePriest(f); else scoreStudent(f); return true; }
@@ -748,6 +754,87 @@ var ZEMA = (function(){
     try { if (c.shared) await L2.db.doc("lines/" + c.lineId).update({title}); else { const r = c.ref; r.name = title; await dbPut(r); z.refs = (await dbAll()).sort((a, b) => b.created - a.created); } } catch(e) {}
     Q.nameDraft = null;
   }
+
+  // ---------- Priest feedback by voice ----------
+  const F = {open:null, text:"", file:null, busy:"", sending:false, localRec:false};
+  const CA = () => (window.CHAT && CHAT.api && CHAT.api.ready()) ? CHAT.api : null;
+  const RECR = () => window.CHAT && CHAT.api ? CHAT.api.recorder : null;
+  let fbHooked = false;
+  function hookFeedback() { if (fbHooked || !window.CHAT || !CHAT.api) return; fbHooked = true; CHAT.api.onChange(() => { if (z.sub === "practice") pDraw(); }); }
+  const tm = t => window.CHAT ? CHAT.api.mmss(t) : t.toFixed(0) + " s";
+  function recBtn(kind, label) { // kind: "sub:<id>" or "local"
+    const R = RECR(), on = R && R.on() && F.recFor === kind;
+    if (on) return `<button class="qbig rec" style="--qc:#b8102a;min-height:96px" data-fbrec="${esc(kind)}"><span style="font-size:18px">■ Stop · <span id="fbtime">0:00</span></span></button>`;
+    return `<button class="qbig" style="--qc:#b8102a;min-height:96px" data-fbrec="${esc(kind)}" ${R && R.on() ? "disabled" : ""}>${MIC}<span style="font-size:18px">${label}</span></button>`;
+  }
+  function vInbox() {
+    const A = CA(); if (!A || !A.isTeacher()) return "";
+    const list = A.inbox(), waiting = list.filter(s => !s.reviews.length);
+    setTimeout(() => list.slice(0, 8).forEach(s => A.warm("subs", s.from, s.id, s.mime)), 0);
+    if (!list.length) return "";
+    const item = s => {
+      const open = F.open === s.id, a = s.auto;
+      return `<div style="border-top:1px solid var(--line);padding:12px 0">
+        <button data-fbopen="${esc(s.id)}" style="all:unset;cursor:pointer;display:flex;gap:10px;align-items:center;width:100%"><span style="width:10px;height:10px;border-radius:50%;flex:none;background:${s.reviews.length ? "var(--line)" : "var(--red)"}"></span><span style="flex:1;min-width:0"><b>${esc(A.nameOf(s.from))}</b> · ${esc(s.title)}<br><span class="note">${A.when(s.t)}${a ? " · app match " + a.overall + "%" : ""}${s.reviews.length ? " · feedback sent ✓" : ""}</span></span><span style="color:var(--mute)">${open ? "▾" : "›"}</span></button>
+        ${open ? `<div style="display:grid;gap:10px;margin-top:12px">
+          <button class="btn" data-qplay="subs|${esc(s.from)}|${esc(s.id)}|${esc(s.mime || "")}">▶ Listen to ${esc(A.nameOf(s.from))}</button>
+          ${s.note ? `<p style="margin:0" class="mute">“${esc(s.note)}”</p>` : ""}
+          ${a ? `<p class="note" style="margin:0">App: tone ${a.melody} · rhythm ${a.rhythm} · ornaments ${a.orn} · pitch ${a.key}${a.words ? " · words: " + esc(a.words) : ""}</p>` : ""}
+          ${s.reviews.map(fbItem).join("")}
+          ${F.file && F.recFor === "sub:" + s.id ? `<div class="card" style="background:var(--ok);margin:0;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">✓ Your voice feedback${F.file.dur ? " · " + tm(F.file.dur) : ""}</b><button class="btn ghost" data-fbcheck="1" style="min-height:40px">▶ Check</button><button class="btn ghost" data-fbdrop="1" style="min-height:40px">Record again</button></div>` : recBtn("sub:" + s.id, "Record voice feedback")}
+          <label class="note">Written note (optional)<textarea id="fb_text" rows="2" placeholder="e.g. Hold the last word longer" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px;font-family:Inter,'Abyssinica SIL',sans-serif">${esc(F.text)}</textarea></label>
+          <button class="btn wide" data-fbsend="${esc(s.id)}" data-fbto="${esc(s.from)}" ${F.sending ? "disabled" : ""}>${F.sending ? "Sending…" : "Send feedback"}</button></div>` : ""}</div>`;
+    };
+    return `<div class="card qcard" style="border:2px solid ${waiting.length ? "var(--red)" : "var(--line)"}"><div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0;flex:1">Waiting for your feedback</h3>${waiting.length ? `<span style="background:var(--red);color:#fff;border-radius:99px;padding:2px 10px;font-weight:800">${waiting.length}</span>` : ""}</div>
+      <p class="note" style="margin:4px 0 0">Students' attempts sent to you. Listen, then record your correction.</p>${list.slice(0, 15).map(item).join("")}</div>`;
+  }
+  function fbItem(v) {
+    const A = window.CHAT && CHAT.api, by = A ? A.nameOf(v.by) : "Priest";
+    const voice = v.url || v.chunks ? `<button class="btn" data-qplay="revs|${esc(v.by)}|${esc(v.id)}|${esc(v.mime || "")}" style="min-height:44px">▶ Voice feedback${v.dur ? " · " + tm(v.dur) : ""}</button>` : "";
+    return `<div style="border-left:3px solid var(--red);padding:6px 0 6px 12px;margin:6px 0"><div class="note"><b style="color:var(--ink)">${esc(by)}</b> · ${A ? A.when(v.t) : ""}</div>${voice ? `<div style="margin-top:6px">${voice}</div>` : ""}${v.text ? `<div style="white-space:pre-wrap;margin-top:6px">${esc(v.text)}</div>` : ""}</div>`;
+  }
+  function vMyFeedback(c) { // feedback the priest sent on my attempts at this chant
+    const A = CA(); if (!A || !c) return "";
+    const mine = A.mine().filter(s => s.chantId ? s.chantId === c.id : s.title === c.title);
+    if (!mine.length) return "";
+    const revs = mine.flatMap(s => s.reviews.map(v => Object.assign({sub:s}, v))).sort((a, b) => b.t - a.t), waiting = mine.filter(s => !s.reviews.length).length;
+    setTimeout(() => { revs.slice(0, 6).forEach(v => { if (v.url || v.chunks) A.warm("revs", v.by, v.id, v.mime); }); if (revs.length) A.seeReviews(); }, 0);
+    return `<div class="card qcard" style="border:2px solid ${revs.length ? "var(--green)" : "var(--line)"}">${stepHead("✉", "Feedback from the priest", revs.length > 0, false)}
+      ${revs.length ? revs.slice(0, 6).map(fbItem).join("") : ""}${waiting ? `<p class="note" style="margin:6px 0 0">${waiting} attempt${waiting > 1 ? "s" : ""} sent, waiting for feedback.</p>` : ""}</div>`;
+  }
+  function vLocalFeedback(c) { // one phone, no account: priest records feedback right after the student
+    if (!c || c.shared) return "";
+    const fb = (c.ref.feedback || []).slice().sort((a, b) => b.t - a.t);
+    if (!Q.res && !fb.length) return "";
+    return `<div class="card qcard">${stepHead("✉", "Priest's feedback", fb.length > 0, false)}
+      ${Q.res ? `<p class="mute" style="margin:0 0 12px">Priest: listen to the student, then record your correction.</p>${recBtn("local", "Priest: record feedback")}` : ""}
+      ${fb.map(f => `<div style="border-left:3px solid var(--red);padding:6px 0 6px 12px;margin:10px 0"><div class="note">${new Date(f.t).toLocaleString([], {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"})}</div><button class="btn" data-fbplay="${f.t}" style="min-height:44px;margin-top:6px">${playing("fb" + f.t) ? "■ Stop" : "▶ Voice feedback" + (f.dur ? " · " + tm(f.dur) : "")}</button></div>`).join("")}</div>`;
+  }
+  function fbClick(t) {
+    const d = t.dataset;
+    if (d.fbopen) { F.open = F.open === d.fbopen ? null : d.fbopen; F.text = ""; if (!(RECR() && RECR().on())) { F.file = null; F.recFor = null; } draw(); return true; }
+    if (d.qplay) { const [k, o, p, m] = d.qplay.split("|"); stopPlay(); CHAT.api.play(k, o, p, m, t); return true; }
+    if (d.fbrec) {
+      const R = RECR(); if (!R) return true;
+      if (R.on()) { R.stop().then(async f => { if (!f) return; if (d.fbrec === "local") { const c = current(); if (c && !c.shared) { const r = c.ref; r.feedback = (r.feedback || []).concat([{t:Date.now(), blob:f, dur:f.dur || 0}]); await dbPut(r); z.refs = (await dbAll()).sort((a, b) => b.created - a.created); } F.recFor = null; } else { F.file = f; } draw(); }); return true; }
+      stopPlay(); F.recFor = d.fbrec; F.file = null;
+      R.start(s => { const el = document.getElementById("fbtime"); if (el) el.textContent = tm(s); }).then(draw).catch(e => { F.recFor = null; micFail(e); draw(); });
+      return true;
+    }
+    if (d.fbcheck && F.file) { playSrc(urlFor(F.file), "fbcheck").catch(() => {}); return true; }
+    if (d.fbdrop) { F.file = null; draw(); return true; }
+    if (d.fbplay) { const c = current(), f = c && c.ref && (c.ref.feedback || []).find(x => String(x.t) === d.fbplay); if (playing("fb" + d.fbplay)) stopPlay(); else if (f) playBlob(f.blob, "fb" + f.t); return true; }
+    if (d.fbsend) {
+      const A = CA(); if (!A) return true;
+      if (!F.file && !F.text.trim()) { Q.msg = "Record voice feedback or write a note first."; draw(); return true; }
+      F.sending = true; draw();
+      A.review(d.fbsend, d.fbto, {text:F.text, file:F.file && F.recFor === "sub:" + d.fbsend ? F.file : null}).then(() => { F.sending = false; F.file = null; F.text = ""; F.open = null; F.recFor = null; Q.msg = ""; toastZ("Feedback sent"); draw(); })
+        .catch(e => { F.sending = false; Q.msg = "Could not send the feedback: " + ((e && (e.message || e.code)) || "error"); draw(); });
+      return true;
+    }
+    return false;
+  }
+  function toastZ(text) { const el = document.createElement("div"); el.textContent = text; el.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 60px);z-index:60;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:700;font-size:14px"; document.body.appendChild(el); setTimeout(() => el.remove(), 3000); }
 
   // ---------- ear quiz ----------
   function quizNext() { const q = z.quiz; q.base = 48 + Math.floor(Math.random() * 10); q.dir = Math.random() < .5 ? 1 : -1; q.ans = null; }
@@ -892,8 +979,8 @@ var ZEMA = (function(){
   function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
 
   function onClick(e) {
-    const t = e.target.closest("[data-qrec],[data-q],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
-    if (z.sub === "practice" && qClick(t)) return;
+    const t = e.target.closest("[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    if (z.sub === "practice" && (qClick(t) || fbClick(t))) return;
     if (priestClick(t)) return;
     if (libClick(t)) return;
     const d = t.dataset;

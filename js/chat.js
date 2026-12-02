@@ -55,10 +55,41 @@ var CHAT = (function(){
     return urls[k] = URL.createObjectURL(new Blob([u], {type:mime || "audio/mp4"}));
   }
   let player = null;
-  async function play(kind, owner, pid, mime, btn) {
-    try { if (btn) btn.textContent = "Loading…"; const u = await getAudio(kind, owner, pid, mime); if (player) player.pause(); player = new Audio(u); await player.play(); if (btn) btn.textContent = "▶ Play again"; }
-    catch(e) { if (btn) btn.textContent = "Could not play (" + (e.message || "error") + ")"; }
+  const ready = {};
+  function warm(kind, owner, pid, mime) { const k = kind + owner + pid; if (ready[k] || urls[k]) return; ready[k] = 1; getAudio(kind, owner, pid, mime).then(() => {}).catch(() => { ready[k] = 0; }); }
+  function play(kind, owner, pid, mime, btn) {
+    const k = kind + owner + pid;
+    if (player && player.__k === k && !player.paused) { player.pause(); if (btn) btn.textContent = btn.dataset.label || "▶ Play"; return; }
+    if (btn && !btn.dataset.label) btn.dataset.label = btn.textContent;
+    const go = u => { if (player) player.pause(); player = new Audio(u); player.__k = k; player.setAttribute("playsinline", ""); try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {}
+      player.onended = () => { if (btn) btn.textContent = btn.dataset.label; };
+      return player.play().then(() => { if (btn) btn.textContent = "■ Stop"; }).catch(e => { if (btn) btn.textContent = "Could not play (" + (e.name || e.message || "error") + ")"; }); };
+    if (urls[k]) return go(urls[k]); // already loaded: play inside the tap
+    if (btn) btn.textContent = "Loading…";
+    getAudio(kind, owner, pid, mime).then(u => go(u).then(() => {}, () => { if (btn) btn.textContent = "▶ Tap again to play"; })).catch(e => { if (btn) btn.textContent = "Could not load (" + (e.message || "error") + ")"; });
   }
+  // ---------- voice recorder for feedback ----------
+  const VR = {on:false, stream:null, rec:null, chunks:[], t0:0, timer:null};
+  async function vrStart(onTick) {
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch(e) {}
+    const st = await navigator.mediaDevices.getUserMedia({audio:true});
+    VR.stream = st; VR.chunks = []; VR.rec = new MediaRecorder(st); VR.rec.ondataavailable = e => { if (e.data && e.data.size) VR.chunks.push(e.data); };
+    VR.rec.start(); VR.on = true; VR.t0 = Date.now(); VR.timer = setInterval(() => onTick && onTick((Date.now() - VR.t0) / 1000), 250);
+  }
+  function vrStop() {
+    return new Promise(res => {
+      if (!VR.rec) return res(null);
+      VR.rec.onstop = () => {
+        const type = (VR.chunks[0] && VR.chunks[0].type) || "audio/mp4", b = new Blob(VR.chunks, {type});
+        VR.stream.getTracks().forEach(t => t.stop()); clearInterval(VR.timer); VR.on = false; VR.rec = null;
+        try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {}
+        const f = new File([b], "feedback." + (/webm/.test(type) ? "webm" : /ogg/.test(type) ? "ogg" : "m4a"), {type}); f.dur = (Date.now() - VR.t0) / 1000; res(f);
+      };
+      VR.rec.stop();
+    });
+  }
+  const mmss = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+  const listeners = [];
 
   // ---------- counts for notifications ----------
   function counts() {
@@ -77,7 +108,7 @@ var CHAT = (function(){
     document.body.appendChild(el); setTimeout(() => el.remove(), 3500);
   }
   function changed() {
-    const c = counts(); onBadge(c);
+    const c = counts(); onBadge(c); listeners.forEach(f => { try { f(); } catch(e) {} });
     try { document.title = (c.total ? "(" + c.total + ") " : "") + "Ge'ez Daily"; } catch(e) {}
     if (lastTotal >= 0 && c.total > lastTotal && C.loaded >= 4) toast(c.inbox > 0 && isTeacher(C.uid) ? "New recording to review" : c.reviews ? "Your priest sent a review" : c.dm ? "New direct message" : "New message");
     lastTotal = c.total;
@@ -130,11 +161,18 @@ var CHAT = (function(){
     return ids.sort((a, b) => nameOf(a).localeCompare(nameOf(b))).map(id => { const last = thread((m, from) => (from === C.uid && m.to === id) || (from === id && m.to === C.uid)).pop(); const unread = items(C.msgs, id).filter(m => m.to === C.uid && m.t > (seen.dm[id] || 0)).length;
       return `<button class="list-row" data-cdm="${esc(id)}"><span style="width:40px;height:40px;border-radius:50%;background:${isTeacher(id) ? "var(--red)" : "var(--green)"};color:#fff;display:grid;place-items:center;font-weight:800;flex:none">${esc((nameOf(id)[0] || "?").toUpperCase())}</span><span style="flex:1;min-width:0"><b>${esc(nameOf(id))}</b>${isTeacher(id) ? ` <span class="ev">Teacher</span>` : ""}<br><span class="note" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${last ? esc((last.from === C.uid ? "You: " : "") + last.text) : "No messages yet"}</span></span>${unread ? `<span style="background:var(--red);color:#fff;border-radius:99px;padding:2px 8px;font-weight:800;font-size:13px">${unread}</span>` : ""}</button>`; }).join("");
   }
+  function voiceBox() {
+    const f = C.rform.file;
+    if (VR.on) return `<button class="btn red" data-cvr="1" style="min-height:56px">■ Stop recording · <span id="vrtime">0:00</span></button>`;
+    if (f) return `<div class="card" style="background:var(--ok);margin:0;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="flex:1">✓ Voice feedback ready${f.dur ? " · " + mmss(f.dur) : ""}</b><button class="btn ghost" data-cvplay="1" style="min-height:40px">▶ Check it</button><button class="btn ghost" data-cvdel="1" style="min-height:40px">Remove</button></div>`;
+    return `<button class="btn red" data-cvr="1" style="min-height:56px">● Record voice feedback</button><label class="note" style="cursor:pointer;text-decoration:underline">or upload a recording<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-crfile="1"></label>`;
+  }
   function reviewsFor(subId) { const out = []; Object.keys(C.revs).forEach(r => items(C.revs, r).forEach(v => { if (v.subId === subId) out.push(Object.assign({by:r}, v)); })); return out.sort((a, b) => a.t - b.t); }
   const stars = n => n ? `<span style="color:var(--gold);letter-spacing:2px">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>` : "";
   function reviewCard(v) { return `<div style="border-left:3px solid var(--red);padding:6px 0 6px 12px;margin:10px 0"><div class="note"><b style="color:var(--ink)">${esc(nameOf(v.by))}</b> · ${when(v.t)} ${stars(v.stars)}</div><div style="white-space:pre-wrap;margin-top:4px">${esc(v.text)}</div>${(v.chunks || v.url) ? `<button class="btn ghost" data-cplay="revs|${esc(v.by)}|${esc(v.id)}|${esc(v.mime || "")}" style="min-height:40px;margin-top:6px">▶ Sung correction</button>` : ""}</div>`; }
   function autoLine(a) { return a ? `<div class="note" style="margin-top:4px">App score: ${a.overall} (melody ${a.melody}, rhythm ${a.rhythm}, ornaments ${a.orn}, pitch ${a.key}${a.words ? ", words: " + esc(a.words) : ""})</div>` : ""; }
   function vReviews() {
+    setTimeout(() => { Object.keys(C.subs).forEach(o => items(C.subs, o).slice(-10).forEach(s => warm("subs", o, s.id, s.mime))); Object.keys(C.revs).forEach(o => items(C.revs, o).slice(-10).forEach(v => { if (v.url || v.chunks) warm("revs", o, v.id, v.mime); })); }, 0);
     const teacher = isTeacher(C.uid), f = C.form, teachers = Object.keys(C.people).filter(id => id !== C.uid && isTeacher(id));
     let h = "";
     if (teacher) {
@@ -145,7 +183,7 @@ var CHAT = (function(){
           ${s.note ? `<p style="margin:8px 0 0;white-space:pre-wrap">${esc(s.note)}</p>` : ""}${autoLine(s.auto)}${rv.map(reviewCard).join("")}
           ${open ? `<div style="display:grid;gap:8px;margin-top:10px"><label>Your comments<textarea id="r_text" rows="4" placeholder="What to fix, where, and how" style="${IN};font-family:Inter,'Abyssinica SIL',sans-serif">${esc(C.rform.text)}</textarea></label>
             <div><span class="note">How close to correct?</span><div style="display:flex;gap:4px;margin-top:4px">${[1,2,3,4,5].map(n => `<button data-cstar="${n}" aria-label="${n} stars" style="font-size:28px;background:none;border:0;color:var(--gold);cursor:pointer;padding:0 2px">${n <= C.rform.stars ? "★" : "☆"}</button>`).join("")}</div></div>
-            <label class="btn ghost" style="cursor:pointer">${C.rform.file ? "✓ Sung correction attached" : "⇪ Attach a sung correction (optional)"}<input type="file" accept="audio/*,.m4a,.mp3,.wav,.aac" class="vh" data-crfile="1"></label>
+            ${voiceBox()}
             <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn red" data-csendrev="${esc(s.id)}" data-cto="${esc(s.from)}">Send review back</button><button class="btn ghost" data-copen="">Cancel</button></div></div>` : `<button class="btn" data-copen="${esc(s.id)}" style="margin-top:10px">${rv.length ? "Add another review" : "Write a review"}</button>`}</div>`; }).join("") || `<p class="mute">Nothing sent to you yet.</p>`);
     }
     const mine = items(C.subs, C.uid).slice().sort((a, b) => b.t - a.t);
@@ -197,27 +235,38 @@ var CHAT = (function(){
     try { await append("msgs", {id:rid(), to:C.view === "dm" ? C.dm : "all", text:text.slice(0, 600), t:now()}, 80); redraw(); }
     catch(e) { ta.value = text; C.note = "Message not sent (" + (e.code || e.message || "error") + "). You may need edit access from the owner."; draw(); }
   }
+  async function submit(p) { // {title, note, to, file, auto, chantId}
+    const id = rid(), stored = await putAudio("subs", id, p.file);
+    await append("subs", Object.assign({id, title:String(p.title || "Practice").slice(0, 120), note:String(p.note || "").slice(0, 600), to:p.to || "any", t:now(), mime:p.file.type || "audio/mp4", auto:p.auto || null, chantId:p.chantId || ""}, stored), 50);
+    return id;
+  }
+  async function review(subId, student, r) { // {text, stars, file}
+    const id = rid(); let stored = {}; if (r.file) stored = await putAudio("revs", id, r.file);
+    await append("revs", Object.assign({id, subId, student, text:String(r.text || "").trim().slice(0, 1500), stars:r.stars || 0, t:now(), mime:r.file ? (r.file.type || "audio/mp4") : "", dur:r.file && r.file.dur ? Math.round(r.file.dur) : 0}, stored), 40);
+    return id;
+  }
   async function sendSub(file, auto) {
     const f = C.form; if (!f.title.trim()) { C.note = "Say what the recording is first."; return draw(); }
     C.note = ""; C.busy = "Sending your recording…"; draw();
-    try { const id = rid(), stored = await putAudio("subs", id, file);
-      await append("subs", Object.assign({id, title:f.title.trim().slice(0, 120), note:f.note.trim().slice(0, 600), to:f.to, t:now(), mime:file.type || "audio/mp4", auto:auto || null}, stored), 50);
+    try { await submit({title:f.title.trim(), note:f.note.trim(), to:f.to, file, auto, chantId:(C.pending && C.pending.chantId) || ""});
       C.form = {title:"", note:"", to:f.to}; C.pending = null; C.busy = ""; toast("Sent for review");
     } catch(e) { C.busy = ""; C.note = "Could not send: " + ((e && (e.message || e.code)) || "error") + "."; }
     draw();
   }
   async function sendReview(subId, student) {
-    const r = C.rform; if (!r.text.trim() && !r.file) { C.note = "Write a comment or attach a sung correction."; return draw(); }
+    const r = C.rform; if (!r.text.trim() && !r.file) { C.note = "Record voice feedback or write a comment first."; return draw(); }
     C.note = ""; C.busy = "Sending your review…"; draw();
-    try { const id = rid(); let stored = {}; if (r.file) stored = await putAudio("revs", id, r.file);
-      await append("revs", Object.assign({id, subId, student, text:r.text.trim().slice(0, 1500), stars:r.stars || 0, t:now(), mime:r.file ? (r.file.type || "audio/mp4") : ""}, stored), 40);
+    try { await review(subId, student, r);
       C.rform = {text:"", stars:0}; C.open = null; C.busy = ""; toast("Review sent");
     } catch(e) { C.busy = ""; C.note = "Could not send the review: " + ((e && (e.message || e.code)) || "error") + "."; }
     draw();
   }
   function onClick(e) {
-    const t = e.target.closest("[data-c],[data-cv],[data-cdm],[data-crole],[data-cplay],[data-copen],[data-cstar],[data-csendrev],[data-cdel]"); if (!t) return;
+    const t = e.target.closest("[data-c],[data-cv],[data-cdm],[data-crole],[data-cplay],[data-copen],[data-cstar],[data-csendrev],[data-cdel],[data-cvr],[data-cvplay],[data-cvdel]"); if (!t) return;
     const d = t.dataset;
+    if (d.cvr) { if (VR.on) vrStop().then(f => { C.rform.file = f; draw(); }); else vrStart(t => { const el = document.getElementById("vrtime"); if (el) el.textContent = mmss(t); }).then(draw).catch(err => { C.note = "The microphone didn't start (" + ((err && (err.name || err.message)) || "error") + "). On iPhone allow it in Settings → Apps → Safari → Microphone, or upload a recording."; draw(); }); return; }
+    if (d.cvplay && C.rform.file) { const a = new Audio(URL.createObjectURL(C.rform.file)); a.play().catch(() => {}); return; }
+    if (d.cvdel) { C.rform.file = null; return draw(); }
     if (d.crole) { C.setup.role = d.crole; return draw(); }
     if (d.cv) { C.view = d.cv; C.note = ""; return draw(); }
     if (d.cdm) { C.dm = d.cdm; C.view = "dm"; return draw(); }
@@ -243,6 +292,14 @@ var CHAT = (function(){
     init, counts,
     onBadge(fn) { onBadge = fn; },
     mount(el, opts) { root = el; if (opts && opts.view) C.view = opts.view; root.addEventListener("click", onClick); root.addEventListener("input", onInput); root.addEventListener("change", onInput); root.addEventListener("keydown", onKey); draw(); },
-    attach(p) { C.pending = p; C.form.title = p.title || ""; C.view = "reviews"; }
+    attach(p) { C.pending = p; C.form.title = p.title || ""; C.view = "reviews"; },
+    api:{
+      ready:() => C.ready && C.loaded >= 4 && !!me(), joined:() => !!me(), uid:() => C.uid, nameOf, isTeacher:() => isTeacher(C.uid),
+      inbox:() => { const out = []; Object.keys(C.subs).forEach(st => { if (st === C.uid) return; items(C.subs, st).forEach(s => { if (s.to === C.uid || s.to === "any") out.push(Object.assign({from:st, reviews:reviewsFor(s.id)}, s)); }); }); return out.sort((a, b) => b.t - a.t); },
+      mine:() => items(C.subs, C.uid).map(s => Object.assign({from:C.uid, reviews:reviewsFor(s.id)}, s)).sort((a, b) => b.t - a.t),
+      submit, review, play, warm, when, recorder:{start:vrStart, stop:vrStop, on:() => VR.on}, mmss,
+      seeReviews() { const my = new Set(items(C.subs, C.uid).map(s => s.id)); let t = 0; Object.keys(C.revs).forEach(r => items(C.revs, r).forEach(v => { if (my.has(v.subId)) t = Math.max(t, v.t); })); if (t > (seen.rev || 0)) { seen.rev = t; saveSeen(); const c = counts(); onBadge(c); lastTotal = c.total; } },
+      onChange(fn) { listeners.push(fn); }
+    }
   };
 })();
