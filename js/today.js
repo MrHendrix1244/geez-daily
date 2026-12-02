@@ -14,6 +14,8 @@ var TODAY = (function(){
     const G = window.__geez, st = G.stats(), info = G.plan(), tk = ticks(), ch = get("geez-challenge", {}), items = [];
     const rv = window.REVIEW ? REVIEW.due() : {total:info.due, words:info.due, signs:[], zema:[]};
     if (rv.total) items.push({k:"review", icon:"↻", t:`Review ${rv.total} item${rv.total === 1 ? "" : "s"}`, s:[rv.words && rv.words + " words", rv.signs.length && rv.signs.length + " signs", rv.zema.length && rv.zema.length + " chant lines"].filter(Boolean).join(" · ") + ", just before you'd forget them", act:`data-rvopen="queue"`, done:false});
+    const pl = window.SOCIAL && SOCIAL.openLessons ? SOCIAL.openLessons() : [];
+    if (pl.length) { const l = pl[0], d = l.due ? Math.ceil((new Date(l.due) - Date.now()) / 864e5) : null; items.push({k:"priest", icon:"✣", t:"From your priest: " + l.title, s:(d == null ? "New lesson" : d < 0 ? "Overdue" : d === 0 ? "Due today" : "Due in " + d + " day" + (d === 1 ? "" : "s")) + (pl.length > 1 ? " · " + (pl.length - 1) + " more" : ""), act:`data-sopenlesson="${esc(l.id)}"`, done:false}); }
     items.push({k:"lesson", icon:"✍", t:`Lesson: ${info.unit.name}`, s:`Unit ${info.unitNo} · ${info.unitDone}/${info.unitTotal} lessons done`, act:`data-unit="${esc(info.unit.id)}"`, done:st.todayXp >= st.goal});
     items.push({k:"chant", icon:"♫", t:"Sing today's misbak", s:"The psalm verse of the day, line by line, from the recording", act:`data-zematoday="1"`, done:sangToday()});
     items.push({k:"read", icon:"☩", t:info.feast ? "Read about " + info.feast.en : "Read about today", s:"The feast and saints commemorated today", act:`data-day="${info.jdn}" data-todaytick="read"`, done:!!tk.read});
@@ -38,6 +40,8 @@ var TODAY = (function(){
       <button class="card" data-homemode="feed" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;margin-top:16px;font:inherit;color:inherit;cursor:pointer;border:0"><span style="font-size:26px">▶</span><span style="flex:1"><b>Videos and faith cards</b><br><span class="note">Sermons, mezmur and short teachings</span></span><span aria-hidden="true">›</span></button>`;
   }
   document.addEventListener("click", e => {
+    const L = e.target.closest && e.target.closest("#todayRoot [data-sopenlesson]");
+    if (L && window.SOCIAL) { const S = SOCIAL._S; S.t.lesson = L.dataset.sopenlesson; S.t.res = null; S.t.file = null; S.t.note = ""; return window.__geezGo && __geezGo("teach"); }
     const t = e.target.closest && e.target.closest("[data-todaytick],[data-todaytopic],[data-homemode]"); if (!t) return;
     if (t.dataset.todaytick) tick(t.dataset.todaytick);
     if (t.dataset.todaytopic && window.__geez) { e.preventDefault(); __geez.openTopic(t.dataset.todaytopic); }
