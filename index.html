@@ -214,10 +214,12 @@ main.feedmode .wrap{max-width:none;height:100%}
 .tt-actions button{background:none;border:0;color:#fff;display:grid;justify-items:center;gap:3px;cursor:pointer;text-shadow:0 1px 4px rgba(0,0,0,.6);font-family:inherit}
 .tt-actions span{font-size:28px;line-height:1;width:50px;height:50px;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.3)}
 .tt-actions small{font-size:12px;font-weight:700}
-.tt-tabs{position:absolute;top:0;left:0;right:0;display:flex;gap:2px;overflow-x:auto;padding:10px 60px 14px 8px;scrollbar-width:none;background:linear-gradient(rgba(0,0,0,.6),transparent);z-index:2}
+.tt-tabs{position:absolute;top:0;left:0;right:0;display:flex;gap:2px;overflow-x:auto;padding:10px 10px 14px 8px;scrollbar-width:none;background:linear-gradient(rgba(0,0,0,.6),transparent);z-index:2}
 .tt-tabs::-webkit-scrollbar{display:none}
 .tt-tabs button{flex:none;background:none;border:0;color:rgba(255,255,255,.7);font:700 15px Inter,sans-serif;padding:6px 10px;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .tt-tabs button[aria-pressed=true]{color:#fff;box-shadow:inset 0 -3px 0 #fff}
+.tt-review{position:absolute;top:8px;right:58px;z-index:3;height:40px;padding:0 12px;border-radius:12px;border:0;background:rgba(255,255,255,.92);color:#000;font:700 14px Inter,sans-serif;cursor:pointer}
+.tt-review b{background:var(--red);color:#fff;border-radius:99px;padding:1px 7px;margin-left:4px}
 .tt-add{position:absolute;top:8px;right:10px;z-index:3;width:40px;height:40px;border-radius:12px;border:0;background:rgba(255,255,255,.92);color:#000;font-size:24px;cursor:pointer}
 .tt-empty{text-align:center;padding:24px}
 .tt-toast{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:4;background:rgba(0,0,0,.8);color:#fff;padding:8px 14px;border-radius:12px;font-weight:700;white-space:nowrap}
