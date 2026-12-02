@@ -67,7 +67,7 @@ var SOCIAL = (function(){
   // ---------- shared screens ----------
   function gate(where) {
     if (!S.ready) { start(); return `<p class="mute">Loading…</p>`; }
-    if (S.failed === "signin") return `<div class="card"><h3>Sign in</h3><p class="mute">Create an account or sign in to ${where}.</p><button class="btn" data-account="1">Sign in</button></div>`;
+    if (S.failed === "signin") return `<div class="card"><h3>Sign in</h3><p class="mute">${window.INVITE && INVITE.invitedBy() ? "@" + esc(INVITE.invitedBy()) + " invited you. " : ""}Create an account or sign in to ${where}.</p><button class="btn" data-account="1">Sign in</button></div>`;
     if (S.failed === "member") return `<div class="card"><h3>Almost there</h3><p class="mute">Your account isn't fully set up. Close the app and open it again; if this stays, ask the app admin.</p><button class="btn" data-account="1">Account</button></div>`;
     if (S.failed === "setup") return `<div class="card" style="background:var(--bad)"><h3>Database update needed</h3><p style="margin:0">The app admin needs to run <b>update-5</b> in Supabase.</p></div>`;
     if (S.failed) return `<div class="card" style="background:var(--bad)">Could not load (${esc(S.failedMsg || "connection problem")}). <button class="btn ghost" data-s="reload" style="min-height:36px">Try again</button></div>`;
@@ -93,7 +93,7 @@ var SOCIAL = (function(){
     if (!me && isPriest() && link && link.status === "accepted" && link.priest_id === S.uid) learn = `<span class="ev" style="background:var(--green);color:#fff;padding:8px 12px">Your student ✓</span>`;
     return `<div class="ig-top"><button class="ig-ic" data-sback="1" aria-label="Back">‹</button><b style="flex:1">@${esc(p.username)}</b></div>
       <div style="text-align:center;padding:10px 0 4px">${avatar(id, 96)}<h2 style="margin:10px 0 2px">${esc(p.display_name)}</h2><div class="note">@${esc(p.username)} ${badge(p)}</div>${p.bio ? `<p style="max-width:40ch;margin:10px auto 0">${esc(p.bio)}</p>` : ""}</div>
-      <div style="display:grid;gap:8px;margin:16px 0">${me ? `<button class="btn ghost" data-s="editprofile">Edit profile</button>` : `${blocked ? "" : `<button class="btn" data-sdm="${esc(id)}">Message</button>`}${learn}`}
+      <div style="display:grid;gap:8px;margin:16px 0">${me ? `<button class="btn ghost" data-s="editprofile">Edit profile</button>${window.INVITE ? `<button class="btn ghost" data-sinvite="1">＋ Invite friends</button>` : ""}` : `${blocked ? "" : `<button class="btn" data-sdm="${esc(id)}">Message</button>`}${learn}`}
       ${admin() && p.role === "priest" ? `<button class="btn ghost" data-sverify="${esc(id)}" data-v="${p.verified ? 0 : 1}">${p.verified ? "Remove verified badge" : "Verify this priest (admin)"}</button>` : ""}
       ${!me ? `<button class="btn ghost" data-sblock="${esc(id)}" style="color:var(--red)">${blocked ? "Unblock" : "Block"}</button>` : ""}</div>`;
   }
@@ -112,12 +112,15 @@ var SOCIAL = (function(){
     const mine = new Map(S.members.filter(m => m.user_id === S.uid).map(m => [m.conversation_id, new Date(m.last_read_at).getTime()]));
     const rows = S.convs.map(v => { const ms = S.msgs.filter(m => m.conversation_id === v.id), last = ms[ms.length - 1]; return {v, last, un:ms.some(m => m.sender_id !== S.uid && new Date(m.created_at).getTime() > (mine.get(v.id) || 0)), at:last ? new Date(last.created_at).getTime() : new Date(v.created_at).getTime()}; })
       .filter(r => r.last || r.v.kind === "class").sort((a, b) => b.at - a.at);
-    return head() + (rows.length ? rows.map(r => { const cls = r.v.kind === "class", other = convOther(r.v.id);
+    const hasDM = id => S.convs.some(v => v.kind === "dm" && S.members.some(m => m.conversation_id === v.id && m.user_id === id) && S.msgs.some(m => m.conversation_id === v.id));
+    const inv = window.INVITE ? INVITE.card(S.people, S.uid, hasDM) : "";
+    const invRow = window.INVITE ? `<button class="ig-row" data-sinvite="1"><span style="width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--card);font-size:24px;flex:none">＋</span><span style="flex:1;text-align:left"><b>Invite friends</b><br><span class="note">Share a link or a QR code</span></span></button>` : "";
+    return head() + inv + (rows.length ? rows.map(r => { const cls = r.v.kind === "class", other = convOther(r.v.id);
       return `<button class="ig-row" data-sconv="${esc(r.v.id)}">${cls ? avatar(r.v.id, 54, r.un, true) : avatar(other, 54, r.un)}<span style="flex:1;min-width:0;text-align:left"><span style="display:block;font-weight:${r.un ? 800 : 600}">${esc(convTitle(r.v.id))} ${cls ? `<span class="ev" style="font-size:11px">Class</span>` : badge(P(other))}</span><span class="note" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${r.un ? "color:var(--ink);font-weight:700" : ""}">${r.last ? esc((r.last.sender_id === S.uid ? "You: " : cls ? P(r.last.sender_id).display_name.split(" ")[0] + ": " : "") + preview(r.last)) + " · " + ago(r.last.created_at) : "Class chat"}</span></span>${r.un ? `<span style="width:10px;height:10px;border-radius:50%;background:#3b82f6;flex:none"></span>` : ""}</button>`; }).join("")
-      : `<div class="card" style="text-align:center"><b>No messages yet</b><p class="mute" style="margin:6px 0 0">Search for a person above by name or @username, then tap Message.</p></div>`);
+      : `<div class="card" style="text-align:center"><b>No messages yet</b><p class="mute" style="margin:6px 0 0">Search for a person above by name or @username, then tap Message.</p></div>`) + invRow;
   }
   function head() {
-    return `<div class="ig-head"><h1 style="margin:0;flex:1">Messages</h1><button data-sperson="${esc(S.uid)}" aria-label="My profile" style="border:0;background:none;padding:0;cursor:pointer">${avatar(S.uid, 38)}</button></div>
+    return `<div class="ig-head"><h1 style="margin:0;flex:1">Messages</h1>${window.INVITE ? `<button class="btn ghost" data-sinvite="1" style="min-height:38px;padding:0 12px;margin-right:8px">＋ Invite</button>` : ""}<button data-sperson="${esc(S.uid)}" aria-label="My profile" style="border:0;background:none;padding:0;cursor:pointer">${avatar(S.uid, 38)}</button></div>
       <input id="s_search" value="${esc(S.m.search)}" placeholder="Search people by name or @username" aria-label="Search people" style="width:100%;font-size:16px;padding:11px 14px;border-radius:12px;border:0;background:var(--card);color:var(--ink);margin:8px 0 6px">`;
   }
   const dayLabel = t => { const d = new Date(t), td = new Date(), y = new Date(Date.now() - 864e5); return d.toDateString() === td.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday" : d.toLocaleDateString([], {weekday:"short", day:"numeric", month:"short"}); };
@@ -326,7 +329,7 @@ var SOCIAL = (function(){
 
   // ---------- events ----------
   async function onClick(e) {
-    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall]"); if (!t) return;
+    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm]"); if (!t) return;
     const d = t.dataset;
     if (d.srole) { saveForm(); S.form.role = d.srole; return redraw(); }
     if (d.s === "saveprofile") return saveProfile();
@@ -338,6 +341,8 @@ var SOCIAL = (function(){
     if (d.sconv) { S.m.conv = d.sconv; S.m.view = "thread"; S.m.note = ""; if (tRoot && tRoot.contains(t) && window.__geezGo) window.__geezGo("msg"); return drawM(); }
     if (d.sback) { if (S.m.vr) { await E().stopRecording(); S.m.vr = false; } S.m.view = "inbox"; S.m.search = ""; return drawM(); }
     if (d.sdm) return openDM(d.sdm);
+    if (d.sinvite && window.INVITE) return INVITE.open();
+    if (d.sinvdm) { if (window.INVITE) INVITE.done(); return openDM(d.sinvdm); }
     if (d.scall && window.CALLS) return CALLS.start(S.m.conv, d.scall);
     if (d.splay) return playUrl(d.splay, t);
     if (d.sview) { const u = window.__mediaUrlNow && window.__mediaUrlNow(d.sview); if (u) { const v = document.createElement("div"); v.className = "ig-menu"; v.innerHTML = `<img src="${esc(u)}" style="max-width:100%;max-height:100%;object-fit:contain">`; v.onclick = () => v.remove(); document.body.appendChild(v); } return; }
