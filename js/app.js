@@ -144,7 +144,8 @@ function dailyParts() {
   return {hero, chant:cut(rest, "  <h2>Chant practice</h2>", "  <h2>Keep going</h2>"), keep:cut(rest, "  <h2>Keep going</h2>", "  <h2>Coming feasts</h2>"), coming:cut(rest, "  <h2>Coming feasts</h2>", "  <h2>Saint to study</h2>"), saint:cut(rest, "  <h2>Saint to study</h2>", null)};
 }
 // Home: the video feed and nothing else
-function vToday() { return `<div id="homeRoot" class="feedroot"></div>`; }
+let homeMode = (() => { try { return localStorage.getItem("geez-home-mode") || "today"; } catch(e) { return "today"; } })();
+function vToday() { return homeMode === "feed" ? `<div id="homeRoot" class="feedroot"></div>` : `<div id="todayRoot">${window.TODAY ? TODAY.view() : ""}</div>`; }
 
 // ---------- LEARN ----------
 let learnTab = "path", fSel = "ሀ";
@@ -272,8 +273,8 @@ function render(keep) {
   const cr = $("chatRoot"); if (cr && window.CHAT) CHAT.mount(cr);
   const sr = $("socialRoot"); if (sr && window.SOCIAL) SOCIAL.mountMessages(sr);
   const tr = $("teachRoot"); if (tr && window.SOCIAL) SOCIAL.mountTeach(tr);
-  $("main").classList.toggle("feedmode", tab === "today");
-  if (tab !== "today" && window.HOME) HOME.stop();
+  $("main").classList.toggle("feedmode", tab === "today" && homeMode === "feed");
+  if ((tab !== "today" || homeMode !== "feed") && window.HOME) HOME.stop();
   const hr = $("homeRoot"); if (hr && window.HOME) HOME.mount(hr);
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === tab));
   $("main").scrollTop = keep ? y : 0;
@@ -377,7 +378,7 @@ function unitLesson(id) {
 function feastLesson(j) { const f = mainFeast(info(j)) || {t:"general"}; const th = D.themes[f.t] || D.themes.general; startLesson(makeLesson(th.items.concat([th.phrase]), th.items, {art:f.t})); }
 
 // ---------- events ----------
-document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.t === "today" && tab === "today" && window.HOME && HOME.refresh) return HOME.refresh(); go(b.dataset.t); });
+document.querySelector("nav").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.t === "today" && tab === "today" && homeMode === "feed" && window.HOME && HOME.refresh) return HOME.refresh(); go(b.dataset.t); });
 function act(e) {
   const t = e.target.closest("[data-act],[data-unit],[data-f],[data-seg],[data-lseg],[data-libseg],[data-text],[data-day],[data-saint],[data-guide],[data-cal],[data-close],[data-zema],[data-zematoday],[data-gomsg],.text-line");
   if (!t) return;
@@ -450,7 +451,11 @@ window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn, isoDay,
   today: () => { const inf = info(todayJdn()), f = mainFeast(inf); return {inf, feast:f, theme:D.themes[(f && f.t) || "general"] || D.themes.general}; },
   stats: () => { touchDay(); return {xp:S.xp, streak:S.streak, maxStreak:Math.max(S.maxStreak || 0, S.streak), lessons:S.lessons, todayXp:S.today.xp, goal:50, learned:learned(), hearts:S.hearts, days:Object.assign({}, S.days || {})}; },
   words: () => Object.values(ALL), openSaint, openDay, startFeastLesson: () => feastLesson(todayJdn()),
+  plan: () => { const inf = info(todayJdn()), f = mainFeast(inf), ui = nextUnit(), u = D.units[ui], e = inf.e; return {jdn:inf.j, feast:f, fast:inf.fast, due:dueItems().length, unit:u, unitNo:ui + 1, unitDone:S.done[u.id] || 0, unitTotal:3, dateEn:D.monthsEn[e.m-1] + " " + e.d + ", " + e.y + " E.C.", dateG:D.weekdays[inf.wd] + " · " + D.months[e.m-1] + " " + gNum(e.d), topics:Object.fromEntries(D.theo.map(t => [t.id, t]))}; },
+  openTopic: id => window.__geezOpenTopic(id),
+  homeMode: m => { homeMode = m === "feed" ? "feed" : "today"; try { localStorage.setItem("geez-home-mode", homeMode); } catch(e) {} if (tab === "today") render(); else go("today"); },
   stateKey: KEY, getState: () => JSON.parse(JSON.stringify(S)),
   setState: o => { S = Object.assign(S, o); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} stats(); if (!document.getElementById("lesson") || document.getElementById("lesson").hidden) render(true); }};
 document.addEventListener("click", e => { if (e.target.closest("[data-profile]") && window.PROFILE) PROFILE.open(); });
+if (tab === "today" && homeMode !== "feed") render(true); // the Today plan needs window.__geez, defined just above
 }
