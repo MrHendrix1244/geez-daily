@@ -133,7 +133,8 @@ var ZEMA = (function(){
     const mean = absolute ? diffs.reduce((s,d) => s+d, 0) / diffs.length : 0;
     const av = A.map(p => p[1]), mu = av.reduce((s,v) => s+v, 0) / av.length, sd = Math.sqrt(av.reduce((s,v) => s + (v-mu)**2, 0) / av.length) * 100;
     const tempo = (att[att.length-1][0] || 1) / (ref[ref.length-1][0] || 1);
-    return {score:Math.max(0, Math.round(100 - mAbs * 55)), mAbs, off, quarters, end:endD.reduce((s,d) => s+d, 0) / endD.length, mean, sd, tempo, absolute, R, A, a};
+    const qt = [0,1,2,3].map(q => [R[Math.floor(q * n / 4)][0] - R[0][0], R[Math.min(n - 1, Math.floor((q + 1) * n / 4))][0] - R[0][0]]);
+    return {score:Math.max(0, Math.round(100 - mAbs * 55)), mAbs, off, quarters, qt, t0:R[0][0], end:endD.reduce((s,d) => s+d, 0) / endD.length, mean, sd, tempo, absolute, R, A, a};
   }
   function feedback(res, ex) {
     const out = [], st = x => Math.abs(x).toFixed(1) + " semitone" + (Math.abs(x).toFixed(1) === "1.0" ? "" : "s");
@@ -466,18 +467,40 @@ var ZEMA = (function(){
     else if (r.ornRatio > 1.4) out.push("Ornaments: your voice moved around more than his. Hold the notes steadier where he does.");
     return out;
   }
+  // Honest feedback: specific things the app heard, each part replayable, no headline percentage.
+  // The numbers come from a pitch tracker and have not been checked against teachers' judgements, so they sit
+  // in a closed "Measurements" box as a rough guide. o.part(i) → attributes for a "hear this part" button.
+  function observe(r, o) {
+    o = o || {}; const who = o.who || "the reference", st = x => Math.abs(x).toFixed(1) + " semitone" + (Math.abs(x).toFixed(1) === "1.0" ? "" : "s");
+    const parts = (r.quarters || []).map((q, i) => ({i, q})).filter(x => Math.abs(x.q) >= 0.5).sort((a, b) => Math.abs(b.q) - Math.abs(a.q));
+    const fix = t => t.replace(/the reference's/g, who + "'s").replace(/the reference/g, who).replace(/\bhis\b/g, who + "'s").replace(/\bhim\b/g, who).replace(/\bhe\b/g, "the singer").replace(/\bHe\b/g, "The singer");
+    const other = detailFeedback(r).filter(t => !/^Part \d|follows the reference closely/.test(t)).map(fix);
+    const li = (txt, btn) => `<li style="margin:6px 0">${esc(txt)}${btn || ""}</li>`;
+    const btn = i => o.part ? ` <button class="btn ghost" ${o.part(i)} style="min-height:34px;padding:0 10px;font-size:14px;margin-left:4px">▶ Hear part ${i + 1}</button>` : "";
+    let notes = parts.slice(0, 3).map(x => li(`Part ${x.i + 1} of ${4}: about ${st(x.q)} too ${x.q > 0 ? "high" : "low"} compared with ${who}'s melody shape.`, btn(x.i))).join("");
+    if (!parts.length) notes += li(`The shape of your melody followed ${who} in all four parts of the line.`);
+    notes += other.slice(0, 3).map(t => li(t)).join("");
+    let trend = "";
+    if (o.prev != null && !r.err) { const d = r.overall - o.prev; trend = `<p style="margin:8px 0;font-weight:700;color:${d >= 4 ? "var(--green)" : "var(--ink)"}">${d >= 4 ? "▲ Closer than your best attempt on this line." : d > -4 ? "≈ About the same as your best attempt." : "Not as close as your best attempt. Listen again, then try."}</p>`; }
+    const bars = bar("Melody", r.score) + bar("Rhythm", r.rhythm) + bar("Ornaments", r.orn) + bar("Pitch level", r.key) + (r.wScore != null ? bar("Sound similarity", r.wScore) : "");
+    return `<div style="margin-top:12px"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1;font-size:17px">What the app heard</b><span class="ev" title="Automatic estimate">Estimate</span></div>
+      ${trend}<ol style="padding-left:22px;margin:8px 0">${notes}</ol>
+      ${plot(r).replace("the reference's key", who + "'s key").replace("> reference", "> " + who)}
+      <details style="margin:8px 0"><summary class="note" style="cursor:pointer">Measurements (rough guide)</summary><div style="padding:6px 0">${bars}</div>
+      <p class="note" style="margin:4px 0 0">These come from a pitch tracker. They have not been tested against teachers' judgements, so your teacher's ear comes first. Good singing can score low (an unusual but correct ornament, background noise) and the numbers say nothing about pronunciation.</p></details></div>`;
+  }
   const bar = (label, v) => `<div style="display:grid;grid-template-columns:96px minmax(0,1fr) 40px;gap:8px;align-items:center;margin:6px 0"><span class="note" style="color:var(--ink);font-weight:600">${label}</span><span style="height:10px;border-radius:99px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${v}%;background:${v >= 80 ? "var(--green)" : v >= 55 ? "var(--gold)" : "var(--red)"}"></i></span><b style="text-align:right;font-variant-numeric:tabular-nums">${v}</b></div>`;
   function wordsBox(w) {
     if (!w) return "";
-    const head = `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>Words</b><span class="ev">Experimental</span></div>`;
+    const head = `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b>Sound similarity</b><span class="ev">Experimental</span></div>`;
     if (w.err) return `<div class="card" style="background:var(--bg);margin:0 0 10px;padding:12px">${head}<p class="note" style="margin:6px 0 0">${esc(w.err)}</p></div>`;
-    if (w.ratio > 0.88) return `<div class="card" style="background:var(--bad);margin:0 0 10px;padding:12px">${head}<p style="margin:6px 0 0">These do not sound like the same words as his recording. Check you are singing the right chant, from the beginning.</p></div>`;
+    if (w.ratio > 0.88) return `<div class="card" style="background:var(--bad);margin:0 0 10px;padding:12px">${head}<p style="margin:6px 0 0">Your sounds were very different from his recording. Check you are singing the right chant, from the beginning. (This check is experimental and can be wrong.)</p></div>`;
     const flagged = new Set(w.spans.flatMap(s => s.words)), words = String(w.text || "").split(/\s+/).filter(Boolean);
     const textRow = words.length ? `<div style="font-size:24px;line-height:1.6;margin:8px 0">${words.map(x => flagged.has(x) ? `<span class="gz" style="color:var(--red);text-decoration:underline wavy;text-underline-offset:5px">${esc(x)}</span>` : `<span class="gz" style="color:var(--green)">${esc(x)}</span>`).join(" ")}</div>` : "";
     const fmt = s => s.a.toFixed(1) + "–" + s.b.toFixed(1) + " s";
     return `<div class="card" style="background:var(--bg);margin:0 0 10px;padding:12px">${head}${textRow}
       ${w.spans.length ? `<p style="margin:6px 0">Your sounds differed from his ${w.spans.length === 1 ? "in one place" : "in " + w.spans.length + " places"}. Listen to him there, then try again:</p>${w.spans.map(s => `<button class="btn ghost" data-pseg="${s.a},${s.b}" style="min-height:40px;margin:0 6px 6px 0">▶ ${s.words.length ? `<span class="gz">${esc(s.words.join(" "))}</span>` : fmt(s)}</button>`).join("")}` : `<p style="margin:6px 0;color:var(--green);font-weight:700">✓ Every part of your words matched his sounds.</p>`}
-      <p class="note" style="margin:6px 0 0">Compares the sounds of your words with his recording, ignoring melody and voice. It finds where you differ from him; it does not understand Ge'ez. ${words.length ? "Word positions are estimated, so a flag may fall on the word next to the real one." : "Add the Ge'ez words to the chant to see which word was flagged."}</p></div>`;
+      <p class="note" style="margin:6px 0 0">Compares the sounds of your voice with his recording, ignoring melody. It has not been tested on Ge'ez chant: it cannot tell whether you pronounced a word correctly, only where your sounds differ from his. ${words.length ? "Word positions are estimated, so a flag may fall on the word next to the real one." : "Add the Ge'ez words to the chant to see which word was flagged."}</p></div>`;
   }
   function playSeg(a, b) {
     if (!P.segUrl) return;
@@ -487,14 +510,13 @@ var ZEMA = (function(){
     const r = P.res; if (!r) return "";
     if (r.err) return `<div class="card" style="background:var(--bad);margin:12px 0 0">${esc(r.err)}</div>`;
     if (P.guess == null) return `<div class="card" style="margin:12px 0 0;background:var(--bg);border:2px solid var(--gold)"><b>Question yourself first.</b><p class="mute">How close do you think you were to him?</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-pg="90">Very close</button><button class="btn ghost" data-pg="70">Fairly close</button><button class="btn ghost" data-pg="45">Not close</button></div></div>`;
-    const band = v => v >= 80 ? 90 : v >= 58 ? 70 : 45, right = band(r.overall) === P.guess;
-    const h = (pHist()[lineId] || []).slice(-8), best = Math.max(...h.map(x => x.s));
-    return `<div style="margin-top:12px"><div style="display:flex;gap:14px;align-items:center"><div style="font-size:46px;font-weight:800;color:${r.overall >= 80 ? "var(--green)" : r.overall >= 58 ? "var(--gold)" : "var(--red)"}">${r.overall}</div><div><b>${r.overall >= 85 ? "Very close to him" : r.overall >= 70 ? "Close" : r.overall >= 55 ? "Getting there" : "Keep listening and trying"}</b><div class="note">${right ? "You judged yourself correctly." : "Your own judgement was " + (P.guess > band(r.overall) ? "too generous." : "too harsh.")}</div></div></div>
-      <div class="card" style="background:var(--bg);margin:10px 0;padding:12px">${bar("Melody", r.score)}${bar("Rhythm", r.rhythm)}${bar("Ornaments", r.orn)}${bar("Pitch level", r.key)}</div>
+    const band = v => v >= 80 ? 90 : v >= 58 ? 70 : 45, est = band(r.overall);
+    const h = (pHist()[lineId] || []).slice(-8), prev = h.length > 1 ? Math.max(...h.slice(0, -1).map(x => x.s)) : null;
+    return `<div style="margin-top:12px"><p class="note" style="margin:0">You said: <b>${P.guess === 90 ? "very close" : P.guess === 70 ? "fairly close" : "not close"}</b>. The app's rough estimate: <b>${est === 90 ? "very close" : est === 70 ? "fairly close" : "not close"}</b>. ${est === P.guess ? "You agree." : "Listen to both again and decide for yourself; the app can be wrong."}</p>
       ${wordsBox(r.words)}
-      ${plot(r)}<ul style="padding-left:20px;margin:10px 0">${detailFeedback(r).map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+      ${observe(r, {who:"him", prev, part:i => r.qt && P.segUrl ? `data-pseg="${(r.t0 + r.qt[i][0]).toFixed(2)},${(r.t0 + r.qt[i][1]).toFixed(2)}"` : ""})}
       ${window.__geezSendForReview && P.lastFile ? `<button class="btn red" data-psend="1" style="margin:4px 0 10px">Send this attempt to my priest for review</button>` : ""}
-      ${h.length > 1 ? `<div class="note">Your attempts on this chant: ${h.map(x => x.s).join(" → ")} · best ${best}</div>` : ""}</div>`;
+</div>`;
   }
   async function studentTry(file, rec) {
     P.busy = "Comparing you with him…"; P.res = null; P.guess = null; pDraw();
@@ -699,12 +721,10 @@ var ZEMA = (function(){
     const w = r.words, wLabel = !w ? "Not available" : w.err ? w.err : w.ratio > 0.88 ? "Different words" : w.spans.length ? w.spans.length + " place" + (w.spans.length > 1 ? "s" : "") + " differ" : "Match";
     const tips = detailFeedback(r).filter(t => !/follows the reference closely/.test(t)).slice(0, 3);
     if (w && !w.err && w.ratio <= 0.88 && w.spans.length) tips.unshift("Words: listen to the priest where your sounds differed (buttons below), then try again.");
-    return `<div style="display:grid;justify-items:center;text-align:center;gap:4px">${ring(r.match)}<b style="font-size:18px">${verdict(r.match)}</b>${h.length > 1 ? `<span class="note">Your tries on this chant: ${h.slice(-5).join(" → ")}%${h.length > 5 ? "" : ""} · best ${Math.max(...h)}%</span>` : ""}</div>
-      <div style="margin:16px 0 6px">${bar("Tone (melody)", r.score)}${bar("Rhythm", r.rhythm)}${bar("Ornaments", r.orn)}${bar("Pitch level", r.key)}${r.wScore != null ? bar("Words", r.wScore) : ""}</div>
-      ${w && !w.err && w.ratio <= 0.88 && w.spans.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${w.spans.map(s => `<button class="btn ghost" data-pseg="${s.a},${s.b}" style="min-height:38px;font-size:14px">▶ Priest: ${s.words.length ? `<span class="gz">${esc(s.words.join(" "))}</span>` : s.a.toFixed(1) + "–" + s.b.toFixed(1) + " s"}</button>`).join("")}</div>` : ""}
-      ${plot(r).split("reference").join("priest")}
-      ${tips.length ? `<ul style="padding-left:20px;margin:10px 0;text-align:left">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p style="margin:10px 0">Your singing follows the priest closely. Well done.</p>`}
-      <div class="note" style="margin-bottom:10px">Words: ${esc(wLabel)}. The words check is experimental.</div>
+    const prev = h.length > 1 ? Math.max(...h.slice(0, -1)) : null;
+    return `${w && !w.err && w.ratio <= 0.88 && w.spans.length ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${w.spans.map(s => `<button class="btn ghost" data-pseg="${s.a},${s.b}" style="min-height:38px;font-size:14px">▶ Priest: ${s.words.length ? `<span class="gz">${esc(s.words.join(" "))}</span>` : s.a.toFixed(1) + "–" + s.b.toFixed(1) + " s"}</button>`).join("")}</div>` : ""}
+      ${observe(r, {who:"the priest", prev, part:i => r.qt ? `data-pseg="${(r.t0 + r.qt[i][0]).toFixed(2)},${(r.t0 + r.qt[i][1]).toFixed(2)}"` : ""})}
+      <div class="note" style="margin-bottom:10px">Sound similarity (experimental, not a pronunciation check): ${esc(wLabel)}.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ghost" data-q="playpriest">${playing("priest") ? "■ Stop" : "▶ Priest"}</button><button class="btn ghost" data-q="playme">${playing("me") ? "■ Stop" : "▶ You"}</button></div>
       ${CA() ? (Q.sentFor === Q.res ? `<p style="text-align:center;margin:10px 0 0;color:var(--green);font-weight:700">✓ Sent to the priest. His feedback will appear on this chant.</p>` : `<button class="btn red wide" data-q="send" style="margin-top:10px" ${Q.sending ? "disabled" : ""}>${Q.sending ? "Sending…" : "Send to the priest for feedback"}</button>`) : shared() ? `<p class="note" style="text-align:center;margin-top:10px">To send attempts to the priest, open Messages once and choose your name.</p>` : ""}`;
   }
@@ -1038,12 +1058,7 @@ var ZEMA = (function(){
     return r;
   }
   const summary = r => ({match:r.match, melody:r.score, rhythm:r.rhythm, orn:r.orn, key:r.key, words:r.words && !r.words.err ? (r.words.ratio > 0.88 ? "different words" : r.words.spans.length ? r.words.spans.length + " place(s) differ" : "all matched") : ""});
-  function resultHTML(r) {
-    const tips = detailFeedback(r).filter(t => !/follows the reference closely/.test(t)).slice(0, 3);
-    return `<div style="display:grid;justify-items:center;text-align:center">${ring(r.match)}<b style="font-size:18px">${verdict(r.match)}</b></div>
-      <div style="margin:14px 0 6px">${bar("Tone (melody)", r.score)}${bar("Rhythm", r.rhythm)}${bar("Ornaments", r.orn)}${bar("Pitch level", r.key)}${r.wScore != null ? bar("Words", r.wScore) : ""}</div>
-      ${plot(r).split("reference").join("priest")}${tips.length ? `<ul style="padding-left:20px;margin:10px 0">${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}`;
-  }
+  function resultHTML(r) { return observe(r, {who:"the priest"}); }
   async function recordFile(seconds, onTick) { // live recording → File (stop with stopRecording)
     const pts = [];
     const out = await recordLive(seconds, (t, m) => { if (m != null) pts.push([t, m]); onTick && onTick(t, m); });
@@ -1057,6 +1072,6 @@ var ZEMA = (function(){
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
     _test: {yin, midi, compare, synthContour, EX, BASE},
-    _api: {esc, z, decC, trim, detailed, detailFeedback, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
+    _api: {esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

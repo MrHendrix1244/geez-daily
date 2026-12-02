@@ -258,7 +258,7 @@ main.feedmode .wrap{max-width:none;height:100%}
 @keyframes ttb{20%{transform:translate(-50%,-50%) scale(1.15);opacity:1}45%{transform:translate(-50%,-50%) scale(.95)}100%{transform:translate(-50%,-160%) scale(1.1);opacity:0}}
 .tt-pop{animation:ttp .35s ease-out}@keyframes ttp{40%{transform:scale(1.35)}}
 .tt-search{background:rgba(255,255,255,.14)!important;color:#fff!important;font-size:24px!important}
-@media(max-width:360px){header .chip[title=Hearts]{display:none}}
+
 /* home video feed */
 .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none;margin:0 -2px}
 .chips::-webkit-scrollbar{display:none}
@@ -379,7 +379,6 @@ details.topic{border:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
     <div class="brand gz">ግዕዝ</div>
     <button class="chip" data-profile="1" title="Day streak" style="border:0;cursor:pointer;color:var(--ink)"><span style="color:var(--gold)">✦</span><span id="sStreak">0</span></button>
     <button class="chip" data-profile="1" title="Total XP" style="color:var(--gold);border:0;cursor:pointer"><span id="sXp">0</span>&nbsp;XP</button>
-    <div class="chip" title="Hearts" style="color:var(--red)">♥ <span id="sHearts">5</span></div>
     <button id="msgBtn" class="chip" aria-label="Messages and reviews" style="border:0;cursor:pointer;position:relative;color:var(--ink)"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span id="msgBadge" hidden style="position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border-radius:99px;font-size:11px;font-weight:800;min-width:18px;height:18px;display:grid;place-items:center;padding:0 4px">0</span></button>
     <button id="meBtn" class="chip" data-profile="1" aria-label="Your profile" style="border:0;cursor:pointer;padding:0;width:32px;height:32px;justify-content:center;background:linear-gradient(135deg,var(--gold),var(--red));color:#fff;font-size:15px">👤</button>
   </header>
@@ -395,7 +394,7 @@ details.topic{border:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
 </div>
 <div id="sheet" hidden><div class="pane" id="pane"></div></div>
 <div id="lesson" hidden>
-  <div class="top"><button class="x" id="quit" aria-label="Quit lesson">✕</button><div class="bar"><i id="prog"></i></div><div class="combo" id="combo"></div><div class="chip" style="color:var(--red)">♥ <span id="lHearts">5</span></div></div>
+  <div class="top"><button class="x" id="quit" aria-label="Quit lesson">✕</button><div class="bar"><i id="prog"></i></div><div class="combo" id="combo"></div></div>
   <div id="q"><div class="inner" id="qi"></div></div>
   <div id="foot"><div class="inner"><div class="msg" id="fmsg"></div><div id="fdet" class="note"></div><button class="btn wide" id="check" disabled>Check</button></div></div>
 </div>

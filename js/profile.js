@@ -39,7 +39,7 @@ var PROFILE = (function(){
     return [
       ["✍", "First lesson", st.lessons >= 1, ""], ["🔥", "7-day streak", st.maxStreak >= 7, st.maxStreak + "/7"], ["☀", "30-day streak", st.maxStreak >= 30, st.maxStreak + "/30"],
       ["✦", "1,000 XP", st.xp >= 1000, st.xp + "/1000"], ["ቃ", "100 words", st.learned >= 100, st.learned + "/100"], ["⚡", "Challenger", chDays >= 7, chDays + "/7"],
-      ["♫", "Singer", ks.good >= 1, "score 80+"], ["🎼", "Cantor", ks.good >= 25, ks.good + "/25"], ["📖", "Reader", reading >= 5, reading + "/5 books"], ["🔖", "Collector", saved >= 10, saved + "/10"]
+      ["♫", "Singer", ks.lines >= 1, "sing a line"], ["🎼", "Cantor", ks.lines >= 50, ks.lines + "/50 lines"], ["📖", "Reader", reading >= 5, reading + "/5 books"], ["🔖", "Collector", saved >= 10, saved + "/10"]
     ];
   }
   function tile(x) {
@@ -51,8 +51,8 @@ var PROFILE = (function(){
     if (kind === "zema") {
       const H = get("geez-known-hist", {}), T = get("geez-known-titles", {});
       const rows = Object.entries(H).map(([k, a]) => [k, a, T[k]]).filter(r => r[2]).sort((a, b) => b[1][b[1].length - 1].t - a[1][a[1].length - 1].t);
-      if (!rows.length) return `<p class="mute" style="text-align:center;padding:30px 10px">Lines you sing in Zema → Known zemas appear here with your best score.</p>`;
-      return rows.map(([k, a, t]) => { const best = Math.max(...a.map(x => x.s)); return `<button class="pf-z" data-pfz="${esc(k)}"><span style="flex:1;min-width:0"><b class="gz" style="display:block">${esc(t.t)}</b><small class="mute">Line ${t.l} · ${a.length} attempt${a.length === 1 ? "" : "s"} · last ${a[a.length - 1].s}</small></span><b class="s" style="color:${best >= 80 ? "var(--green)" : best >= 58 ? "var(--gold)" : "var(--red)"}">${best}</b></button>`; }).join("");
+      if (!rows.length) return `<p class="mute" style="text-align:center;padding:30px 10px">Lines you sing in Zema → Known zemas appear here.</p>`;
+      return rows.map(([k, a, t]) => { const best = Math.max(...a.map(x => x.s)); return `<button class="pf-z" data-pfz="${esc(k)}"><span style="flex:1;min-width:0"><b class="gz" style="display:block">${esc(t.t)}</b><small class="mute">Line ${t.l} · ${a.length} attempt${a.length === 1 ? "" : "s"}</small></span><b class="s" style="color:var(--mute)">›</b></button>`; }).join("");
     }
     const src = get(kind === "saved" ? "geez-saved" : "geez-liked-meta", {}), likes = get("geez-likes", {});
     let list = Object.entries(src).map(([id, m]) => Object.assign({id}, m));

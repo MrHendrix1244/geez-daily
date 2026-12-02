@@ -71,7 +71,7 @@ function award(xp) {
   S.days = S.days || {}; S.days[t] = (S.days[t] || 0) + xp; const dk = Object.keys(S.days).sort(); if (dk.length > 90) dk.slice(0, dk.length - 90).forEach(k => delete S.days[k]);
   save(); stats();
 }
-function stats() { touchDay(); $("sXp").textContent = S.xp; $("sStreak").textContent = S.streak; $("sHearts").textContent = S.hearts; }
+function stats() { touchDay(); $("sXp").textContent = S.xp; $("sStreak").textContent = S.streak; }
 const INTERVALS = [0, 1, 3, 7, 16, 35];
 function srsMark(id, ok) { const r = S.srs[id] || {b:0, due:0}; r.b = ok ? Math.min(r.b + 1, 5) : 1; r.due = Date.now() + INTERVALS[r.b] * 864e5; S.srs[id] = r; }
 const ALL = (() => { const m = {}; D.units.forEach(u => u.items.forEach(i => m[i[0]] = i)); Object.values(D.themes).forEach(t => t.items.forEach(i => m[i[0]] = m[i[0]] || i)); return m; })();
@@ -307,12 +307,11 @@ function fidelLesson() {
 }
 function startLesson(l) {
   touchDay(); $("sheet").hidden = true;
-  if (S.hearts <= 0) { sheet(`<div class="ph">${ART("fast")}${closeBtn}</div><div class="bd"><h1>Out of hearts</h1><p>Hearts refill tomorrow. You can still read the Library, Calendar and Theology, or review texts.</p></div>`); return; }
   L = l; $("lesson").hidden = false; drawQ();
 }
 function drawQ() {
   const q = L.qs[L.i];
-  $("prog").style.width = (L.i / L.qs.length * 100) + "%"; $("lHearts").textContent = S.hearts; $("combo").textContent = L.combo >= 3 ? L.combo + "×" : "";
+  $("prog").style.width = (L.i / L.qs.length * 100) + "%"; $("combo").textContent = L.combo >= 3 ? L.combo + "×" : "";
   $("foot").className = ""; $("fmsg").textContent = ""; $("fdet").textContent = "";
   $("check").textContent = "Check"; $("check").disabled = true; L.answered = false; L.sel = null; L.built = [];
   let h = "";
@@ -334,7 +333,7 @@ function result(ok, q) {
   if (!L.fidel && q.type === "pairs") q.items.forEach(it => srsMark(it[0], true));
   if (ok) { L.ok++; L.combo++; L.best = Math.max(L.best, L.combo); $("foot").className = "ok"; $("fmsg").textContent = L.combo >= 3 ? L.combo + " in a row!" : ["Correct","ጥሩ! Good","Well done"][L.i % 3]; }
   else {
-    L.combo = 0; S.hearts = Math.max(0, S.hearts - 1); $("lHearts").textContent = S.hearts;
+    L.combo = 0;
     $("foot").className = "bad"; $("fmsg").textContent = "Correct answer:";
     $("fdet").textContent = q.dir === "fidel" ? q.item[0] + " = " + q.item[1] : q.item[0] + " · " + translit(q.item[0]) + " · " + q.item[1];
     if (!L.fidel) L.qs.push(q.type === "mc" ? mcQ(q.item, null, q.dir) : q);
@@ -342,7 +341,6 @@ function result(ok, q) {
   $("combo").textContent = L.combo >= 3 ? L.combo + "×" : "";
   save(); stats();
   $("check").textContent = "Continue"; $("check").disabled = false;
-  if (S.hearts <= 0 && !ok) { L.dead = true; $("check").textContent = "Out of hearts"; }
 }
 function checkQ() {
   const q = L.qs[L.i];

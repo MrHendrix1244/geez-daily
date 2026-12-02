@@ -101,15 +101,15 @@ var ZTRAIN = (function(){
   // ---------- progress summary for the Zema home ----------
   function progress() {
     const H = get("geez-known-hist", {}), lines = Object.keys(H).length, wk = Date.now() - 7 * 864e5;
-    let good = 0, week = 0, best = 0; Object.values(H).forEach(a => { const b = Math.max(...a.map(x => x.s)); if (b >= 80) good++; best = Math.max(best, b); week += a.filter(x => x.t >= wk).length; });
-    return {lines, good, week, best, modes:get("geez-modes-best", 0), signs:get("geez-signs-best", 0)};
+    let week = 0, tries = 0; Object.values(H).forEach(a => { tries += a.length; week += a.filter(x => x.t >= wk).length; });
+    return {lines, week, tries, modes:get("geez-modes-best", 0), signs:get("geez-signs-best", 0)};
   }
   function hub() {
     const p = progress(), stat = (n, l) => `<div style="flex:1;text-align:center"><div style="font-size:22px;font-weight:800">${n}</div><div class="note">${l}</div></div>`;
     const tile = (zt, icon, t, sub, col) => `<button data-zt="${zt}" style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;padding:14px;border-radius:18px;border:0;background:var(--card);color:var(--ink);cursor:pointer;min-height:112px"><span style="width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:${col};color:#fff;font-size:19px">${icon}</span><b style="font-size:15px">${t}</b><span class="note" style="font-size:12px;line-height:1.3">${sub}</span></button>`;
-    return `<div class="card" style="padding:12px 8px;display:flex">${stat(p.lines, "lines sung")}${stat(p.good, "lines ≥ 80")}${stat(p.week, "tries this week")}${stat(p.best || "–", "best score")}</div>
+    return `<div class="card" style="padding:12px 8px;display:flex">${stat(p.lines, "lines practised")}${stat(p.tries, "tries in all")}${stat(p.week, "tries this week")}</div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px">
-      ${tile("known", "♫", "Known zemas", "Echo, slow down and score against 1,610 recorded lines", "var(--gold)")}
+      ${tile("known", "♫", "Known zemas", "Echo, slow down and compare with 1,610 recorded lines", "var(--gold)")}
       ${tile("modes", "🎧", "Hear the modes", "Ge'ez, Ezil, Araray: compare and test your ear" + (p.modes ? ` · best ${p.modes}/10` : ""), "#6a3fb5")}
       ${tile("signs", "ፍ", "Yared's signs", "The ten signs and what they ask of the voice" + (p.signs ? ` · best ${p.signs}/8` : ""), "var(--red)")}
       ${tile("lab", "↗", "Pitch warm-ups", "Train your voice before singing", "#1f7a5a")}
