@@ -26,7 +26,7 @@ var HOME = (function(){
   }
   function feedList() {
     const day = Math.floor(Date.now() / 864e5);
-    let l = H.list.filter(v => (H.cat === "all" || v.cat === H.cat) && !(H.block.ids || []).includes(v.id) && !(v.channelId && (H.block.channels || []).includes(v.channelId)));
+    let l = H.list.filter(v => !(v.secs > 180) && (H.cat === "all" || v.cat === H.cat) && !(H.block.ids || []).includes(v.id) && !(v.channelId && (H.block.channels || []).includes(v.channelId)));
     if (H.cat === "all") { // newest first, lightly mixed each day so it doesn't always open on the same video
       l = l.map((v, i) => ({v, k:i + ((((day * 9301 + i * 49297) % 233280) / 233280) * 6)})).sort((a, b) => a.k - b.k).map(x => x.v);
     }
@@ -37,7 +37,7 @@ var HOME = (function(){
     let media;
     if (v.yt) {
       media = H.playing === v.id
-        ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.yt)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen class="tt-frame ${v.short ? "tall" : ""}"></iframe>`
+        ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.yt)}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=0" title="${esc(v.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen class="tt-frame ${v.vertical || /shorts/.test(v.link || "") ? "tall" : ""}"></iframe>`
         : `<button class="tt-poster" data-hplay="${esc(v.id)}" aria-label="Play ${esc(v.title)}"><span class="tt-bg" style="background-image:url('https://i.ytimg.com/vi/${esc(v.yt)}/hqdefault.jpg')"></span><img src="https://i.ytimg.com/vi/${esc(v.yt)}/hqdefault.jpg" alt="" loading="lazy" class="tt-img"><span class="tt-playbtn">▶</span></button>`;
     } else {
       const src = window.__mediaUrlNow ? window.__mediaUrlNow(v.url) : "", poster = v.poster && window.__mediaUrlNow ? window.__mediaUrlNow(v.poster) : "";
@@ -71,10 +71,10 @@ var HOME = (function(){
     return `<div class="tt-sheet"><div class="tt-sheet-box"><h3 style="margin:0 0 10px">Add a video</h3><div style="display:grid;gap:10px">
       <label>Title<input id="h_title" value="${esc(f.title)}" placeholder="e.g. Timket wereb, Gondar" style="${IN}"></label>
       <label>Type<select id="h_cat" style="${IN}">${CATS.slice(1).map(c => `<option value="${c[0]}" ${f.cat === c[0] ? "selected" : ""}>${c[1]}</option>`).join("")}</select></label>
-      <label>YouTube link<input id="h_link" value="${esc(f.link)}" placeholder="https://youtube.com/…" inputmode="url" style="${IN}"></label>
+      <label>YouTube link (a Short or a video under 3 minutes)<input id="h_link" value="${esc(f.link)}" placeholder="https://youtube.com/shorts/…" inputmode="url" style="${IN}"></label>
       <button class="btn" data-h="addlink" ${H.busy ? "disabled" : ""}>Add YouTube video</button>
       <label class="btn red" style="cursor:pointer;${H.busy ? "opacity:.5;pointer-events:none" : ""}">⇪ Upload a video from this phone<input type="file" accept="video/*" class="vh" data-hfile="1"></label>
-      ${H.busy ? `<p class="note" style="margin:0">${esc(H.busy)}</p>` : `<p class="note" style="margin:0">Uploads up to 50 MB (about 1 minute). Only add videos you recorded or may share.</p>`}
+      ${H.busy ? `<p class="note" style="margin:0">${esc(H.busy)}</p>` : `<p class="note" style="margin:0">Videos must be 3 minutes or less (uploads up to 50 MB). Only add videos you recorded or may share.</p>`}
       <button class="btn ghost" data-h="cancel">Close</button></div></div></div>`;
   }
   function menuSheet() {
@@ -116,7 +116,7 @@ var HOME = (function(){
     return new Promise(res => { try { const v = document.createElement("video"), url = URL.createObjectURL(file); let done = false; const fin = x => { if (done) return; done = true; URL.revokeObjectURL(url); res(x); };
       v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
       v.onloadeddata = () => { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch(e) { fin(null); } };
-      v.onseeked = () => { try { const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas"); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => fin(b ? {blob:new File([b], "poster.jpg", {type:"image/jpeg"}), w:v.videoWidth, h:v.videoHeight} : null), "image/jpeg", 0.8); } catch(e) { fin(null); } };
+      v.onseeked = () => { try { const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement("canvas"); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => fin({blob:b ? new File([b], "poster.jpg", {type:"image/jpeg"}) : null, w:v.videoWidth, h:v.videoHeight, secs:v.duration || 0}), "image/jpeg", 0.8); } catch(e) { fin(null); } };
       v.onerror = () => fin(null); setTimeout(() => fin(null), 8000); } catch(e) { res(null); } });
   }
   async function onClick(e) {
@@ -151,8 +151,10 @@ var HOME = (function(){
       if (file.size > 50 * 1024 * 1024) return flash("That video is " + Math.round(file.size / 1048576) + " MB; the limit is 50 MB");
       if (!H.assets || !H.assets.uploadMedia) return flash("Uploads need the database update (update-2)");
       H.busy = "Uploading… this can take a minute on mobile data."; draw();
-      try { const p = await posterOf(file), up = await H.assets.uploadMedia(file); let poster = ""; if (p) { try { poster = (await H.assets.uploadMedia(p.blob)).url; } catch(err) {} }
-        await save({url:up.url, mime:file.type || "video/mp4", poster, w:p ? p.w : 0, h:p ? p.h : 0}); }
+      try { const p = await posterOf(file);
+        if (p && p.secs > 180.5) { H.busy = ""; return flash("Videos must be 3 minutes or less (this one is " + Math.floor(p.secs / 60) + ":" + String(Math.round(p.secs % 60)).padStart(2, "0") + "). Trim it in Photos → Edit."); }
+        const up = await H.assets.uploadMedia(file); let poster = ""; if (p && p.blob) { try { poster = (await H.assets.uploadMedia(p.blob)).url; } catch(err) {} }
+        await save({url:up.url, mime:file.type || "video/mp4", poster, w:p ? p.w : 0, h:p ? p.h : 0, secs:p ? Math.round(p.secs) : 0, vertical:p ? p.h > p.w : false}); }
       catch(err) { H.busy = ""; flash("Upload failed: " + ((err && (err.message || err.code)) || "error")); }
     }
   }

@@ -1,5 +1,5 @@
 // Collects Ethiopian Orthodox Tewahedo videos from YouTube (official Data API) into the app's feed.
-// Runs on GitHub Actions every 6 hours. Only stores the video id and details; videos play through YouTube's embedded player.
+// Short videos only (3 minutes or less), like TikTok. Runs on GitHub Actions every 6 hours. Only stores the video id and details; videos play through YouTube's embedded player.
 // Needs: YT_API_KEY (YouTube Data API v3 key), SUPABASE_URL, SUPABASE_SECRET_KEY (Supabase secret/service key).
 // Quota: each search costs 100 of YouTube's 10,000 free daily units; one run uses about 800.
 
@@ -28,6 +28,9 @@ export function isEotc(v) {
   const cat = classify(text);
   return (cat === "mezmur" || cat === "teaching") ? STRONG.test(text) : ORTHODOX.test(text);
 }
+export const MAX_SECONDS = 180;
+export const secondsOf = iso => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(String(iso || "")) || []; return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0); };
+export const keepLength = secs => secs > 0 && secs <= MAX_SECONDS; // live streams and unknown lengths (0) are dropped
 const decode = s => String(s || "").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
 
 async function yt(path, params) {
@@ -48,27 +51,28 @@ async function sb(path, opts) {
   return t ? JSON.parse(t) : null;
 }
 
-async function main() {
+export async function main() {
   if (!YT_API_KEY || !SUPABASE_URL || !SUPABASE_SECRET_KEY) { console.log("Missing YT_API_KEY, SUPABASE_URL or SUPABASE_SECRET_KEY; nothing to do."); return; }
   const block = ((await sb("docs?col=eq.config&id=eq.video-block&select=data"))[0] || {data:{}}).data || {};
   const blockedIds = new Set(block.ids || []), blockedCh = new Set(block.channels || []);
   const half = Math.floor(Date.now() / (6 * 3600e3)) % 2, picks = QUERIES.filter((_, i) => i % 2 === half);
   const found = new Map();
   for (const [i, q] of picks.entries()) {
-    const res = await yt("search", {part:"snippet", q, type:"video", maxResults:25, videoEmbeddable:"true", videoSyndicated:"true", safeSearch:"strict", order:i % 2 ? "date" : "relevance"});
+    const res = await yt("search", {part:"snippet", q, type:"video", maxResults:50, videoDuration:"short", videoEmbeddable:"true", videoSyndicated:"true", safeSearch:"strict", order:i % 2 ? "date" : "relevance"});
     for (const it of res.items || []) {
       const s = it.snippet || {}, id = it.id && it.id.videoId; if (!id) continue;
       found.set(id, {id, title:decode(s.title), description:decode(s.description), channel:decode(s.channelTitle), channelId:s.channelId, published:s.publishedAt});
     }
   }
-  const list = [...found.values()].filter(v => !blockedIds.has(v.id) && !blockedCh.has(v.channelId) && isEotc(v));
-  // durations, to mark short vertical-style videos
-  for (let i = 0; i < list.length; i += 50) {
-    const d = await yt("videos", {part:"contentDetails", id:list.slice(i, i + 50).map(v => v.id).join(",")});
-    for (const it of d.items || []) { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(it.contentDetails.duration) || []; const v = list.find(x => x.id === it.id); if (v) v.secs = (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0); }
+  const candidates = [...found.values()].filter(v => !blockedIds.has(v.id) && !blockedCh.has(v.channelId) && isEotc(v));
+  // exact length and shape: keep 3 minutes or less; note vertical (phone-shaped) videos
+  for (let i = 0; i < candidates.length; i += 50) {
+    const d = await yt("videos", {part:"contentDetails,player", maxWidth:360, id:candidates.slice(i, i + 50).map(v => v.id).join(",")});
+    for (const it of d.items || []) { const v = candidates.find(x => x.id === it.id); if (!v) continue; v.secs = secondsOf(it.contentDetails.duration); const p = it.player || {}; v.vertical = +p.embedHeight > +p.embedWidth; }
   }
-  const rows = list.map(v => ({col:"videos", id:"yt_" + v.id, owner:null, data:{title:v.title.slice(0, 160), cat:classify([v.title, v.description, v.channel].join(" ")), yt:v.id, channel:v.channel.slice(0, 80), channelId:v.channelId, published:v.published, created:Date.parse(v.published) || Date.now(), secs:v.secs || 0, short:(v.secs || 0) > 0 && v.secs <= 60, auto:true}}));
-  console.log(`Searched ${picks.length} queries, found ${found.size} videos, kept ${rows.length} as EOTC.`);
+  const list = candidates.filter(v => keepLength(v.secs));
+  const rows = list.map(v => ({col:"videos", id:"yt_" + v.id, owner:null, data:{title:v.title.slice(0, 160), cat:classify([v.title, v.description, v.channel].join(" ")), yt:v.id, channel:v.channel.slice(0, 80), channelId:v.channelId, published:v.published, created:Date.parse(v.published) || Date.now(), secs:v.secs, short:true, vertical:!!v.vertical, auto:true}}));
+  console.log(`Searched ${picks.length} queries, found ${found.size} videos, ${candidates.length} EOTC, kept ${rows.length} of 3 minutes or less (${rows.filter(r => r.data.vertical).length} vertical).`);
   if (DRY_RUN) { rows.slice(0, 40).forEach(r => console.log(r.data.cat.padEnd(9), r.data.channel, "|", r.data.title)); return; }
   if (rows.length) await sb("docs?on_conflict=col,id", {method:"POST", headers:{Prefer:"resolution=ignore-duplicates,return=minimal"}, body:JSON.stringify(rows)});
   console.log("Saved (existing videos were left unchanged).");
