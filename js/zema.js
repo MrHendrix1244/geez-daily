@@ -731,7 +731,7 @@ var ZEMA = (function(){
     const S = window.SOCIAL, priest = S && S.isPriest(), tc = S ? S.teachCount() : 0;
     const teachCard = `<button class="card qcard" data-goteach="1" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--green);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--green);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">${priest ? "✣" : "♪"}</span><span style="flex:1"><b style="font-size:18px">${priest ? "Priest dashboard" : "Learn with a priest"}</b><br><span class="note">${priest ? "Students, requests, classes, lessons and feedback" : "Find a priest, get lessons and voice feedback"}</span></span><span class="tcount" ${tc ? "" : "hidden"} style="background:var(--red);color:#fff;border-radius:99px;padding:2px 9px;font-weight:800">${tc}</span><span style="color:var(--mute);font-size:22px">›</span></button>`;
     const knownCard = `<button class="card qcard" data-zt="known" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--gold);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--gold);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">♫</span><span style="flex:1"><b style="font-size:18px">Known zemas</b><br><span class="note">Practise against recorded Misbak, Kidan, Se'atat, Holy Week and Aquaquam</span></span><span style="color:var(--mute);font-size:22px">›</span></button>`;
-    return knownCard + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+    return (window.ZTRAIN ? `<h2 style="margin:4px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   function qClick(t) {
     const d = t.dataset;
@@ -927,8 +927,8 @@ var ZEMA = (function(){
   function view() {
     if (z.sub === "practice") return vPractice();
     if (z.sub === "known" && window.ZKNOWN) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button>` + ZKNOWN.view();
-    const names = {priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
-    let b = z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
+    const names = {modes:"Hear the modes", signs:"Yared's signs", priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
+    let b = z.sub === "modes" && window.ZTRAIN ? ZTRAIN.vModes() : z.sub === "signs" && window.ZTRAIN ? ZTRAIN.vSigns() : z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
     const micNote = hasMic() ? "" : z.micBlocked ? micHelp() : `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>This browser can't record live.</b><p class="mute" style="margin:0">Record in the Voice Memos app, then use <b>Upload</b>; the app analyses the file. Recording live works in Safari on iPhone and in Chrome.</p></div>`;
     return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button><h2 style="margin:8px 0 12px">${names[z.sub] || ""}</h2>${(z.sub === "lab" || z.sub === "refs" || z.sub === "priest" || ((z.sub === "lib" || z.sub === "wereb") && L2.line)) ? micNote : ""}${b}`;
   }
@@ -944,13 +944,15 @@ var ZEMA = (function(){
   // quiet earpiece or stay paused. play() is called synchronously inside the tap, as iPhone requires.
   let curEl = null, curKey = "";
   const urlFor = (() => { const m = new WeakMap(); return b => { if (!m.has(b)) m.set(b, URL.createObjectURL(b)); return m.get(b); }; })();
-  function playSrc(src, key, from, to) {
-    stopPlay();
+  function playSrc(src, key, from, to, opts) { // opts: {rate (0.5–1, pitch kept), onEnd()}
+    stopPlay(); opts = opts || {};
     try { if (navigator.audioSession && !live) navigator.audioSession.type = "playback"; } catch(e) {}
     const el = new Audio(); el.preload = "auto"; el.setAttribute("playsinline", ""); el.src = src; curEl = el; curKey = key || "";
-    if (from != null) el.addEventListener("loadedmetadata", () => { try { el.currentTime = from; } catch(e) {} }, {once:true});
-    el.addEventListener("timeupdate", () => { if (to != null && el.currentTime >= to) stopPlay(); });
-    el.addEventListener("ended", () => { if (curEl === el) stopPlay(); });
+    if (opts.rate && opts.rate !== 1) { el.playbackRate = opts.rate; el.defaultPlaybackRate = opts.rate; try { el.preservesPitch = true; el.webkitPreservesPitch = true; } catch(e) {} }
+    if (from != null) el.addEventListener("loadedmetadata", () => { try { el.currentTime = from; } catch(e) {} if (opts.rate) el.playbackRate = opts.rate; }, {once:true});
+    const fin = () => { if (curEl !== el) return; stopPlay(); if (opts.onEnd) opts.onEnd(); };
+    el.addEventListener("timeupdate", () => { if (to != null && el.currentTime >= to) fin(); });
+    el.addEventListener("ended", fin);
     const p = el.play(); draw();
     return Promise.resolve(p).catch(e => { if (curEl === el) { curEl = null; curKey = ""; Q.msg = "Could not play the recording (" + ((e && (e.name || e.message)) || "error") + "). Check the volume and that the phone is not on silent, then try again."; draw(); } throw e; });
   }
@@ -983,9 +985,10 @@ var ZEMA = (function(){
   function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
 
   function onClick(e) {
-    const t = e.target.closest("[data-zk],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    const t = e.target.closest("[data-zm],[data-zk],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zs],[data-zp],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
     if (z.sub === "practice" && (qClick(t) || fbClick(t))) return;
     if (z.sub === "known" && window.ZKNOWN && ZKNOWN.click(t)) return;
+    if ((z.sub === "modes" || z.sub === "signs") && window.ZTRAIN && ZTRAIN.click(t)) return;
     if (priestClick(t)) return;
     if (libClick(t)) return;
     const d = t.dataset;
