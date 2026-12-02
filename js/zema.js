@@ -1072,6 +1072,6 @@ var ZEMA = (function(){
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
     _test: {yin, midi, compare, synthContour, EX, BASE},
-    _api: {esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
+    _api: {curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

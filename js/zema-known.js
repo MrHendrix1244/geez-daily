@@ -3,8 +3,11 @@
 // and melody lines (pitch contours) measured from the recordings with the same detector used on your voice, so scores
 // compare like with like. Data: data/zema/index.json, <cat>.json (titles, phrases), <cat>-<n>.json (contours).
 var ZKNOWN = (function(){
-  const K = {idx:null, cats:{}, chunks:{}, cat:null, g:0, i:0, ph:0, busy:"", msg:"", res:null, rec:false, load:"", rate:1, loop:false, echo:false, blob:null, tok:0};
-  try { const o = JSON.parse(localStorage.getItem("geez-known-opts") || "{}"); if (o.rate) K.rate = o.rate; } catch(e) {}
+  const K = {idx:null, cats:{}, chunks:{}, cat:null, g:0, i:0, ph:0, busy:"", msg:"", res:null, rec:false, load:"", rate:1, rep:0, gap:2, ab:null, echo:false, blob:null, tok:0, drill:false};
+  try { const o = JSON.parse(localStorage.getItem("geez-known-opts") || "{}"); if (o.rate) K.rate = o.rate; if (o.rep != null) K.rep = o.rep; if (o.gap) K.gap = o.gap; } catch(e) {}
+  const saveOpts = () => { try { localStorage.setItem("geez-known-opts", JSON.stringify({rate:K.rate, rep:K.rep, gap:K.gap})); } catch(e) {} };
+  const POS = () => { try { return JSON.parse(localStorage.getItem("geez-known-pos") || "{}"); } catch(e) { return {}; } };
+  const savePos = (u, t) => { try { const p = POS(); if (t > 5) p[u] = Math.round(t); else delete p[u]; const k = Object.keys(p); if (k.length > 60) delete p[k[0]]; localStorage.setItem("geez-known-pos", JSON.stringify(p)); } catch(e) {} };
   try { Object.assign(K, JSON.parse(localStorage.getItem("geez-known-sel") || "{}")); } catch(e) {}
   const A = () => ZEMA._api, esc = s => A().esc(s);
   const save = () => { try { localStorage.setItem("geez-known-sel", JSON.stringify({cat:K.cat, g:K.g, i:K.i, ph:K.ph})); } catch(e) {} };
@@ -52,7 +55,8 @@ var ZKNOWN = (function(){
     const v = c.map(p => p[1]).filter(x => x != null); if (v.length < 2) return "";
     const lo = Math.min(...v) - 1, hi = Math.max(...v) + 1, T = c[c.length - 1][0] || 1;
     let d = "", pen = false; c.forEach(p => { if (p[1] == null) { pen = false; return; } d += (pen ? "L" : "M") + (p[0] / T * 600).toFixed(1) + "," + (95 - (p[1] - lo) / (hi - lo) * 90).toFixed(1); pen = true; });
-    return `<svg viewBox="0 0 600 100" preserveAspectRatio="none" style="width:100%;height:70px;background:var(--bg);border-radius:10px;margin:8px 0"><path d="${d}" fill="none" stroke="var(--gold)" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+    const ab = K.ab && K.ab.key === K.refFor2 ? `<rect x="${(K.ab.a * 600).toFixed(1)}" y="0" width="${((K.ab.b - K.ab.a) * 600).toFixed(1)}" height="100" fill="var(--gold)" opacity=".18"/>` : "";
+    return `<svg viewBox="0 0 600 100" preserveAspectRatio="none" style="width:100%;height:70px;background:var(--bg);border-radius:10px;margin:8px 0">${ab}<path d="${d}" fill="none" stroke="var(--gold)" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
   }
 
   function view() {
@@ -74,15 +78,18 @@ var ZKNOWN = (function(){
     h += `<div class="card qcard"><div class="gz" style="font-size:19px;font-weight:700;line-height:1.4">${esc(it.title)}</div><div class="note">${esc(it.g)} · ${it.dur >= 299 ? "over 5 min · lines from the first 5 min" : mmss(it.dur)} · ${it.ph.length} line${it.ph.length === 1 ? "" : "s"}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px">${it.ph.map((p, k) => { const s = (H[it.url + "#" + k] || []); const n = s.length; return `<button data-zk="ph" data-v="${k}" style="padding:8px 10px;border-radius:10px;border:2px solid ${k === K.ph ? "var(--red)" : "var(--line)"};background:${k === K.ph ? "var(--bg)" : "var(--card)"};color:var(--ink);cursor:pointer;font-weight:700;min-width:58px">Line ${k + 1}<br><span class="note" style="font-weight:500">${n ? "✓ " + n + "×" : mmss(p[0])}</span></button>`; }).join("")}</div>
       <div id="zk_ref">${K.refHtml && K.refFor === hkey(it) ? K.refHtml : ""}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn" data-zk="listen">${A().playing("zk") ? "■ Stop" : "▶ Listen to line " + (K.ph + 1)}</button><button class="btn ghost" data-zk="whole">${A().playing("zkall") ? "■ Stop" : "▶ Whole chant"}</button></div>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px"><span class="note">Speed</span>${[[1, "1×"], [0.75, "¾×"], [0.6, "0.6×"]].map(r => `<button class="chip ${K.rate === r[0] ? "on" : ""}" data-zk="rate" data-v="${r[0]}" style="cursor:pointer">${r[1]}</button>`).join("")}<button class="chip ${K.loop ? "on" : ""}" data-zk="loop" style="cursor:pointer;margin-left:6px">🔁 Loop${K.loop ? " on" : ""}</button></div>
-      <p class="note" style="margin:4px 0 0">Slow it down to hear every turn of the melody; the pitch stays the same. Loop repeats the line until you stop it.</p>
+      ${abControls(it)}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost" data-zk="prev" ${K.ph ? "" : "disabled"} aria-label="Previous line" style="min-width:48px">‹</button><button class="btn" data-zk="listen" style="flex:1">${A().playing("zk") ? "■ Stop" : "▶ " + (abOn(it) ? "Play the marked part" : "Listen to line " + (K.ph + 1))}</button><button class="btn ghost" data-zk="next" ${K.ph < it.ph.length - 1 ? "" : "disabled"} aria-label="Next line" style="min-width:48px">›</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${A().playing("zkall") ? `<button class="btn ghost" data-zk="whole">■ Stop</button><button class="btn ghost" data-zk="back5">↺ 5 s</button>` : `<button class="btn ghost" data-zk="whole">▶ Whole chant${POS()[it.url] ? " from " + mmss(POS()[it.url]) : ""}</button>${POS()[it.url] ? `<button class="btn ghost" data-zk="restart">Start over</button>` : ""}`}</div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px"><span class="note" style="min-width:50px">Speed</span>${[[1, "1×"], [0.9, "0.9×"], [0.75, "¾×"], [0.6, "0.6×"], [0.5, "½×"]].map(r => `<button class="chip ${K.rate === r[0] ? "on" : ""}" data-zk="rate" data-v="${r[0]}" style="cursor:pointer">${r[1]}</button>`).join("")}</div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="note" style="min-width:50px">Repeat</span>${[[0, "Once"], [3, "3×"], [5, "5×"], [-1, "∞"]].map(r => `<button class="chip ${K.rep === r[0] ? "on" : ""}" data-zk="rep" data-v="${r[0]}" style="cursor:pointer">${r[1]}</button>`).join("")}${K.rep ? `<span class="note" style="margin-left:6px">pause</span>${[1, 2, 4].map(g => `<button class="chip ${K.gap === g ? "on" : ""}" data-zk="gap" data-v="${g}" style="cursor:pointer">${g} s</button>`).join("")}` : ""}</div>
+      <p class="note" style="margin:4px 0 0">Slow it down to hear every turn; the pitch stays the same. Repeat with a pause gives you time to sing along in your head.</p>
       <p class="note" style="margin:10px 0 0">Line ${K.ph + 1}: ${mmss(it.o + it.ph[K.ph][0])}–${mmss(it.o + it.ph[K.ph][1])} of the recording. Audio streams from <a href="${esc(C.page)}" target="_blank" rel="noopener">ethiopianorthodox.org</a>; you need a connection to listen.</p></div>`;
-    if (!K.refHtml || K.refFor !== hkey(it)) setTimeout(() => { const key = hkey(it); phraseRef(it, K.ph).then(c => { K.refFor = key; K.refHtml = refPlot(c); const el = document.getElementById("zk_ref"); if (el && hkey(item() || {}) === key) el.innerHTML = K.refHtml; }).catch(() => {}); }, 0);
+    if (!K.refHtml || K.refFor !== hkey(it)) setTimeout(() => { const key = hkey(it); phraseRef(it, K.ph).then(c => { K.refFor = key; K.refFor2 = key; K.refHtml = refPlot(c); K.refC = c; const el = document.getElementById("zk_ref"); if (el && hkey(item() || {}) === key) el.innerHTML = K.refHtml; }).catch(() => {}); }, 0);
     const micOk = A().hasMic();
     h += `<div class="card qcard"><b style="font-size:17px">Sing line ${K.ph + 1}</b><p class="mute" style="margin:6px 0 12px">Listen first. Then sing the same line in your own key; the key is allowed for. <b>Echo</b> works like learning from a teacher: the line plays${K.rate !== 1 ? " (at " + K.rate + "×)" : ""}, then the app records you singing it back.</p>${K.echo === "playing" && A().playing("zk") ? `<div class="note" style="margin-bottom:8px">🔊 Listen… recording starts when the line ends.</div>` : ""}
       ${K.rec ? `<div style="display:flex;align-items:center;gap:10px"><button class="btn red" data-zk="stop">■ Stop</button><span id="zk_live" class="note">Listening…</span></div><svg viewBox="0 0 600 120" preserveAspectRatio="none" style="width:100%;height:90px;background:var(--bg);border-radius:10px;margin-top:8px"><polyline id="zk_pl" fill="none" stroke="var(--red)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`
-        : `<div style="display:flex;gap:8px;flex-wrap:wrap">${micOk ? `<button class="btn" data-zk="echo" ${K.busy ? "disabled" : ""} title="Plays the line, then records you straight after">🗣 Echo: hear it, sing it</button><button class="btn red" data-zk="rec" ${K.busy ? "disabled" : ""}>● Record</button>` : ""}<label class="btn ghost" style="cursor:pointer">Upload a recording<input type="file" accept="audio/*" data-zkfile="1" hidden></label></div>${micOk ? "" : A().micHelp()}`}
+        : `<div style="display:flex;gap:8px;flex-wrap:wrap">${micOk ? `<button class="btn" data-zk="echo" ${K.busy ? "disabled" : ""} title="Plays the line, then records you straight after">🗣 Echo: hear it, sing it</button><button class="btn ghost" data-zk="drill" ${K.busy ? "disabled" : ""} title="Listen, sing, then hear the recording and yourself">🔁 Drill</button><button class="btn red" data-zk="rec" ${K.busy ? "disabled" : ""}>● Record</button>` : ""}<label class="btn ghost" style="cursor:pointer">Upload a recording<input type="file" accept="audio/*" data-zkfile="1" hidden></label></div>${micOk ? "" : A().micHelp()}`}
       ${K.busy ? `<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><span class="qspin"></span>${esc(K.busy)}</div>` : ""}${result(it)}</div>`;
     h += `<p class="note">Recordings © ethiopianorthodox.org, used for personal practice and linked to their pages; they are not copied into this app. Only melody lines measured from them are stored. Titles are as given on the site.</p>`;
     return h;
@@ -104,6 +111,7 @@ var ZKNOWN = (function(){
       K.res = r;
     } catch(e) { K.res = {zkey:key, err:"Could not load this chant's melody (" + ((e && e.message) || "error") + ")."}; }
     K.busy = ""; redraw();
+    if (K.drill) { K.drill = false; if (K.res && !K.res.err && K.blob) setTimeout(() => compareBack(it), 600); }
   }
   async function record() {
     const it = item(); if (!it) return; A().stopPlay();
@@ -114,31 +122,76 @@ var ZKNOWN = (function(){
       K.rec = false; K.blob = out.blob || null; K.busy = "Comparing with the recording…"; redraw(); await score(out.contour);
     } catch(e) { K.rec = false; A().micFail(e); K.busy = ""; redraw(); }
   }
-  function listenLine(it) {
-    const tok = ++K.tok, ph = K.ph;
-    A().playSrc(it.url, "zk", it.o + it.ph[ph][0], it.o + it.ph[ph][1] + 0.3, {rate:K.rate, onEnd:() => { if (K.loop && tok === K.tok && K.ph === ph) setTimeout(() => { if (K.loop && tok === K.tok && K.ph === ph) listenLine(it); }, 900); }}).catch(() => {});
+  const abOn = it => !!(K.ab && K.ab.key === hkey(it) && K.ab.b > K.ab.a);
+  function abControls(it) {
+    const on = abOn(it), v = on ? K.ab : {a:0, b:1};
+    return `<details ${on ? "open" : ""} style="margin:2px 0 4px"><summary class="note" style="cursor:pointer">✂ Mark a part to drill (A–B)${on ? " · on" : ""}</summary>
+      <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;margin-top:6px"><span class="note">From</span><input type="range" min="0" max="100" value="${Math.round(v.a * 100)}" data-zkab="a" aria-label="Start of the part"><span class="note">To</span><input type="range" min="0" max="100" value="${Math.round(v.b * 100)}" data-zkab="b" aria-label="End of the part"></div>
+      ${on ? `<button class="btn ghost" data-zk="abclear" style="min-height:36px;margin-top:6px">Clear the mark</button>` : `<p class="note" style="margin:4px 0 0">Move the sliders; the marked part is shaded on the melody line and Play repeats just that part.</p>`}</details>`;
   }
+  function seg(it) {
+    const [t0, t1] = it.ph[K.ph], L = t1 - t0;
+    return abOn(it) ? [it.o + t0 + K.ab.a * L, it.o + t0 + K.ab.b * L + 0.15] : [it.o + t0, it.o + t1 + 0.3];
+  }
+  function media(it, what) {
+    if (!("mediaSession" in navigator)) return;
+    try {
+      const cat = ((K.idx && K.idx.cats.find(c => c.cat === K.cat)) || {}).name || "Zema";
+      navigator.mediaSession.metadata = new MediaMetadata({title:it.title + (what ? " · " + what : ""), artist:"ethiopianorthodox.org", album:cat, artwork:[{src:"icons/icon-192.png", sizes:"192x192", type:"image/png"}]});
+      if (!media.set) { media.set = true; const h = (n, f) => { try { navigator.mediaSession.setActionHandler(n, f); } catch(e) {} };
+        h("play", () => { const x = item(); if (x) listenLine(x); }); h("pause", () => { K.tok++; A().stopPlay(); });
+        h("previoustrack", () => { const x = item(); if (x && K.ph > 0) { K.ph--; K.res = null; save(); listenLine(x); } });
+        h("nexttrack", () => { const x = item(); if (x && K.ph < x.ph.length - 1) { K.ph++; K.res = null; save(); listenLine(x); } });
+        h("seekbackward", () => back(5)); }
+    } catch(e) {}
+  }
+  function back(sec) { const el = A().curAudio && A().curAudio(); if (el) try { el.currentTime = Math.max(0, el.currentTime - sec); } catch(e) {} }
+  function listenLine(it, left) {
+    const tok = ++K.tok, ph = K.ph, [a, b] = seg(it); if (left == null) left = K.rep === -1 ? Infinity : Math.max(1, K.rep);
+    media(it, "line " + (ph + 1));
+    A().playSrc(it.url, "zk", a, b, {rate:K.rate, onEnd:() => { if (left > 1 && tok === K.tok && K.ph === ph) setTimeout(() => { if (tok === K.tok && K.ph === ph) listenLine(it, left - 1); }, K.gap * 1000); }}).catch(() => {});
+  }
+  function whole(it, from) {
+    media(it, "whole chant");
+    A().playSrc(it.url, "zkall", from || 0, null, {rate:K.rate, onEnd:() => savePos(it.url, 0)}).then(() => {
+      const el = A().curAudio(); if (!el) return; let last = 0;
+      el.addEventListener("timeupdate", () => { if (Date.now() - last > 3000) { last = Date.now(); savePos(it.url, el.currentTime); } });
+      el.addEventListener("pause", () => savePos(it.url, el.ended ? 0 : el.currentTime));
+    }).catch(() => {});
+  }
+  // guided drill: the line plays, you sing it back, then you hear the recording and yourself one after the other
+  function compareBack(it) { const tok = ++K.tok, [a, b] = seg(it); A().playSrc(it.url, "zkcmp", a, b, {onEnd:() => { if (tok === K.tok && K.blob) setTimeout(() => { if (tok === K.tok) A().playSrc(URL.createObjectURL(K.blob), "zkme2").catch(() => {}); }, 500); }}).catch(() => {}); }
   function click(t) {
     const d = t.dataset; if (d.zk == null) return false;
     const it = item(), a = d.zk;
     if (a === "cat") { A().stopPlay(); K.cat = d.v; K.g = 0; K.i = 0; K.ph = 0; K.res = null; K.msg = ""; save(); redraw(); }
     else if (a === "today") { K.g = +d.g; K.i = +d.i; K.ph = 0; K.res = null; save(); redraw(); }
-    else if (a === "ph") { A().stopPlay(); K.ph = +d.v; K.res = null; save(); redraw(); }
+    else if (a === "ph") { K.tok++; A().stopPlay(); K.ph = +d.v; K.res = null; K.ab = null; save(); redraw(); }
     else if (a === "part" && it) { const ph = it.ph[K.ph], t0 = it.o + ph[0] + Math.max(0, +d.a - 0.4), t1 = Math.min(it.o + ph[1] + 0.3, it.o + ph[0] + +d.b + 0.4); K.tok++; A().playSrc(it.url, "zkpart", t0, t1, {rate:K.rate}).catch(() => {}); }
-    else if (a === "next" && it) { K.ph = Math.min(it.ph.length - 1, K.ph + 1); K.res = null; save(); redraw(); }
+    else if (a === "next" && it) { K.tok++; A().stopPlay(); K.ph = Math.min(it.ph.length - 1, K.ph + 1); K.res = null; K.ab = null; save(); redraw(); }
     else if (a === "listen" && it) { if (A().playing("zk")) { K.tok++; A().stopPlay(); } else listenLine(it); }
-    else if (a === "rate") { K.rate = +d.v; try { localStorage.setItem("geez-known-opts", JSON.stringify({rate:K.rate})); } catch(e) {} if (A().playing("zk") && it) listenLine(it); else redraw(); }
-    else if (a === "loop") { K.loop = !K.loop; if (!K.loop) K.tok++; redraw(); }
+    else if (a === "prev" && it && K.ph > 0) { K.tok++; A().stopPlay(); K.ph--; K.res = null; K.ab = null; save(); redraw(); }
+    else if (a === "back5") back(5);
+    else if (a === "restart" && it) { savePos(it.url, 0); whole(it, 0); }
+    else if (a === "abclear") { K.ab = null; K.refHtml = K.refC ? refPlot(K.refC) : K.refHtml; redraw(); }
+    else if (a === "rate") { K.rate = +d.v; saveOpts(); if (A().playing("zk") && it) listenLine(it); else { const el = A().curAudio(); if (el && A().playing("zkall")) el.playbackRate = K.rate; redraw(); } }
+    else if (a === "rep") { K.rep = +d.v; saveOpts(); if (!K.rep) K.tok++; redraw(); }
+    else if (a === "gap") { K.gap = +d.v; saveOpts(); redraw(); }
+    else if (a === "drill" && it) { if (A().isLive()) return true; K.drill = true; K.lastMode = "echo"; K.echo = "playing"; K.res = null; const tok = ++K.tok, [s0, s1] = seg(it); redraw();
+      A().playSrc(it.url, "zk", s0, s1, {rate:K.rate, onEnd:() => { K.echo = false; if (tok !== K.tok) { K.drill = false; return redraw(); } setTimeout(() => record(), 250); }}).catch(() => { K.echo = false; K.drill = false; redraw(); }); }
     else if (a === "echo" && it) { if (A().isLive() || (K.echo && A().playing("zk"))) return true; K.lastMode = "echo"; K.echo = "playing"; K.res = null; const tok = ++K.tok; redraw();
-      A().playSrc(it.url, "zk", it.o + it.ph[K.ph][0], it.o + it.ph[K.ph][1] + 0.3, {rate:K.rate, onEnd:() => { if (tok !== K.tok) { K.echo = false; return redraw(); } K.echo = false; setTimeout(() => record(), 250); }}).catch(() => { K.echo = false; redraw(); }); }
+      const [e0, e1] = seg(it); A().playSrc(it.url, "zk", e0, e1, {rate:K.rate, onEnd:() => { if (tok !== K.tok) { K.echo = false; return redraw(); } K.echo = false; setTimeout(() => record(), 250); }}).catch(() => { K.echo = false; redraw(); }); }
     else if (a === "me" && K.blob) { if (A().playing("zkme")) A().stopPlay(); else A().playSrc(URL.createObjectURL(K.blob), "zkme").catch(() => {}); }
-    else if (a === "cmp" && it && K.blob) { if (A().playing("zkcmp") || A().playing("zkme2")) { K.tok++; A().stopPlay(); } else { const tok = ++K.tok; A().playSrc(it.url, "zkcmp", it.o + it.ph[K.ph][0], it.o + it.ph[K.ph][1] + 0.3, {onEnd:() => { if (tok === K.tok) setTimeout(() => { if (tok === K.tok) A().playSrc(URL.createObjectURL(K.blob), "zkme2").catch(() => {}); }, 500); }}).catch(() => {}); } }
-    else if (a === "whole" && it) { if (A().playing("zkall")) A().stopPlay(); else A().playSrc(it.url, "zkall").catch(() => {}); }
+    else if (a === "cmp" && it && K.blob) { if (A().playing("zkcmp") || A().playing("zkme2")) { K.tok++; A().stopPlay(); } else compareBack(it); }
+    else if (a === "whole" && it) { if (A().playing("zkall")) A().stopPlay(); else whole(it, POS()[it.url] || 0); }
     else if (a === "rec") { K.lastMode = "rec"; K.tok++; if (!A().isLive()) record(); }
     else if (a === "stop") A().stopLive();
     return true;
   }
   function change(t, e) {
+    if (t.dataset && t.dataset.zkab) { const it = item(); if (!it) return true; const cur = abOn(it) ? K.ab : {key:hkey(it), a:0, b:1}; cur[t.dataset.zkab] = +t.value / 100; if (cur.b - cur.a < 0.05) { if (t.dataset.zkab === "a") cur.a = Math.max(0, cur.b - 0.05); else cur.b = Math.min(1, cur.a + 0.05); } K.ab = cur;
+      if (K.refC) { K.refHtml = refPlot(K.refC); const el = document.getElementById("zk_ref"); if (el) el.innerHTML = K.refHtml; }
+      if (e.type === "change") redraw(); return true; }
     if (t.id === "zk_g") { A().stopPlay(); K.g = +t.value; K.i = 0; K.ph = 0; K.res = null; save(); redraw(); return true; }
     if (t.id === "zk_i") { A().stopPlay(); K.i = +t.value; K.ph = 0; K.res = null; save(); redraw(); return true; }
     if (t.dataset && t.dataset.zkfile) { if (e.type !== "change" || !t.files[0]) return true; const f = t.files[0]; K.blob = f; K.busy = "Reading your recording…"; K.res = null; redraw();
