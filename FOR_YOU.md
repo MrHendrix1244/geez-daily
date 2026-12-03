@@ -6,15 +6,17 @@ Work continues without waiting for these. When you're back, ask "what do I need 
 1. **Run database update 16 (shared playlists).** Supabase → SQL Editor → New query → paste
    https://github.com/MrHendrix1244/geez-daily/blob/main/supabase/update-16-playlists.sql → Run. Safe to run twice.
    Until then, priests see "Needs database update 16" when sharing.
-2. **Try on your phone** (nothing below has been tried on a real phone yet):
+2. **Run database update 17 (lesson phrases).** Same steps, file:
+   https://github.com/MrHendrix1244/geez-daily/blob/main/supabase/update-17-lesson-phrases.sql
+3. **Try on your phone** (nothing below has been tried on a real phone yet):
    - Zema → My takes → 〰 Waveform: drag across, play the part, keep it.
    - Known zemas: drag across the melody line to mark a part.
    - Feed → ⋯ More → Add to playlist; More ▾ → Playlists → Play.
    - Learn (Ge'ez course) → "Already know some Ge'ez?" placement test.
    - Watch a feed video longer than 1 minute for 30 s, scroll away and back: it should resume ("Resuming at …").
    - Sing very close and loud, then normally, in Known zemas: the "Recording check" notice should appear only for the first.
-3. **Ask a priest to add words to one chant video** (feed → 🎓 Learn & Practise → ✎ Add the words). The app has none until a priest types them; nothing is filled in automatically.
-4. **Ask a teacher to check the placement test's pass mark** (3 of 4 words per unit). It is a starting guess, not validated.
+4. **Ask a priest to add words to one chant video** (feed → 🎓 Learn & Practise → ✎ Add the words). The app has none until a priest types them; nothing is filled in automatically.
+5. **Ask a teacher to check the placement test's pass mark** (3 of 4 words per unit). It is a starting guess, not validated.
 
 ## Done
 - Update 13, 14, 15 run (3 December 2026).

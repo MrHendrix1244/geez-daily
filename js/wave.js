@@ -26,7 +26,7 @@ var WAVE = (function(){
         <button class="btn ghost" data-wva="play" data-id="${esc(id)}" style="min-height:40px">${playing ? "■ Stop" : on ? "▶ Play the part" : "▶ Play"}</button>
         <button class="chip" data-wva="loop" data-id="${esc(id)}" aria-pressed="${!!s.loop}">🔁 Repeat</button>
         <span class="seg" role="group" aria-label="Speed">${[0.5, 0.75, 1].map(r => `<button data-wva="rate" data-v="${r}" data-id="${esc(id)}" aria-pressed="${(s.rate || 1) === r}">${r === 1 ? "1×" : r + "×"}</button>`).join("")}</span>
-        ${on ? `<button class="chip" data-wva="clear" data-id="${esc(id)}">Clear the mark</button><button class="chip" data-wva="keep" data-id="${esc(id)}">💾 Keep the part as a new take</button>` : ""}
+        ${on ? `<button class="chip" data-wva="clear" data-id="${esc(id)}">Clear the mark</button>${String(id).startsWith("les") ? "" : `<button class="chip" data-wva="keep" data-id="${esc(id)}">💾 Keep the part as a new take</button>`}` : ""}
       </div>`}</div>`;
   }
   function paint(id) {
@@ -109,5 +109,8 @@ var WAVE = (function(){
     else if (a === "clear") { s.a = s.b = 0; stop(id); refresh(id); }
     else if (a === "keep" && sel(s) && keepFn) { stop(id); await keepFn(id, wavOf(s.buf, s.a, s.b), s.a, s.b); }
   }, true);
-  return {html, attach, paint, stopAll, onKeep(f) { keepFn = f; }, _wavOf:wavOf, _peaksOf:peaksOf, _state:W};
+  // for pages that keep their own list of parts (lesson phrases): read or set the mark, and play a part
+  function sel_(id) { const s = W[id]; return s && sel(s) ? {a:s.a, b:s.b} : null; }
+  function playPart(id, a, b, loop) { const s = W[id]; if (!s || !s.buf) return false; s.a = a; s.b = b; s.loop = !!loop; play(id); refresh(id); return true; }
+  return {html, attach, paint, stopAll, sel:sel_, playPart, ready:id => !!(W[id] && W[id].buf), onKeep(f) { keepFn = f; }, _wavOf:wavOf, _peaksOf:peaksOf, _state:W};
 })();

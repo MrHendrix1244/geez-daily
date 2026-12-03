@@ -31,6 +31,7 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Recording check (`js/zema.js` quality()): every live recording is checked for clipping (≥99% full scale in >2% of frames), low level, room noise (<12 dB between singing and pauses, measured only on frames without pitched voice) and little pitched voice. Shows a notice and marks the Known zemas estimate as less reliable. 5 unit tests. Thresholds are common rules of thumb, not tuned on real users.
 - Continue watching (`js/home.js`, key `geez-vpos`, synced, 50 most recent): feed videos over 1 minute resume where you stopped; ⋯ More → Start over; More ▾ → Continue watching. Menu, list and Start over tested; saving the position needs real YouTube and is untested here.
 - Words for chant videos (`js/vpractice.js`): priests type the words (optional English after |), give a source, and tap as each line starts while the video plays; nudge ±0.25 s; save draft or (verified priest/admin) publish. Learners see the line being sung highlighted and tap a line to loop it. Stored in zema_texts with key yt:<id> (no new SQL). Tested with a stand-in player.
+- Lesson phrases (`js/social.js`, `supabase/update-17-lesson-phrases.sql`): on a lesson, the priest opens the waveform, drags across a phrase, adds a note and saves; students tap 🔁 to loop each phrase. Hidden during independent tests. SQL tested locally (priest edits; student can read, not change). Screens tested with stub data. Needs update-17 run.
 - `FOR_YOU.md`: what needs the owner (SQL to run, phone checks).
 
 ## In progress

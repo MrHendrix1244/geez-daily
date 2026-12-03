@@ -367,6 +367,23 @@ var SOCIAL = (function(){
     const used = triesUsed(l.id), left = x.attempts ? Math.max(0, x.attempts - used) : null, due = mine ? "" : dueOf(l.id, S.uid);
     return `<div class="card" style="border-left:4px solid var(--gold)"><b>📝 ${x.mode === "independent" ? "Independent test" : "Practice test"}</b><p class="note" style="margin:4px 0 0">${x.mode === "independent" ? "Sing from memory: the recording is hidden until you've used your tries. " : ""}${x.attempts ? (mine ? x.attempts + " tries each" : left + " of " + x.attempts + " tries left") : "No limit on tries"}${x.strict ? " · closes on the due date" : ""}${due ? " · due " + esc(dueLabel(due)) : ""}${x.rubric && x.rubric.length ? " · marked on: " + x.rubric.map(esc).join(", ") : ""}.</p><p class="note" style="margin:4px 0 0">The app's number is an estimate. ${mine ? "Your marks and decision are what count." : "Your priest's marks and decision are what count."}</p></div>`;
   }
+  // ---------- phrases on the lesson recording (update-17) ----------
+  // The priest drags across the waveform to mark a phrase and adds a note; students loop each phrase.
+  function phraseCard(l, mine) {
+    const ph = Array.isArray(l.phrases) ? l.phrases : [], wid = "les" + l.id, open = S.t.phr === l.id;
+    if (!ph.length && !mine) return "";
+    if (open && window.WAVE) setTimeout(() => { if (WAVE.ready(wid)) return WAVE.paint(wid); window.__mediaUrl(l.audio_url).then(u => fetch(u)).then(r => r.blob()).then(b => WAVE.attach(wid, b)).catch(() => { S.t.note = "Couldn't load the recording for the waveform."; drawT(); }); }, 0);
+    return `<div class="card"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Phrases${ph.length ? " (" + ph.length + ")" : ""}</b>${window.WAVE ? `<button class="chip" data-sphr="${esc(l.id)}" aria-pressed="${open}">〰 ${open ? "Hide waveform" : mine ? "Mark phrases" : "Waveform"}</button>` : ""}</div>
+      ${ph.length ? ph.map((p, i) => `<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0;margin-top:${i ? 0 : 6}px"><button class="btn ghost" data-sphplay="${i}" data-l="${esc(l.id)}" style="min-height:40px;min-width:44px;padding:0 10px" aria-label="Loop phrase ${i + 1}">🔁</button><span style="flex:1;min-width:0"><b>${i + 1}.</b> <span class="note">${mmss(p.a)}.${Math.floor(p.a * 10) % 10}–${mmss(p.b)}.${Math.floor(p.b * 10) % 10}</span>${p.note ? `<br>${esc(p.note)}` : ""}</span>${mine ? `<button class="chip" data-sphdel="${i}" data-l="${esc(l.id)}" aria-label="Delete phrase ${i + 1}">✕</button>` : ""}</div>`).join("")
+        : `<p class="note" style="margin:6px 0 0">Mark the hard parts so students can loop each one: open the waveform, drag across a phrase, add a note, save.</p>`}
+      ${open ? WAVE.html(wid) + (mine ? `<div style="display:flex;gap:8px;margin-top:8px"><input id="s_phnote" maxlength="300" placeholder="Note for this phrase, e.g. the voice rises here" style="${IN};margin:0;flex:1"><button class="btn" data-sphadd="${esc(l.id)}" style="min-height:44px">＋ Save phrase</button></div>` : "") : ""}
+      ${!open && ph.length ? `<p class="note" style="margin:4px 0 0">Tap 🔁 to repeat a phrase${window.WAVE ? " (opens the waveform)" : ""}.</p>` : ""}</div>`;
+  }
+  async function savePhrases(l, ph) {
+    const {error} = await S.sb.from("lessons").update({phrases:ph}).eq("id", l.id);
+    if (error) { S.t.note = /phrases/.test(error.message) ? "Phrases need database update 17. Ask the admin to run it." : error.message; return drawT(); }
+    l.phrases = ph; drawT();
+  }
   function vLesson(id) {
     const l = S.lessons.find(x => x.id === id); if (!l) return `<button class="btn ghost" data-sclose="1">‹ Back</button><p class="mute">This lesson is no longer available.</p>`;
     const mine = l.priest_id === S.uid, at = S.attempts.filter(a => a.lesson_id === id && (mine || a.student_id === S.uid)), on = S.t.rec === "attempt";
@@ -376,6 +393,7 @@ var SOCIAL = (function(){
     return `<button class="btn ghost" data-sclose="1" style="min-height:40px">‹ Back</button>
       <div class="card"><div style="display:flex;gap:10px;align-items:center">${avatar(l.priest_id, 40)}<span style="flex:1"><b style="font-size:18px">${esc(l.title)}</b><br><span class="note">${esc(P(l.priest_id).display_name)} · ${ago(l.created_at)}${mine ? " · to " + esc(targetsOf(l.id)) : ""}</span></span></div>
       ${l.body ? `<div class="gz" style="font-size:22px;line-height:1.5;margin-top:10px;white-space:pre-line">${esc(l.body)}</div>` : ""}${hideRef ? `<p class="note" style="margin:12px 0 0">🔒 The priest's recording is hidden during this test.</p>` : `<button class="btn" data-splay="${esc(l.audio_url)}" style="margin-top:12px">▶ Listen to the priest</button>`}</div>
+      ${hideRef ? "" : phraseCard(l, mine)}
       ${examBanner(l, mine)}
       ${mine || closed ? (closed ? `<div class="card"><b>All tries used</b><p class="mute" style="margin:4px 0 0">Wait for your priest's marks below.</p></div>` : "") : `<div class="card"><b>${X ? "Sing for the test" : "Sing it back"}</b><p class="mute" style="margin:4px 0 12px">Same distance from the phone. You may sing in your own key.</p>
         ${S.t.res ? `${X && X.mode === "independent" ? `<p style="margin:0"><b>✓ Recorded.</b> Listen to yourself, then send. The app's estimate appears after sending.</p>` : E().resultHTML(S.t.res)}<label style="display:block;margin-top:10px">Note to your priest (optional)<input id="s_anote" value="${esc(S.t.note2 || "")}" style="${IN}"></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><button class="btn ghost" data-s="playmine">▶ You</button><button class="btn red" data-s="sendattempt" ${S.t.busy ? "disabled" : ""}>${S.t.busy || "Send to priest"}</button></div><button class="btn ghost wide" data-s="attemptrec" style="margin-top:8px">Record again</button>`
@@ -455,7 +473,7 @@ var SOCIAL = (function(){
 
   // ---------- events ----------
   async function onClick(e) {
-    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-srub],[data-sdec],[data-sexmode],[data-sexatt],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport],[data-scode],[data-scopy]"); if (!t) return;
+    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-sphr],[data-sphplay],[data-sphadd],[data-sphdel],[data-srub],[data-sdec],[data-sexmode],[data-sexatt],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport],[data-scode],[data-scopy]"); if (!t) return;
     const d = t.dataset;
     if (d.srole) { saveForm(); S.form.role = d.srole; return redraw(); }
     if (d.s === "saveprofile") return saveProfile();
@@ -519,6 +537,15 @@ var SOCIAL = (function(){
     if (d.s === "fbrec") return record("feedback", f => { S.t.fb.file = f; drawT(); });
     if (d.s === "checkfb" && S.t.fb.file) return new Audio(URL.createObjectURL(S.t.fb.file)).play().catch(() => {});
     if (d.sstar) { S.t.fb.stars = +d.sstar; return drawT(); }
+    if (d.sphr) { if (S.t.phr === d.sphr) { S.t.phr = null; if (window.WAVE) WAVE.stopAll(); } else S.t.phr = d.sphr; return drawT(); }
+    if (d.sphplay != null) { const l = S.lessons.find(x => x.id === d.l), p = l && l.phrases[+d.sphplay]; if (!p || !window.WAVE) return;
+      const wid = "les" + l.id; if (WAVE.ready(wid)) return WAVE.playPart(wid, p.a, p.b, true); S.t.phr = l.id; S.t.phrWant = {wid, p}; drawT();
+      const w = () => { if (!S.t.phrWant) return; if (WAVE.ready(wid)) { const q = S.t.phrWant.p; S.t.phrWant = null; WAVE.playPart(wid, q.a, q.b, true); } else setTimeout(w, 300); }; setTimeout(w, 300); return; }
+    if (d.sphadd) { const l = S.lessons.find(x => x.id === d.sphadd), m = window.WAVE && WAVE.sel("les" + d.sphadd); if (!l) return; if (!m) { S.t.note = "Drag across the waveform to mark a phrase first."; return drawT(); }
+      const inp = document.getElementById("s_phnote"), ph = (Array.isArray(l.phrases) ? l.phrases : []).concat({a:+m.a.toFixed(2), b:+m.b.toFixed(2), note:(inp ? inp.value.trim() : "").slice(0, 300)}).sort((x, y) => x.a - y.a).slice(0, 60);
+      S.t.note = ""; return savePhrases(l, ph); }
+    if (d.sphdel != null) { const l = S.lessons.find(x => x.id === d.l); if (!l) return; if (S.t.phdel !== d.l + ":" + d.sphdel) { S.t.phdel = d.l + ":" + d.sphdel; S.t.note = "Tap ✕ again to delete phrase " + (+d.sphdel + 1) + "."; return drawT(); }
+      S.t.phdel = null; S.t.note = ""; return savePhrases(l, l.phrases.filter((_, i) => i !== +d.sphdel)); }
     if (d.srub) { const ta = document.getElementById("s_fbtext"); if (ta) S.t.fb.text = ta.value; S.t.fb.rubric = Object.assign({}, S.t.fb.rubric, {[d.srub]:+d.v}); return drawT(); }
     if (d.sdec) { const ta = document.getElementById("s_fbtext"); if (ta) S.t.fb.text = ta.value; S.t.fb.decision = d.sdec; return drawT(); }
     if (d.sexmode || d.sexatt != null) { saveLessonForm(); const x = S.t.newLesson.exam; if (x) { if (d.sexmode) x.mode = d.sexmode; if (d.sexatt != null) x.attempts = +d.sexatt; } return drawT(); }
