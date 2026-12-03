@@ -32,3 +32,7 @@ Goal: find out whether the app's estimate agrees with teachers before calling it
    sensitivity tests: the same take shifted in pitch (should not change the estimate), slowed 10% (small change), with one
    wrong phrase (should drop for that quarter).
 5. Publish the numbers in this file, including where it fails. Until then the app keeps the "estimate" label.
+
+
+## Overlay checks (added 3 December 2026)
+`tests/smoke.mjs` also opens the placement test, the feed's More sheet, Playlists and a creator page, and runs axe (WCAG A/AA) inside each, in light and dark.

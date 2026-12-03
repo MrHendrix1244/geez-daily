@@ -26,6 +26,17 @@ try {
       await p.click("[data-zematoday]"); await p.waitForTimeout(800);
       check(await p.evaluate(() => /yearly/.test((document.getElementById("zk_g") || {selectedOptions:[{text:""}]}).selectedOptions[0].text)), "calendar → today's misbak");
     }
+    // overlays and sheets added later: they open, and axe finds no WCAG A/AA problems inside them
+    const axeIn = async (sel, name) => { await p.addScriptTag({content:axe}); const v = await p.evaluate(async s => { const el = document.querySelector(s); if (!el) return ["missing"]; return (await axe.run(el, {runOnly:["wcag2a", "wcag2aa"]})).violations.map(x => x.id + "×" + x.nodes.length); }, sel); check(!v.length, `${scheme} ${name}: accessibility ${v.join(", ") || "clean"}`); };
+    await p.evaluate(() => window.__geezGo("learn")); await p.waitForTimeout(300);
+    if (await p.$("[data-placeopen]")) { await p.click("[data-placeopen]"); await p.waitForTimeout(200); await axeIn("#placeOv", "placement test"); await p.click('#placeOv [data-pl="ans"][data-v="-1"]'); await axeIn("#placeOv", "placement answer"); await p.click('#placeOv [data-pl="close"]'); }
+    await p.evaluate(() => window.__geezGo("today")); await p.waitForTimeout(1500);
+    if (await p.$('[data-hpanel="more"]')) {
+      await p.click('[data-hpanel="more"]'); await p.waitForTimeout(150); await axeIn(".tt-sheet-box", "feed More");
+      await p.click('[data-hpanel="lists"]'); await p.waitForTimeout(150); await axeIn(".tt-sheet-box", "playlists");
+      await p.click('[data-hpanel=""]'); await p.waitForTimeout(150);
+      if (await p.$("[data-hcreator]")) { await p.evaluate(() => document.querySelector("[data-hcreator]").click()); await p.waitForTimeout(150); await axeIn(".tt-sheet-box", "creator page"); await p.click('[data-hpanel=""]'); }
+    }
     check(!errs.length, `${scheme}: no script errors ${errs.join(" | ")}`);
     await p.close();
   }
