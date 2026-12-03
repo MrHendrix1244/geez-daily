@@ -34,6 +34,7 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Lesson phrases (`js/social.js`, `supabase/update-17-lesson-phrases.sql`): on a lesson, the priest opens the waveform, drags across a phrase, adds a note and saves; students tap 🔁 to loop each phrase and 🎙 Sing to record one phrase and compare it with just that part of the priest's recording (practice only, not sent). Hidden during independent tests. SQL tested locally (priest edits; student can read, not change). Screens tested with stub data. Needs update-17 run.
 - Creator pages (`js/home.js`): tap a channel or member name on a video to see all their approved videos, Follow, Play all, and Open on YouTube. Says plainly that YouTube channels' credentials are not checked.
 - Featured videos (`js/home.js`): the admin taps ⋯ More on a video → feature for 1, 3 or 7 days. It shows first in For you, with a ⭐ Featured label, until each person has seen it. Stored in the admin-only config document (no new SQL).
+- Coach plan includes the soonest-due untried lesson from your priest (10 minutes or more), opening it directly.
 - `FOR_YOU.md`: what needs the owner (SQL to run, phone checks).
 
 ## In progress

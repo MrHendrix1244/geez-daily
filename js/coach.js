@@ -1,6 +1,7 @@
 // Personal Zema coach: a practice plan for today that fits the time you have (5, 10, 20 or 30 minutes).
 // Built only from what this phone knows: chant lines due for review (FSRS), lines you've sung and their estimates,
 // phrases you saved on feed videos, and today's misbak. No server or AI is involved, and the rules are below:
+//   0. A lesson your priest sent that you haven't tried yet (the soonest due), about 5 minutes.
 //   1. Review first: chant lines and Yared's signs that are due (about 1.5 and 2 minutes each).
 //   2. Then weak spots: lines sung in the last 30 days with the lowest best estimate (a rough guide only, the
 //      estimate isn't calibrated against teachers), and phrases you saved on videos you practised this fortnight.
@@ -15,6 +16,9 @@ var COACH = (function(){
   function plan(M) {
     const out = [], T = J("geez-known-titles", {}), H = J("geez-known-hist", {}), now = Date.now(); let used = 0;
     const add = (o, cost, cap) => { if (used + cost > (cap != null ? cap : M) + 0.01) return false; out.push(Object.assign({min:cost}, o)); used += cost; return true; };
+    const pl = window.SOCIAL && SOCIAL.openLessons ? SOCIAL.openLessons() : [];
+    if (pl.length && M >= 10) { const l = pl[0], dd = l.due ? Math.ceil((new Date(l.due) - now) / DAY) : null;
+      add({id:"l:" + l.id, kind:"From your priest", t:esc(l.title), s:(dd == null ? "Listen, then sing it back" : dd < 0 ? "Overdue: listen, then sing it back" : dd === 0 ? "Due today: listen, then sing it back" : "Due in " + dd + " day" + (dd > 1 ? "s" : "") + ": listen, then sing it back") + (pl.length > 1 ? " · " + (pl.length - 1) + " more waiting" : ""), attr:`data-coachlesson="${esc(l.id)}"`}, 5); }
     const d = window.REVIEW ? REVIEW.due() : {zema:[], signs:[]};
     // 1. review
     d.zema.sort((a, b) => a.due - b.due).forEach(z => { const k = z.id.slice(5), t = T[k] || {}; add({id:"r:" + k, kind:"Review", t:`<span class="gz">${esc(t.t || "Chant line")}</span> · line ${t.l || "?"}`, s:REVIEW.LADDER[(z.m || {}).st || 0], attr:`data-rv="zema" data-k="${esc(k)}"`}, 1.5, M * 0.4); });
@@ -46,11 +50,12 @@ var COACH = (function(){
       <p class="note" style="margin:8px 0 0">About ${p.used} minutes. Built from your own practice on this phone: reviews first, then weak spots, then something new.</p></div>`;
   }
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-coachmin],[data-coachdone],[data-coachvp],[data-coachline]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-coachmin],[data-coachdone],[data-coachvp],[data-coachline],[data-coachlesson]"); if (!t) return;
     const d = t.dataset;
     if (d.coachmin) { try { localStorage.setItem("geez-coach-min", d.coachmin); } catch(err) {} if (window.ZEMA && ZEMA._api) ZEMA._api.draw(); return; }
     if (d.coachdone) { const all = J("geez-coach-done", {}), k = day(); all[k] = all[k] || {}; all[k][d.coachdone] = 1; Object.keys(all).filter(x => x !== k).forEach(x => delete all[x]); try { localStorage.setItem("geez-coach-done", JSON.stringify(all)); } catch(err) {} }
     if (d.coachvp) { const r = J("geez-vp", {})[d.coachvp] || {}, v = (window.HOME && HOME.items().find(x => x.yt === d.coachvp)) || {id:"vp_" + d.coachvp, yt:d.coachvp, title:r.title || "", cat:r.cat || ""}; if (window.VPRACTICE) VPRACTICE.open(v); return; }
+    if (d.coachlesson && window.SOCIAL) { const S = SOCIAL._S; S.t.lesson = d.coachlesson; S.t.res = null; S.t.file = null; S.t.note = ""; return window.__geezGo && __geezGo("teach"); }
     if (d.coachline) { const [c, g, i, ph] = d.coachline.split("|"); if (window.ZKNOWN) ZKNOWN.select(c, g, i, ph); if (window.ZEMA) { ZEMA.open("known"); ZEMA._api.draw(); } return; }
   }, true); // capture: record the tick before the row's own action re-draws the page
   return {plan, card};
