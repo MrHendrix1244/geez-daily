@@ -27,6 +27,11 @@
 - Local Postgres tests of update-10 to update-13 as admin, priest (verified and not), adult and minor.
 - Output escaping: all user text goes through `esc()` before HTML insertion (reviewed in the modules touched in v2).
 
+## Tests (update-15)
+- Tries limit and hard deadline are enforced by a database trigger, not the app. Students can't delete tries on a test.
+- Hiding the recording in an independent test is a screen rule only; a student can still hear it elsewhere. The app says so.
+- The app's score is computed on the phone and could be altered by a determined student. The priest's marks and decision are what count; the app says so on every test.
+
 ## Open items
 - No independent penetration test.
 - Rate limiting exists only where implemented in SQL functions; table inserts done directly by clients rely on RLS and size checks.

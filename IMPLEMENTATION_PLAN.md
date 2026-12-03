@@ -58,7 +58,8 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 | Multiple references per chant | partial (Mergeta library compares against several singers) |
 | Independent test: sing lines from memory, no reference; per-line estimates at the end, weakest lines, comparison with your last test, keep takes | done |
 | Practice test | existing line practice (Echo, Drill) serves this |
-| Teacher-assigned exams with rubrics and deadlines; placement test | not started |
+| Teacher-assigned exams with rubrics and deadlines | done (update-15) |
+| Placement test | not started |
 | Validation study | not started: needs consented recordings from real teachers and students (see TESTING.md) |
 
 ## Phase 4: Wereb and Aquaquam
