@@ -42,13 +42,13 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Priest CSV export (Teaching → Progress → Download): one row per student × lesson with tries, dates, app match, decision, marks, stars, phrase practice, waiting feedback. Made on the phone; formula-injection safe.
 - `supabase/update-18-texts-guard.sql`: only verified priests or the admin can edit published chant words (tested locally).
 - `FOR_YOU.md`: what needs the owner (SQL to run, phone checks).
+- Account deletion made complete (`js/backend.js`): removes the user's files from all three storage buckets (before: audio only), then the account, then clears this app's data on the phone (local settings and the takes, saved-lesson and chant-cache stores). It used to clear all site storage, which on a shared GitHub Pages origin could wipe other sites' data; it now clears only `geez*` keys. Also offered to signed-in people who haven't joined a group. Server function tested locally for a student, a priest and an admin; screen tested with a stub client, including a failed delete. No new SQL.
 
 ## In progress
-- Nothing half-done. Next: see IMPLEMENTATION_PLAN.md (placement test, per-video lyrics).
+- Nothing half-done. Next: see IMPLEMENTATION_PLAN.md.
 
 ## Remaining (largest first)
-See IMPLEMENTATION_PLAN.md tables. Main gaps: placement test, per-video lyrics and
-captions, multi-parish organisations, interface translation (Amharic), AI tutor (blocked), validation study (blocked).
+See IMPLEMENTATION_PLAN.md tables. Main gaps: Zema placement (needs a teacher's levels), captions, multi-parish organisations, interface translation (Amharic), AI tutor (blocked), validation study (blocked).
 
 ## Known bugs and limits
 - YouTube embeds: iOS blocks autoplay with sound; the first video needs a tap. Preloading the next video isn't possible

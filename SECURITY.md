@@ -38,7 +38,14 @@
 ## Spreadsheet exports
 - Both CSV exports (priest progress, admin validation) prefix cells starting with = + - @ with ' so spreadsheet apps don't run them as formulas.
 
+## Account deletion
+- Me → Account → Delete my account. It needs the word DELETE typed in capitals.
+- Order: (1) the app removes every file in the user's own folder of the `audio`, `media` and `private` buckets through the Storage API (Supabase does not allow deleting storage files from SQL); (2) `delete_my_account()` (security definer) deletes the `auth.users` row; (3) sign-out; (4) the app clears its own `geez*` keys and its IndexedDB stores (`geez-studio`, `geez-offline`, `geez-zema`) on that phone. Other sites on the same GitHub Pages origin are not touched.
+- On the server, every table linked to the user is deleted by cascade, except five links that are set to empty: words and chants the user wrote (`zema_texts.author`, `reviewed_by`), videos they linked to lessons (`video_lessons.linked_by`), reports about them (`message_reports.reported_user`), and priests' ratings of their takes (`zema_ratings.student`). These rows stay without a name; the ratings belong to the priest who gave them.
+- Tested on a local Postgres for a student, a priest with classes and lessons, and an admin (rolled back afterwards).
+- If a file can't be removed, the account is still deleted and the user is told that the owner will remove the rest. Leftover files sit in a folder named after the deleted user id in Supabase → Storage.
+- If the database step fails, the files are already gone; the user is told so plainly.
+
 ## Open items
 - No independent penetration test.
 - Rate limiting exists only where implemented in SQL functions; table inserts done directly by clients rely on RLS and size checks.
-- Account deletion: handled by Supabase cascade on `auth.users`; no self-service delete button yet.

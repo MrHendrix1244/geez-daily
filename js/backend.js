@@ -165,11 +165,32 @@
         ${up ? "" : `<button data-a="forgot" style="background:none;border:0;color:var(--red);font-weight:700;margin-top:14px;cursor:pointer;padding:0">Forgot password?</button>`}
         <p class="note" style="margin-top:14px">You need an account only for messages, reviews and your priest's recordings. Your email is used to sign in and is never shown to other users.</p>`);
     }
-    if (!A.role) return shell(`<p>Signed in as <b>${esc(A.session.user.email)}</b>.</p><p>Enter the join code from your priest or the app owner to join your parish group.</p>${field("a_code", "Join code", "text", "", "off")}<button class="btn wide" data-a="join" ${S.busy ? "disabled" : ""}>Join group</button><button class="btn ghost wide" data-a="signout" style="margin-top:12px">Sign out</button>`);
+    if (!A.role) return shell(`<p>Signed in as <b>${esc(A.session.user.email)}</b>.</p><p>Enter the join code from your priest or the app owner to join your parish group.</p>${field("a_code", "Join code", "text", "", "off")}<button class="btn wide" data-a="join" ${S.busy ? "disabled" : ""}>Join group</button><button class="btn ghost wide" data-a="signout" style="margin-top:12px">Sign out</button>${delBox()}`);
     return shell(`<p>Signed in as <b>${esc(A.name)}</b> <span class="note">(${esc(A.session.user.email)})</span>${A.role === "admin" ? ` <span class="ev">Admin</span>` : ""}</p>
       <button class="btn ghost wide" data-a="signout">Sign out</button>
       ${A.role !== "admin" ? `<details style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">Have an admin code?</summary><p class="note">The app owner's code gives admin rights: approve videos and channels, remove any post.</p>${field("a_code", "Admin code", "text", "", "off")}<button class="btn wide" data-a="join" ${S.busy ? "disabled" : ""}>Become admin</button></details>` : ""}
-      <details style="margin-top:20px"><summary style="cursor:pointer;color:var(--red);font-weight:700">Delete my account</summary><p class="note">This permanently deletes your account, your messages, your recordings and your reviews. It cannot be undone. Type DELETE to confirm.</p>${field("a_del", "Type DELETE", "text", "", "off")}<button class="btn red wide" data-a="delete" ${S.busy ? "disabled" : ""}>Delete my account permanently</button></details>`);
+      ${delBox()}`);
+  }
+  const delBox = () => `<details style="margin-top:20px"${S.delOpen ? " open" : ""}><summary style="cursor:pointer;color:var(--red);font-weight:700">Delete my account</summary>
+    <p class="note">This permanently deletes your account and everything linked to it on the server: your profile, messages, posts, comments, recordings, photos, lessons, classes, test tries and reviews. Words and chants you wrote for others stay, without your name. It also clears this app's data on this phone. It cannot be undone.</p>
+    <p class="note">Messages you sent are removed for the people you sent them to as well.</p>${field("a_del", "Type DELETE to confirm", "text", "", "off")}<button class="btn red wide" data-a="delete" ${S.busy ? "disabled" : ""}>Delete my account permanently</button>${S.delStep ? `<p class="note" role="status">${esc(S.delStep)}</p>` : ""}</details>`;
+  // remove every file in the user's own folder of each bucket (Supabase does not allow deleting storage files from SQL)
+  async function removeMyFiles(uid) {
+    let left = 0;
+    for (const b of ["audio", "media", "private"]) {
+      for (let round = 0; round < 20; round++) {
+        const {data, error} = await sb.storage.from(b).list(uid, {limit:100});
+        if (error || !data || !data.length) { if (error) left++; break; }
+        const names = data.filter(f => f.name && f.id !== null).map(f => uid + "/" + f.name); if (!names.length) break;
+        const r = await sb.storage.from(b).remove(names); if (r.error) { left++; break; }
+      }
+    }
+    return left;
+  }
+  // clear this app's data on the phone: settings, progress, takes, saved lessons, cached chant recordings
+  async function clearLocal() {
+    try { Object.keys(localStorage).filter(k => /^geez/i.test(k)).forEach(k => localStorage.removeItem(k)); } catch(err) {}
+    for (const n of ["geez-studio", "geez-offline", "geez-zema"]) await new Promise(ok => { try { const r = indexedDB.deleteDatabase(n); r.onsuccess = r.onerror = r.onblocked = () => ok(); } catch(err) { ok(); } });
   }
   const val = id => ((document.getElementById(id) || {}).value || "").trim();
   async function onClick(e) {
@@ -192,17 +213,24 @@
     if (a === "setpw") return run(async () => { const pw = F.pw; if (pw.length < 8) throw new Error("Use at least 8 characters."); const {error} = await sb.auth.updateUser({password:pw}); if (error) throw new Error(error.message); A.recovery = false; S.msg = "✓ Password changed."; setTimeout(() => location.reload(), 1200); });
     if (a === "join") return run(async () => { const {data, error} = await sb.rpc("join_group", {code:F.code}); if (error) throw new Error(error.message); if (data === "wrong_code") throw new Error(A.role ? "That admin code is not right. Check the app_config table in Supabase." : "That join code is not right. Check it with your priest."); location.reload(); });
     if (a === "signout") return run(async () => { if (window.PUSH) await PUSH.drop(); await sb.auth.signOut(); location.reload(); });
-    if (a === "delete") return run(async () => {
+    if (a === "delete") { S.delOpen = true; return run(async () => {
       if (F.del !== "DELETE") throw new Error("Type DELETE in capitals to confirm.");
-      const uid = A.session.user.id, files = await sb.storage.from("audio").list(uid, {limit:1000});
-      if (files.data && files.data.length) await sb.storage.from("audio").remove(files.data.map(f => uid + "/" + f.name));
-      const {error} = await sb.rpc("delete_my_account"); if (error) throw new Error(error.message);
-      await sb.auth.signOut(); try { localStorage.clear(); } catch(err) {} location.reload();
-    });
+      const uid = A.session.user.id;
+      S.delStep = "Removing your files…"; render(); const left = await removeMyFiles(uid);
+      S.delStep = "Deleting your account…"; render();
+      const {error} = await sb.rpc("delete_my_account"); if (error) { S.delStep = ""; throw new Error("Your files were removed, but your account was not deleted (" + error.message + "). Try again, or ask the app owner."); }
+      if (window.PUSH) try { await PUSH.drop(); } catch(err) {}
+      try { await sb.auth.signOut(); } catch(err) {}
+      await clearLocal();
+      try { sessionStorage.setItem("geez-deleted", left ? "files" : "1"); } catch(err) {}
+      location.reload();
+    }); }
   }
   function openAccount() { render(); }
   function close() { const el = document.getElementById("acct"); if (el) el.remove(); }
   document.addEventListener("click", e => { if (e.target.closest("[data-account]")) { e.preventDefault(); openAccount(); } });
+  // after a deletion the page reloads; say plainly what happened
+  try { const d = sessionStorage.getItem("geez-deleted"); if (d) { sessionStorage.removeItem("geez-deleted"); Promise.resolve(A.ready).then(() => { S.msg = d === "files" ? "✓ Your account and data were deleted. Some files could not be removed from here; the app owner will remove them." : "✓ Your account, your files and this app's data on this phone were deleted."; render(); }); } } catch(err) {}
   window.GEEZ_SB = sb; window.GEEZ_ASSETS = assets;
   window.GEEZ_ACCOUNT = {sb, open:openAccount, state:() => ({configured:!!sb, signedIn:!!A.session, member:!!A.role, admin:A.role === "admin", name:A.name, uid:A.session ? A.session.user.id : ""}), ready:A.ready};
 })();
