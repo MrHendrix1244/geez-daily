@@ -154,8 +154,40 @@ function dailyParts() {
   return {hero, chant:cut(rest, "  <h2>Chant practice</h2>", "  <h2>Keep going</h2>"), keep:cut(rest, "  <h2>Keep going</h2>", "  <h2>Coming feasts</h2>"), coming:cut(rest, "  <h2>Coming feasts</h2>", "  <h2>Saint to study</h2>"), saint:cut(rest, "  <h2>Saint to study</h2>", null)};
 }
 // Home: the video feed and nothing else
-let homeMode = (() => { try { return localStorage.getItem("geez-home-mode") || "today"; } catch(e) { return "today"; } })();
-function vToday() { return homeMode === "feed" ? `<div id="homeRoot" class="feedroot"></div>` : `<div id="todayRoot">${window.TODAY ? TODAY.view() : ""}</div>`; }
+// Home is always the video feed (v2). The daily plan moved to Learn → Today ("plan").
+const homeMode = "feed";
+function vToday() { return `<div id="homeRoot" class="feedroot"></div>`; }
+const vPlan = () => `<div id="todayRoot">${window.TODAY ? TODAY.view() : ""}</div>`;
+const tile = (t, g, name, sub) => `<button class="card" data-go="${t}"><span class="gz">${g}</span><b>${name}</b><span class="note">${sub}</span></button>`;
+function vHub() {
+  return `<h1>Learn</h1><div class="hubgrid">
+    ${tile("plan", "ዛሬ", "Today", "Your plan: reviews, lesson, chant, feast")}
+    ${tile("learn", "ግዕዝ", "Ge'ez course", "Fidel, words, grammar, review")}
+    ${tile("lib", "መጻሕፍት", "Library", "Ge'ez Bible, books, prayers, saints")}
+    ${tile("theo", "ነገረ", "Theology", "Topics, deep study, Church Fathers")}
+    ${tile("cal", "በዓላት", "Calendar", "Feasts, fasts, saints of the day")}
+    ${tile("teach", "ትምህርት", "Classes", "Your priest, class codes, lessons")}
+  </div>`;
+}
+function vCreate() {
+  const row = (attr, icon, name, sub) => `<button class="card" ${attr} style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);margin:8px 0"><span style="font-size:24px;width:34px;text-align:center" aria-hidden="true">${icon}</span><span style="flex:1"><b>${name}</b><br><span class="note">${sub}</span></span><span aria-hidden="true">›</span></button>`;
+  return `<h1>Create</h1>
+    ${row('data-createact="video"', "▶", "Add or suggest a video", "A link from YouTube, TikTok, Instagram and others, or a video you recorded. Priests and the admin publish; others suggest.")}
+    ${row('data-createact="sing"', "🎙", "Sing a chant line", "Record yourself against a recording in Known zemas and keep the take.")}
+    ${row('data-createact="takes"', "💾", "My takes", "Recordings you kept. Send one to your priest.")}
+    ${row('data-createact="ref"', "⏺", "Record a reference (teachers)", "Your own recording for students to practise against.")}
+    ${row('data-createact="lesson"', "📝", "Assign a lesson (teachers)", "Words, a chant or a reading for your class, with a due date.")}`;
+}
+function vMe() {
+  const row = (attr, icon, name, sub) => `<button class="card" ${attr} style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);margin:8px 0"><span style="font-size:22px;width:34px;text-align:center" aria-hidden="true">${icon}</span><span style="flex:1"><b>${name}</b><br><span class="note">${sub}</span></span><span aria-hidden="true">›</span></button>`;
+  return `<h1>Me</h1>
+    ${row("data-profile=\"1\"", "👤", "Profile", "Your name, photo, posts and account")}
+    ${row('data-rvopen="progress"', "📈", "My progress", (S.xp || 0) + " XP · " + (S.streak || 0) + "-day streak · words, chant lines, units")}
+    ${row('data-meact="saved"', "🔖", "Saved videos", "Videos you saved from the feed")}
+    ${row('data-meact="history"', "🕘", "Watch history", "Videos you have watched")}
+    ${row('data-go="msg"', "💬", "Messages", "Your priest, classmates, requests")}
+    ${row('data-meact="feedset"', "⚙", "Feed settings", "Order, categories, low-data mode, reset recommendations")}`;
+}
 
 // ---------- LEARN ----------
 let learnTab = "path", fSel = "ሀ";
@@ -275,7 +307,9 @@ function msgSummary() {
 }
 const vMsg = () => window.SOCIAL ? `<div id="socialRoot"></div>` : `<div id="chatRoot"></div>`;
 const vTeach = () => `<div id="teachRoot"></div>`;
-const VIEWS = {teach:vTeach, msg:vMsg, today:vToday, learn:vLearn, zema:vZema, cal:vCal, lib:vLib, theo:vTheo};
+const VIEWS = {teach:vTeach, msg:vMsg, today:vToday, learn:vLearn, zema:vZema, cal:vCal, lib:vLib, theo:vTheo, plan:vPlan, hub:vHub, create:vCreate, me:vMe};
+// which bottom tab lights up for each page
+const NAV_OF = {today:"today", zema:"zema", create:"create", hub:"hub", plan:"hub", learn:"hub", lib:"hub", theo:"hub", cal:"hub", teach:"hub", me:"me", msg:"me"};
 function render(keep) {
   stats(); const y = $("main").scrollTop;
   $("view").innerHTML = VIEWS[tab]();
@@ -286,7 +320,7 @@ function render(keep) {
   $("main").classList.toggle("feedmode", tab === "today" && homeMode === "feed");
   if ((tab !== "today" || homeMode !== "feed") && window.HOME) HOME.stop();
   const hr = $("homeRoot"); if (hr && window.HOME) HOME.mount(hr);
-  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === tab));
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === (NAV_OF[tab] || tab)));
   $("main").scrollTop = keep ? y : 0;
 }
 function go(t) { tab = t; try { history.replaceState(null, "", "#" + t); } catch(e) {} render(); }
@@ -487,9 +521,21 @@ window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn, isoDay,
   openTopic: id => window.__geezOpenTopic(id),
   dueWords: () => dueItems().length, inReview: id => !!S.srs[id], addWord: id => { if (!ALL[id] || S.srs[id]) return false; S.srs[id] = {b:0, due:Date.now()}; save(); return true; }, wordStats, setGoal: g => { S.goal = g; save(); stats(); },
   startReview: () => { const due = shuffle(dueItems()).slice(0, 12); if (due.length) startLesson(makeLesson(due, null, {max:15, recall:true})); },
-  homeMode: m => { homeMode = m === "feed" ? "feed" : "today"; try { localStorage.setItem("geez-home-mode", homeMode); } catch(e) {} if (tab === "today") render(); else go("today"); },
+  homeMode: m => go(m === "feed" ? "today" : "plan"),
   stateKey: KEY, getState: () => JSON.parse(JSON.stringify(S)),
   setState: o => { S = Object.assign(S, o); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} stats(); if (!document.getElementById("lesson") || document.getElementById("lesson").hidden) render(true); }};
 document.addEventListener("click", e => { if (e.target.closest("[data-profile]") && window.PROFILE) PROFILE.open(); });
-if (tab === "today" && homeMode !== "feed") render(true); // the Today plan needs window.__geez, defined just above
+// v2 navigation: Learn hub tiles, Create and Me actions
+document.addEventListener("click", e => {
+  const t = e.target.closest && e.target.closest("[data-go],[data-createact],[data-meact]"); if (!t) return;
+  const d = t.dataset, z = sub => { if (window.ZEMA) ZEMA.open(sub); go("zema"); };
+  if (d.go) return go(d.go);
+  if (d.createact === "video") { go("today"); return window.HOME && HOME.panel("add"); }
+  if (d.createact === "sing") return z("known");
+  if (d.createact === "takes") return z("studio");
+  if (d.createact === "ref") return z("lib");
+  if (d.createact === "lesson") return go("teach");
+  if (d.meact) { go("today"); return window.HOME && HOME.panel(d.meact); }
+});
+if (tab === "plan") render(true); // the Today plan needs window.__geez, defined just above
 }

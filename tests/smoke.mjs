@@ -10,7 +10,7 @@ try {
     p.on("pageerror", e => errs.push(e.message));
     await p.route(/^https?:\/\/(?!localhost)/, r => r.abort()); // no outside network in tests
     await p.goto(`http://localhost:${PORT}/`, {waitUntil:"load"}); await p.waitForTimeout(800);
-    for (const tab of ["today", "learn", "zema", "cal", "lib", "theo"]) {
+    for (const tab of ["today", "learn", "zema", "cal", "lib", "theo", "hub", "plan", "create", "me"]) {
       await p.evaluate(t => window.__geezGo(t), tab); await p.waitForTimeout(500);
       const text = await p.evaluate(() => document.getElementById("main").innerText.trim().length);
       check(text > 40, `${scheme} ${tab}: renders`);
