@@ -32,6 +32,9 @@
 - Hiding the recording in an independent test is a screen rule only; a student can still hear it elsewhere. The app says so.
 - The app's score is computed on the phone and could be altered by a determined student. The priest's marks and decision are what count; the app says so on every test.
 
+## Chant words (update-18)
+- Only a verified priest or the admin can change published words; before update-18 any priest's edit turned reviewed words back into a draft. Unverified priests write drafts only. The Edit button is hidden where the edit would be refused.
+
 ## Open items
 - No independent penetration test.
 - Rate limiting exists only where implemented in SQL functions; table inserts done directly by clients rely on RLS and size checks.

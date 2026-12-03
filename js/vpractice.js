@@ -79,7 +79,7 @@ var VPRACTICE = (function(){
     return `<div class="card"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">Words</b><span class="note">${W.status === "published" ? "✓ Reviewed by " + esc(V.wordsWho || "a priest") : "Draft, not yet reviewed"}</span></div>
       <p class="note" style="margin:2px 0 6px">The line being sung is highlighted. Tap a line to loop it.</p>
       <div id="vpWords" style="display:grid;gap:2px">${W.lines.map((l, i) => `<button data-vpline="${i}" style="text-align:left;border:0;border-radius:10px;padding:6px 8px;cursor:pointer;color:var(--ink);background:transparent;font:inherit"><span class="gz" style="font-size:19px">${esc(l.g)}</span>${l.en ? `<br><span class="note">${esc(l.en)}</span>` : ""}</button>`).join("")}</div>
-      ${W.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(W.source)}</p>` : ""}${isEditor() ? `<button class="btn ghost" data-vp="wedit" style="min-height:40px;margin-top:6px">✎ Edit</button>` : ""}</div>`;
+      ${W.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(W.source)}</p>` : ""}${isEditor() && (W.status !== "published" || canPublish()) ? `<button class="btn ghost" data-vp="wedit" style="min-height:40px;margin-top:6px">✎ Edit</button>` : ""}</div>`;
   }
   function wordsEditor() {
     const E = V.wed, ta = "width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:6px";

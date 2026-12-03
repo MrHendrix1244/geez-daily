@@ -59,7 +59,7 @@ var ZKNOWN = (function(){
     if (!row || !row.lines.length || (row.status !== "published" && !canEdit())) return canEdit() && sb() ? `<button class="btn ghost" data-zk="edittext" style="min-height:38px;margin:8px 0 0">✎ Add the words and line timings</button>` : "";
     return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">Words</b><span class="note">${row.status === "published" ? "✓ Reviewed by " + esc(t.who || "a priest") : "Draft, not yet reviewed"}</span></div>
       <div id="zk_lines" style="display:grid;gap:2px;margin-top:6px">${row.lines.map((l, i) => `<button data-zk="ph" data-v="${i}" id="zkl-${i}" style="text-align:left;border:0;border-radius:10px;padding:6px 8px;cursor:pointer;color:var(--ink);background:${i === K.ph ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"}"><span class="gz" style="font-size:18px;line-height:1.5">${esc(l.g || "…")}</span>${l.en ? `<br><span class="note">${esc(l.en)}</span>` : ""}</button>`).join("")}</div>
-      ${row.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(row.source)}</p>` : ""}${canEdit() ? `<button class="btn ghost" data-zk="edittext" style="min-height:36px;margin-top:6px">✎ Edit</button>` : ""}</div>`;
+      ${row.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(row.source)}</p>` : ""}${canEdit() && (row.status !== "published" || canPublish()) ? `<button class="btn ghost" data-zk="edittext" style="min-height:36px;margin-top:6px">✎ Edit</button>` : ""}</div>`;
   }
   function editor(it) {
     const E = K.edit, n = v => (Math.round(v * 100) / 100).toFixed(2);

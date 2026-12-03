@@ -35,6 +35,7 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Creator pages (`js/home.js`): tap a channel or member name on a video to see all their approved videos, Follow, Play all, and Open on YouTube. Says plainly that YouTube channels' credentials are not checked.
 - Featured videos (`js/home.js`): the admin taps ⋯ More on a video → feature for 1, 3 or 7 days. It shows first in For you, with a ⭐ Featured label, until each person has seen it. Stored in the admin-only config document (no new SQL).
 - Coach plan includes the soonest-due untried lesson from your priest (10 minutes or more), opening it directly.
+- `supabase/update-18-texts-guard.sql`: only verified priests or the admin can edit published chant words (tested locally).
 - `FOR_YOU.md`: what needs the owner (SQL to run, phone checks).
 
 ## In progress
