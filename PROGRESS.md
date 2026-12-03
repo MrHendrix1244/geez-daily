@@ -47,6 +47,7 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Release check: a crawler tapped every button in every section at phone width; no script errors, and every button flagged as doing nothing was checked by hand and works (the flags came from timing and remembered sub-pages).
 - Pictures that fail to load (no signal) are hidden instead of showing a broken-image icon.
 - About, privacy & help (`js/about.js`, Me tab): what is stored, who sees it, every outside service the app contacts (checked against the code), how to delete, layout help, how far to trust the singing estimate, offline use, common problems. Accessibility-checked in the smoke test. Contact email to be added by the owner (`config.js` → contact).
+- Install the app (Me): one tap on Android/desktop (browser's install prompt), step-by-step sheet on iPhone; hidden once installed. Tested in Chromium (simulated prompt) and with an iPhone profile.
 - Fixed: a failed push notification after a message was saved could make the app report it as not sent. Server function tested locally for a student, a priest and an admin; screen tested with a stub client, including a failed delete. No new SQL.
 
 ## In progress

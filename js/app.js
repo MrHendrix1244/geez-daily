@@ -181,6 +181,7 @@ function vCreate() {
 function vMe() {
   const row = (attr, icon, name, sub) => `<button class="card" ${attr} style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);margin:8px 0"><span style="font-size:22px;width:34px;text-align:center" aria-hidden="true">${icon}</span><span style="flex:1"><b>${name}</b><br><span class="note">${sub}</span></span><span aria-hidden="true">›</span></button>`;
   return `<h1>Me</h1>
+    ${window.ABOUT && ABOUT.installMode() ? row('data-install="1"', "📲", "Install the app", ABOUT.installMode() === "ios" ? "Add it to your Home Screen: opens full screen, works offline, gets notifications" : "One tap: opens full screen, works offline, gets notifications") : ""}
     ${row("data-profile=\"1\"", "👤", "Profile", "Your name, photo, posts and account")}
     ${row('data-rvopen="progress"', "📈", "My progress", (S.xp || 0) + " XP · " + (S.streak || 0) + "-day streak · words, chant lines, units")}
     ${row('data-meact="saved"', "🔖", "Saved videos", "Videos you saved from the feed")}
@@ -504,6 +505,7 @@ window.addEventListener("hashchange", () => { const x = location.hash.slice(1); 
 render();
 $("msgBtn").addEventListener("click", () => go("msg"));
 window.__geezGo = t => go(t);
+window.__geezRerender = () => { if (tab === "me") render(true); };
 // a picture that fails to load (no signal, removed video) is hidden rather than shown as a broken-image icon
 document.addEventListener("error", e => { const t = e.target; if (t && t.tagName === "IMG") t.style.visibility = "hidden"; }, true);
 window.__geezOpenTopic = id => { const t = D.theo.find(x => x.id === id); theoTab = t && t.lvl === "deep" ? "deep" : "topics"; go("theo"); setTimeout(() => { const el = document.getElementById("tp-" + id); if (el) { el.open = true; el.scrollIntoView({block:"start"}); } }, 60); };

@@ -65,5 +65,28 @@ var ABOUT = (function(){
   }
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-about]"); if (t) open(t.dataset.about); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") { const el = document.getElementById("aboutOv"); if (el) el.remove(); } });
-  return {open, html};
+  // ---- install as an app ----
+  let deferred = null;
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; if (window.__geezRerender) window.__geezRerender(); });
+  window.addEventListener("appinstalled", () => { deferred = null; if (window.__geezRerender) window.__geezRerender(); });
+  const standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  // what the Me row should offer: "prompt" (one tap), "ios" (instructions), or "" (installed / not possible)
+  const installMode = () => standalone() ? "" : deferred ? "prompt" : ios() ? "ios" : "";
+  async function install() {
+    if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch(e) {} deferred = null; if (window.__geezRerender) window.__geezRerender(); return; }
+    if (ios()) {
+      let el = document.getElementById("instOv"); if (el) el.remove();
+      el = document.createElement("div"); el.id = "instOv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Add to Home Screen");
+      el.style.cssText = "position:fixed;inset:0;z-index:85;background:rgba(0,0,0,.45);display:grid;align-items:end";
+      el.innerHTML = `<div style="background:var(--bg);color:var(--ink);border-radius:24px 24px 0 0;padding:20px 18px calc(env(safe-area-inset-bottom,0px) + 24px);max-width:560px;width:100%;margin:0 auto">
+        <h2 style="margin:0 0 8px">Add Ge'ez Daily to your Home Screen</h2>
+        <ol style="padding-left:22px;line-height:1.6;margin:0 0 12px"><li>Open this page in <b>Safari</b> (not inside another app).</li><li>Tap <b>Share</b> (the square with an arrow, at the bottom or top).</li><li>Scroll and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li><li>Open the app from the new icon. Notifications work only from there.</li></ol>
+        <button class="btn wide" data-instclose="1">OK</button></div>`;
+      el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-instclose]")) el.remove(); });
+      document.body.appendChild(el); el.querySelector("[data-instclose]").focus();
+    }
+  }
+  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-install]")) install(); });
+  return {open, html, installMode, install};
 })();
