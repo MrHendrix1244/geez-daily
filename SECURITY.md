@@ -35,6 +35,9 @@
 ## Chant words (update-18)
 - Only a verified priest or the admin can change published words; before update-18 any priest's edit turned reviewed words back into a draft. Unverified priests write drafts only. The Edit button is hidden where the edit would be refused.
 
+## Spreadsheet exports
+- Both CSV exports (priest progress, admin validation) prefix cells starting with = + - @ with ' so spreadsheet apps don't run them as formulas.
+
 ## Open items
 - No independent penetration test.
 - Rate limiting exists only where implemented in SQL functions; table inserts done directly by clients rely on RLS and size checks.

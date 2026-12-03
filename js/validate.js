@@ -19,7 +19,7 @@ var VALIDATE = (function(){
       raterRho:spearman(multi.map(l => l[0].ratings.overall || 0), multi.map(l => l[1].ratings.overall || 0)), paired};
   }
   function csv(ratings, ests) {
-    const E = Object.fromEntries(ests.map(e => [e.msg_id, e])), q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const E = Object.fromEntries(ests.map(e => [e.msg_id, e])), q = v => { let x = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(x) && isNaN(+x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; };
     const rows = [["take_ref", "item_key", "rater", "melody", "rhythm", "completion", "overall", "app_overall", "note", "rated_at"]];
     ratings.forEach(r => { const e = E[r.take_ref] || {}; rows.push([r.take_ref, e.item_key || r.item_key || "", String(r.rater).slice(0, 8), r.ratings.melody, r.ratings.rhythm, r.ratings.completion, r.ratings.overall, e.est ? e.est.overall : "", r.ratings.note || "", r.created_at]); });
     return rows.map(r => r.map(q).join(",")).join("\n");
