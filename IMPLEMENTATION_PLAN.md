@@ -30,7 +30,7 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 | Playlists | done (personal, synced; priests share with classes and students, update-16) |
 | Captions / lyrics / translations per video | done for chant videos: priests type the words and tap-time each line in Learn & Practise (zema_texts, key yt:<id>); verified priest publishes; synced highlight, tap a line to loop |
 | Creator profiles with credentials | partial: creator pages for channels and members (videos, Follow, Play all); credentials only for verified priests, not YouTube channels |
-| Admin video dashboard: add links, upload, categories, approve, block channels | existed (Review sheet); scheduling and featuring not started |
+| Admin video dashboard: add links, upload, categories, approve, block channels | existed (Review sheet); featuring done (1/3/7 days, first in For you until seen); scheduling for a future date not started |
 | Continue watching | done: positions saved every 5 s for videos over 1 min (YouTube player API), resume, Start over, Continue watching list |
 
 ## Phase 2: Zema learning studio
