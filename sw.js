@@ -1,11 +1,11 @@
 // Offline support. App files: network first (so updates arrive), cache when offline.
 // Fonts: cache first. Supabase (messages, recordings) is never cached here.
-const VERSION = "geez-daily-v61";
+const VERSION = "geez-daily-v62";
 const SHELL = [
   "./", "./index.html", "./config.js", "./manifest.webmanifest",
   "./vendor/supabase.js",
   "./js/backend.js", "./js/data.js", "./js/content.js", "./js/theo.js", "./js/theo-deep.js", "./js/art.js",
-  "./js/words.js", "./js/zema.js", "./js/zema-known.js", "./js/zema-train.js", "./js/wave.js", "./js/studio.js", "./js/placement.js", "./js/offline.js", "./js/vpractice.js", "./js/coach.js", "./js/validate.js", "./js/chat.js", "./vendor/qrcode.js", "./js/invite.js", "./js/social.js", "./js/calls.js", "./js/push.js", "./js/sync.js", "./js/league.js", "./js/starter-videos.js", "./js/feed-verses.js", "./js/feed-cards.js", "./js/feed-comments.js", "./js/sharecard.js", "./js/stories.js", "./js/geezfold.js", "./js/explore.js", "./js/profile.js", "./js/today.js", "./js/home.js", "./js/challenge.js", "./js/reader.js", "./js/libsearch.js", "./js/fsrs.js", "./js/review.js", "./js/app.js",
+  "./js/words.js", "./js/zema.js", "./js/zema-known.js", "./js/zema-train.js", "./js/wave.js", "./js/studio.js", "./js/placement.js", "./js/offline.js", "./js/vpractice.js", "./js/coach.js", "./js/validate.js", "./js/chat.js", "./vendor/qrcode.js", "./js/invite.js", "./js/vmsg.js", "./js/social.js", "./js/calls.js", "./js/push.js", "./js/sync.js", "./js/league.js", "./js/starter-videos.js", "./js/feed-verses.js", "./js/feed-cards.js", "./js/feed-comments.js", "./js/sharecard.js", "./js/stories.js", "./js/geezfold.js", "./js/explore.js", "./js/profile.js", "./js/today.js", "./js/home.js", "./js/challenge.js", "./js/reader.js", "./js/libsearch.js", "./js/fsrs.js", "./js/review.js", "./js/app.js",
   "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"
 ];
 self.addEventListener("install", e => {

@@ -182,7 +182,10 @@ var SOCIAL = (function(){
   const convMembers = c => S.members.filter(m => m.conversation_id === c).map(m => m.user_id);
   const convTitle = c => { const v = S.convs.find(x => x.id === c); if (!v) return "Chat"; if (v.kind === "class") { const k = S.classes.find(x => x.id === v.class_id); return k ? k.name : "Class"; } const o = convMembers(c).find(u => u !== S.uid); return P(o).display_name; };
   const convOther = c => convMembers(c).find(u => u !== S.uid);
-  const preview = m => !m ? "" : m.kind === "voice" ? "Voice message" : m.kind === "photo" ? "Photo" : m.kind === "lesson" ? "📖 " + m.body : m.kind === "call" ? ((m.meta || {}).kind === "video" ? "🎥 " : "📞 ") + m.body : m.body;
+  // practice videos only in a one-to-one chat between a priest and their own student (the database checks this too: update-19)
+  const teachPair = (p, st) => S.teach.some(t => t.priest_id === p && t.student_id === st && t.status === "accepted") || S.classes.some(k => k.priest_id === p && S.cmembers.some(m => m.class_id === k.id && m.student_id === st));
+  const canVideo = c => { const v = S.convs.find(x => x.id === c); if (!v || v.kind !== "dm" || !window.VMSG) return false; const o = convOther(c); return !!o && (teachPair(S.uid, o) || teachPair(o, S.uid)); };
+  const preview = m => !m ? "" : m.kind === "voice" ? "Voice message" : m.kind === "photo" ? "Photo" : m.kind === "video" ? "🎬 Practice video" : m.kind === "lesson" ? "📖 " + m.body : m.kind === "call" ? ((m.meta || {}).kind === "video" ? "🎥 " : "📞 ") + m.body : m.body;
   function vInbox() {
     const qs = S.m.search.trim().toLowerCase();
     if (qs) {
@@ -203,6 +206,7 @@ var SOCIAL = (function(){
     return `<div class="ig-head"><h1 style="margin:0;flex:1">Messages</h1>${window.INVITE ? `<button class="btn ghost" data-sinvite="1" style="min-height:38px;padding:0 12px;margin-right:8px">＋ Invite</button>` : ""}<button data-sperson="${esc(S.uid)}" aria-label="My profile" style="border:0;background:none;padding:0;cursor:pointer">${avatar(S.uid, 38)}</button></div>
       <input id="s_search" value="${esc(S.m.search)}" placeholder="Search people by name or @username" aria-label="Search people" style="width:100%;font-size:16px;padding:11px 14px;border-radius:12px;border:0;background:var(--card);color:var(--ink);margin:8px 0 6px">`;
   }
+  const VMSG_T = t => { t = +t || 0; return Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0") + "." + Math.floor(t * 10) % 10; };
   const dayLabel = t => { const d = new Date(t), td = new Date(), y = new Date(Date.now() - 864e5); return d.toDateString() === td.toDateString() ? "Today" : d.toDateString() === y.toDateString() ? "Yesterday" : d.toLocaleDateString([], {weekday:"short", day:"numeric", month:"short"}); };
   const bars = id => { let h = 7, o = ""; for (let i = 0; i < 26; i++) { h = (h * 9301 + 49297 + id.charCodeAt(i % id.length)) % 233280; o += `<i style="height:${6 + h % 18}px"></i>`; } return o; };
   function vThreadBody() {
@@ -217,6 +221,8 @@ var SOCIAL = (function(){
       if (m.kind === "voice") { media = true; body = `<button class="ig-voice" data-splay="${esc(m.media_url)}"><span class="ig-play">▶</span><span class="ig-bars">${bars(m.id)}</span><span style="font-size:13px;opacity:.85">${mmss(m.dur || 0)}</span></button>`; }
       if (m.kind === "photo") { media = true; const u = window.__mediaUrlNow ? window.__mediaUrlNow(m.media_url) : ""; body = `<img class="ig-photo" data-msrc="${esc(m.media_url)}" ${u ? `src="${esc(u)}"` : ""} alt="Photo" data-sview="${esc(m.media_url)}">`; }
       if (m.kind === "call") { const mt = m.meta || {}, missed = mt.status !== "ended"; body = `<span style="display:flex;align-items:center;gap:10px"><span style="width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:${missed ? "rgba(224,36,59,.15)" : "rgba(255,255,255,.18)"}">${mt.kind === "video" ? "🎥" : "📞"}</span><span><b>${esc(m.body)}</b>${window.CALLS ? `<br><span style="text-decoration:underline;cursor:pointer" data-scall="${mt.kind === "video" ? "video" : "audio"}">Call back</span>` : ""}</span></span>`; }
+      if (m.kind === "video") { const mt = m.meta || {}; body = `<button class="ig-vid" data-svid="${esc(m.id)}" aria-label="Watch practice video" style="display:flex;align-items:center;gap:10px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;text-align:left"><span style="width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.18);font-size:20px">🎬</span><span><b>Practice video</b><br><span style="font-size:13px;opacity:.85">${m.dur ? mmss(m.dur) + " · " : ""}${mt.size ? (mt.size / 1048576).toFixed(1) + " MB · " : ""}tap to watch</span></span></button>`; }
+      if (m.kind === "text" && m.meta && m.meta.vref) body = `<button data-svid="${esc(m.meta.vref)}" data-t="${+m.meta.t || 0}" style="display:inline-flex;align-items:center;gap:4px;border:0;border-radius:12px;padding:2px 8px;margin:0 0 4px;background:rgba(127,127,127,.25);color:inherit;font:inherit;font-size:13px;font-weight:700;cursor:pointer">🎬 ${VMSG_T(m.meta.t)}</button><br>` + body;
       if (m.kind === "lesson") body = `📖 <b>New lesson:</b> ${esc(m.body)}<br><span style="text-decoration:underline;cursor:pointer" data-sopenlesson="${esc((m.meta || {}).lesson || "")}">Open in Zema</span>`;
       const r = S.reacts.filter(x => x.message_id === m.id);
       h += `${cls && !mine && first ? `<div class="note" style="margin:0 0 2px 50px">${esc(P(m.sender_id).display_name)}</div>` : ""}<div class="ig-line ${mine ? "mine" : ""}">${!mine ? (last ? `<span data-sperson="${esc(m.sender_id)}" style="cursor:pointer">${avatar(m.sender_id, 30)}</span>` : `<span style="width:30px;flex:none"></span>`) : ""}<div class="ig-b ${mine ? "mine" : ""} ${media ? "media" : ""} ${first ? "first" : ""} ${last ? "last" : ""}" data-msg="${esc(m.id)}" data-mine="${mine ? 1 : ""}">${body}</div></div>${r.length ? `<div class="ig-rx ${mine ? "mine" : ""}">${[...new Set(r.map(x => x.emoji))].join("")}${r.length > 1 ? `<span>${r.length}</span>` : ""}</div>` : ""}`;
@@ -236,7 +242,7 @@ var SOCIAL = (function(){
       <div id="s_callbar">${window.CALLS && !blocked ? CALLS.banner(c) : ""}</div>
       <div id="s_list" class="ig-list">${vThreadBody()}</div>${S.m.busy ? `<p class="note" style="text-align:right">${esc(S.m.busy)}</p>` : ""}
       ${blocked ? `<p class="note" style="text-align:center">You blocked this person. Unblock them from their profile to message again.</p>` : !cls && other && S.safety && !["ok", "…"].includes(contactState(other)) ? `<p class="note" style="text-align:center;padding:0 12px">This chat is closed under the safety rules. ${contactState(other) === "request" ? `Open their profile to send a message request.` : S.age == null ? "Add your birth year in your profile." : "Under 18s can message only classmates and priests."}</p>` : S.m.vr ? `<div class="ig-comp"><button class="ig-ic" data-s="vcancel" style="color:var(--red)">✕</button><div style="flex:1;display:flex;align-items:center;gap:10px;background:var(--card);border-radius:22px;padding:10px 14px"><span class="ig-dot"></span><b id="s_vtime">0:00</b><span class="note">Recording…</span></div><button class="ig-send" data-s="vsend">➤</button></div>`
-      : `<div class="ig-comp"><label class="ig-ic" style="cursor:pointer" aria-label="Send a photo"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12.5" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg><input type="file" accept="image/*" class="vh" data-sphoto="1"></label><textarea id="s_text" rows="1" placeholder="Message…" aria-label="Message"></textarea><button class="ig-ic" data-s="vstart" id="s_mic" aria-label="Voice message"><svg width="22" height="22" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="ig-send" data-s="send" id="s_send" hidden aria-label="Send">➤</button></div>`}
+      : `<div class="ig-comp"><label class="ig-ic" style="cursor:pointer" aria-label="Send a photo"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12.5" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/></svg><input type="file" accept="image/*" class="vh" data-sphoto="1"></label>${canVideo(c) ? `<button class="ig-ic" data-s="video" aria-label="Send a practice video" style="font-size:20px">🎬</button>` : ""}<textarea id="s_text" rows="1" placeholder="Message…" aria-label="Message"></textarea><button class="ig-ic" data-s="vstart" id="s_mic" aria-label="Voice message"><svg width="22" height="22" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button class="ig-send" data-s="send" id="s_send" hidden aria-label="Send">➤</button></div>`}
       <p class="note" style="text-align:center;margin:6px 0 0">🔒 Only ${cls ? "this class" : "the two of you"} can read these messages.</p>`;
   }
   function vMessages() {
@@ -266,7 +272,7 @@ var SOCIAL = (function(){
   }
   async function send(fields) {
     const {data, error} = await S.sb.from("messages").insert(Object.assign({conversation_id:S.m.conv}, fields)).select().single();
-    if (error) throw error; S.msgs.push(data); drawM(); endScroll(); if (window.PUSH) PUSH.notify("msg", data.id);
+    if (error) throw error; S.msgs.push(data); drawM(); endScroll(); if (window.PUSH) try { Promise.resolve(PUSH.notify("msg", data.id)).catch(() => {}); } catch(e) {}
   }
   let player = null, playKey = "";
   function playUrl(u, btn) {
@@ -286,7 +292,7 @@ var SOCIAL = (function(){
       if (b.dataset.react) react(id, b.dataset.react);
       if (b.dataset.report) reportMsg(id);
       if (b.dataset.rate) rateMsg(id);
-      if (b.dataset.unsend) { await S.sb.from("messages").delete().eq("id", id); S.msgs = S.msgs.filter(m => m.id !== id); drawM(); } };
+      if (b.dataset.unsend) { const m = S.msgs.find(x => x.id === id), {error} = await S.sb.from("messages").delete().eq("id", id); if (!error) { if (m && m.media_url) removeOwnFile(m.media_url); S.msgs = S.msgs.filter(x => x.id !== id); } drawM(); } };
     document.body.appendChild(el);
   }
   async function react(id, emoji) {
@@ -459,6 +465,8 @@ var SOCIAL = (function(){
     try { const f = await E().recordFile(600, t => { const el = document.getElementById("s_rtime"); if (el) el.textContent = mmss(t); }); S.t.rec = ""; done(f); }
     catch(e) { S.t.rec = ""; S.t.note = "The microphone didn't start (" + ((e && (e.name || e.message)) || "error") + "). On iPhone allow it in Settings → Apps → Safari → Microphone."; drawT(); }
   }
+  // remove a file from storage when it is in the user's own folder (unsent messages, failed sends)
+  const removeOwnFile = u => { u = String(u || ""); if (u.indexOf("sbp:" + S.uid + "/") !== 0) return; try { S.sb.storage.from("private").remove([u.slice(4)]).then(() => {}, () => {}); } catch(e) {} };
   const up = async f => (await window.GEEZ_ASSETS.uploadPrivate(f)).url;
   async function guard(fn, busyText) { S.t.busy = busyText; S.t.note = ""; drawT(); try { await fn(); } catch(e) { const m = (e && (e.message || e.code)) || "Something went wrong"; S.t.note = /'(exam|rubric|decision)' column|column .*(exam|rubric|decision)/i.test(m) ? "Tests need database update 15. Ask the admin to run it." : m; } S.t.busy = ""; drawT(); }
 
@@ -491,7 +499,7 @@ var SOCIAL = (function(){
 
   // ---------- events ----------
   async function onClick(e) {
-    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-sphr],[data-soffsave],[data-sphsing],[data-sphme],[data-sphplay],[data-sphadd],[data-sphdel],[data-srub],[data-sdec],[data-sexmode],[data-sexatt],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport],[data-scode],[data-scopy]"); if (!t) return;
+    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-sphr],[data-soffsave],[data-sphsing],[data-sphme],[data-sphplay],[data-sphadd],[data-sphdel],[data-srub],[data-sdec],[data-sexmode],[data-sexatt],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport],[data-scode],[data-scopy],[data-svid]"); if (!t) return;
     const d = t.dataset;
     if (d.srole) { saveForm(); S.form.role = d.srole; return redraw(); }
     if (d.s === "saveprofile") return saveProfile();
@@ -513,6 +521,14 @@ var SOCIAL = (function(){
     if (d.sinvite && window.INVITE) return INVITE.open();
     if (d.sinvdm) { if (window.INVITE) INVITE.done(); return openDM(d.sinvdm); }
     if (d.scall && window.CALLS) return CALLS.start(S.m.conv, d.scall);
+    if (d.s === "video" && window.VMSG) { const c = S.m.conv; return VMSG.record(async (blob, dur, meta, ext) => {
+      const url = (await window.GEEZ_ASSETS.uploadPrivate(blob, {ext})).url;
+      try { await send({conversation_id:c, kind:"video", media_url:url, dur:dur || null, meta}); }
+      catch(err) { removeOwnFile(url); throw err; }
+    }); }
+    if (d.svid && window.VMSG) { const v = S.msgs.find(m => m.id === d.svid); if (!v || v.kind !== "video") { S.m.note = "That video was unsent."; return drawM(); }
+      const c = v.conversation_id; return VMSG.view({src:v.media_url, t:+d.t || 0, title:(v.sender_id === S.uid ? "Your video" : P(v.sender_id).display_name + "'s video") + " · " + new Date(v.created_at).toLocaleDateString([], {day:"numeric", month:"short"}),
+        onComment:async (time, text) => { const {data, error} = await S.sb.from("messages").insert({conversation_id:c, kind:"text", body:text.slice(0, 2000), meta:{vref:v.id, t:time}}).select().single(); if (error) throw error; S.msgs.push(data); drawM(); if (window.PUSH) try { Promise.resolve(PUSH.notify("msg", data.id)).catch(() => {}); } catch(e) {} }}); }
     if (d.splay) return playUrl(d.splay, t);
     if (d.sview) { const u = window.__mediaUrlNow && window.__mediaUrlNow(d.sview); if (u) { const v = document.createElement("div"); v.className = "ig-menu"; v.innerHTML = `<img src="${esc(u)}" style="max-width:100%;max-height:100%;object-fit:contain">`; v.onclick = () => v.remove(); document.body.appendChild(v); } return; }
     if (d.sreq) { const note = prompt ? "" : ""; const {error} = await S.sb.from("teach").insert({student_id:S.uid, priest_id:d.sreq, note}); if (error) S.m.note = error.message; await load(); return; }
@@ -620,7 +636,7 @@ var SOCIAL = (function(){
   function bind(el) {
     el.addEventListener("click", onClick); el.addEventListener("input", onInput); el.addEventListener("change", onInput); el.addEventListener("keydown", onKey);
     let lastTap = 0, lastId = "", pressT = null;
-    el.addEventListener("click", e => { const b = e.target.closest("[data-msg]"); if (!b || e.target.closest("[data-splay],[data-sview],[data-sopenlesson]")) return; const n = Date.now(); if (lastId === b.dataset.msg && n - lastTap < 350) { react(b.dataset.msg, "❤️"); lastTap = 0; } else { lastTap = n; lastId = b.dataset.msg; } });
+    el.addEventListener("click", e => { const b = e.target.closest("[data-msg]"); if (!b || e.target.closest("[data-splay],[data-sview],[data-sopenlesson],[data-svid]")) return; const n = Date.now(); if (lastId === b.dataset.msg && n - lastTap < 350) { react(b.dataset.msg, "❤️"); lastTap = 0; } else { lastTap = n; lastId = b.dataset.msg; } });
     el.addEventListener("contextmenu", e => { const b = e.target.closest("[data-msg]"); if (b) { e.preventDefault(); menu(b.dataset.msg, !!b.dataset.mine); } });
     el.addEventListener("touchstart", e => { const b = e.target.closest("[data-msg]"); if (!b) return; pressT = setTimeout(() => { pressT = null; menu(b.dataset.msg, !!b.dataset.mine); }, 480); }, {passive:true});
     ["touchend","touchmove","touchcancel"].forEach(ev => el.addEventListener(ev, () => { if (pressT) { clearTimeout(pressT); pressT = null; } }, {passive:true}));

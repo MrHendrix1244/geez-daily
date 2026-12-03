@@ -38,6 +38,12 @@
 ## Spreadsheet exports
 - Both CSV exports (priest progress, admin validation) prefix cells starting with = + - @ with ' so spreadsheet apps don't run them as formulas.
 
+## Practice videos
+- Video messages are allowed only in a one-to-one chat where one person teaches the other (accepted teaching link or the priest's class has the student). Enforced by a restrictive insert policy (`update-19`), so the other message rules (blocking, contact limits for under-18s) still apply on top.
+- Files sit in the private bucket under the sender's folder; reading uses the existing rule (only members of that conversation, via signed URLs valid for 1 hour).
+- No automatic analysis of video; nothing is used for training.
+- Unsending a message also removes the sender's file. If sending fails after the upload, the uploaded file is removed.
+
 ## Account deletion
 - Me → Account → Delete my account. It needs the word DELETE typed in capitals.
 - Order: (1) the app removes every file in the user's own folder of the `audio`, `media` and `private` buckets through the Storage API (Supabase does not allow deleting storage files from SQL); (2) `delete_my_account()` (security definer) deletes the `auth.users` row; (3) sign-out; (4) the app clears its own `geez*` keys and its IndexedDB stores (`geez-studio`, `geez-offline`, `geez-zema`) on that phone. Other sites on the same GitHub Pages origin are not touched.

@@ -65,11 +65,11 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 
 ## Phase 4: Wereb and Aquaquam
 Video studio (above) already gives slow motion (0.5×), loops and phrase markers for movement videos.
-Not started: student video submissions, teacher video feedback, movement scoring (deliberately deferred until validated).
+Done: student practice videos in the priest–student chat, with teacher feedback tied to moments (0.25×, frame steps, mirror, A–B loop; update-19). Not started: movement scoring (deliberately deferred until validated).
 
 ## Phase 5: community and education
 Existing: classes with codes, due dates, teacher progress view, Ge'ez course with FSRS, library with search and word lookup,
-theology, calendar. Not started: multi-parish organisations, attendance, terms, CSV export, AI tutor (blocked: needs an API key and approval for its cost).
+theology, calendar. Done: priest CSV export of class progress. Not started: multi-parish organisations, attendance, terms, AI tutor (blocked: needs an API key and approval for its cost).
 
 ## Phase 6: production readiness
 Ongoing: tests run on each commit (unit, smoke, accessibility). Not started: load testing, full security review by a second person.

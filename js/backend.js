@@ -117,7 +117,7 @@
     },
     async uploadPrivate(blob, opts) { // voice messages, photos, lessons, attempts, feedback: readable only by the people allowed (database rules)
       const type = (blob.type || (opts && opts.type) || "application/octet-stream").split(";")[0];
-      const ext = EXT[type] || (type.split("/")[1] || "bin").replace(/[^a-z0-9]/g, "").slice(0, 5);
+      const ext = (opts && opts.ext) || EXT[type] || (type.split("/")[1] || "bin").replace(/[^a-z0-9]/g, "").slice(0, 5);
       const path = A.session.user.id + "/" + uuid() + "." + ext;
       const {error} = await sb.storage.from("private").upload(path, blob, {contentType:type, upsert:false});
       if (error) throw {code:"upload_failed", message:/bucket/i.test(error.message) ? "Private storage is missing: run update-5 in Supabase." : error.message};
