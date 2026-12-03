@@ -17,7 +17,19 @@ var HOME = (function(){
   const lists = store("geez-playlists"); // {id: {name, items:[snap + id], at}} or {del:true, at}; sync keeps the newer copy of each whole
   const liveLists = () => Object.entries(lists).filter(([, x]) => x && !x.del && x.name).sort((a, b) => b[1].at - a[1].at);
   const saveLists = () => put("geez-playlists", lists);
-  const plOf = c => c && c.startsWith("pl:") && lists[c.slice(3)] && !lists[c.slice(3)].del ? lists[c.slice(3)] : null;
+  const plOf = c => c && c.startsWith("pl:") && lists[c.slice(3)] && !lists[c.slice(3)].del ? lists[c.slice(3)] : c && c.startsWith("sp:") ? (H.shared || []).find(x => x.id === c.slice(3)) || null : null;
+  // playlists a priest shared with me or my class (update-16); fetched when the Playlists panel opens
+  async function loadShared() {
+    if (!window.GEEZ_SB || H.sharedBusy) return; H.sharedBusy = true;
+    try { if (window.SOCIAL && !SOCIAL.ready()) { SOCIAL.start(); for (let i = 0; i < 25 && !SOCIAL.ready(); i++) await new Promise(r => setTimeout(r, 200)); }
+      const r = await GEEZ_SB.from("shared_playlists").select("*").order("updated_at", {ascending:false}).limit(100);
+      H.sharedErr = r.error ? (/relation|shared_playlists|schema cache/i.test(r.error.message) ? "setup" : "error") : ""; H.shared = r.error ? [] : r.data || [];
+      const t = await GEEZ_SB.from("playlist_targets").select("*"); H.ptargets = t.error ? [] : t.data || [];
+    } catch(e) { H.sharedErr = "error"; }
+    H.sharedBusy = false; if (H.panel === "lists" || H.panel === "pledit" || (H.cat || "").startsWith("sp:")) draw();
+  }
+  const SO = () => window.SOCIAL && SOCIAL.ready() ? SOCIAL._S : null;
+  const amPriest = () => !!(window.SOCIAL && SOCIAL.ready() && SOCIAL.isPriest());
   const creator = v => v && (v.channelId ? "yt:" + v.channelId : v.byId ? "u:" + v.byId : "");
   const put = (k, o) => { try { localStorage.setItem(k, JSON.stringify(o)); } catch(e) {} if (window.SYNC) SYNC.soon(); };
   function reloadStores() { [[likes, "geez-likes"], [saved, "geez-saved"], [likedMeta, "geez-liked-meta"], [follows, "geez-follows"], [notint, "geez-notint"], [lists, "geez-playlists"]].forEach(([o, k]) => { Object.keys(o).forEach(x => delete o[x]); Object.assign(o, store(k)); }); }
@@ -123,6 +135,7 @@ var HOME = (function(){
   function feedList0() {
     if (!H.order) buildOrder();
     if (H.cat === "faith") return cardOrder();
+    if (H.cat.startsWith("sp:")) { const L = plOf(H.cat); if (!L && !H.shared) loadShared(); return L ? L.items.map(x => findV(x.id)).filter(v => v && !v.card) : []; }
     if (H.cat.startsWith("pl:")) { const L = plOf(H.cat); return L ? L.items.map(x => findV(x.id)).filter(v => v && !v.card) : []; }
     const byId = new Map(pool().map(v => [v.id, v])), vids = H.order.map(id => byId.get(id)).filter(v => v && (H.cat === "all" || (H.cat === "following" ? !!follows[creator(v)] : v.cat === H.cat)));
     if (H.cat !== "all") return vids;
@@ -224,7 +237,45 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
   function listsPanel() {
     const L = liveLists();
     return (L.length ? L.map(([id, x]) => { const n = x.items.filter(i => findV(i.id)).length; return `<div style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0">${thumb(x.items[0] || {})}<span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br><span class="note">${x.items.length} video${x.items.length === 1 ? "" : "s"}${n < x.items.length ? " · " + (x.items.length - n) + " no longer in the feed" : ""}</span></span><button class="btn" data-hcat="pl:${esc(id)}" ${n ? "" : "disabled"} style="min-height:40px">▶ Play</button><button class="btn ghost" data-hpl="${esc(id)}" style="min-height:40px" aria-label="Edit ${esc(x.name)}">Edit</button></div>`; }).join("")
-      : `<p class="mute">No playlists yet. On any video, tap ⋯ More → Add to playlist, or make one here.</p>`) + plNew + `<p class="note">Playing a playlist shows only its videos, in your order. Kept on this phone and in your account when you're signed in.</p>`;
+      : `<p class="mute">No playlists yet. On any video, tap ⋯ More → Add to playlist, or make one here.</p>`) + sharedSection() + plNew + `<p class="note">Playing a playlist shows only its videos, in your order. Kept on this phone and in your account when you're signed in.</p>`;
+  }
+  function sharedSection() {
+    if (H.shared == null) { loadShared(); return ""; }
+    const me = SO() && SO().uid, mine = H.shared.filter(x => x.priest_id !== me);
+    if (H.sharedErr === "setup") return amPriest() ? `<p class="note" style="margin-top:12px">Sharing playlists with students needs database update 16.</p>` : "";
+    if (!mine.length) return "";
+    return `<h4 style="margin:16px 0 4px">From your priest</h4>` + mine.map(x => { const n = x.items.filter(i => findV(i.id)).length, who = window.SOCIAL ? SOCIAL.person(x.priest_id).display_name : "";
+      return `<div style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0">${thumb(x.items[0] || {})}<span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br><span class="note">${esc(who || "Your priest")} · ${x.items.length} video${x.items.length === 1 ? "" : "s"}</span>${x.note ? `<br><span class="note" style="color:var(--ink)">${esc(x.note)}</span>` : ""}</span><button class="btn" data-hcat="sp:${esc(x.id)}" ${n ? "" : "disabled"} style="min-height:40px">▶ Play</button></div>`; }).join("");
+  }
+  function shareBox(x) {
+    if (!amPriest()) return "";
+    if (H.sharedErr === "setup") return `<p class="note" style="margin-top:12px">Sharing with students needs database update 16.</p>`;
+    const S = SO(), uid = S.uid, cls = S.classes.filter(c => c.priest_id === uid), st = S.teach.filter(t => t.priest_id === uid && t.status === "accepted").map(t => t.student_id);
+    const cur = x.sid ? (H.ptargets || []).filter(t => t.playlist_id === x.sid) : [], pick = H.plshare || (H.plshare = {c:cur.filter(t => t.class_id).map(t => t.class_id), s:cur.filter(t => t.student_id).map(t => t.student_id)});
+    if (!cls.length && !st.length) return `<p class="note" style="margin-top:12px">To share this playlist, first have students in Messages → Teaching.</p>`;
+    return `<div class="card" style="margin-top:14px"><b>Share with your students</b><p class="note" style="margin:2px 0 8px">They see it under Playlists → From your priest. Sharing again sends your latest order and names.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${cls.map(c => `<label class="chip" style="min-height:40px;gap:6px"><input type="checkbox" data-hplc="${esc(c.id)}" ${pick.c.includes(c.id) ? "checked" : ""}> ✣ ${esc(c.name)}</label>`).join("")}${st.map(id => `<label class="chip" style="min-height:40px;gap:6px"><input type="checkbox" data-hpls="${esc(id)}" ${pick.s.includes(id) ? "checked" : ""}> ${esc(SOCIAL.person(id).display_name)}</label>`).join("")}</div>
+      <label class="note" style="display:block;margin-top:8px">Note for students (optional)<input id="h_plnote" maxlength="500" value="${esc(x.note || "")}" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px"></label>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" data-h="plshare" ${H.plbusy ? "disabled" : ""}>${H.plbusy || (x.sid ? "Update shared copy" : "Share")}</button>${x.sid ? `<button class="btn ghost" data-h="plunshare" style="color:var(--red)">Stop sharing</button>` : ""}</div>
+      ${x.sid ? `<p class="note" style="margin:6px 0 0">Shared with ${cur.length} ${cur.length === 1 ? "class or student" : "classes or students"}.</p>` : ""}</div>`;
+  }
+  async function doShare(x, stop) {
+    const sb = window.GEEZ_SB; if (!sb) return flash("Not connected");
+    const noteIn = document.getElementById("h_plnote"); if (noteIn) x.note = noteIn.value.trim().slice(0, 500);
+    H.plbusy = stop ? "Stopping…" : "Sharing…"; draw();
+    try {
+      if (stop) { const {error} = await sb.from("shared_playlists").delete().eq("id", x.sid); if (error) throw error; delete x.sid; }
+      else {
+        const pick = H.plshare || {c:[], s:[]}; if (!pick.c.length && !pick.s.length) throw new Error("Choose at least one class or student");
+        const row = {name:x.name, note:x.note || "", items:x.items.map(i => ({id:i.id, yt:i.yt || "", title:(i.title || "").slice(0, 200), cat:i.cat || ""})), updated_at:new Date().toISOString()};
+        if (x.sid) { const {error} = await sb.from("shared_playlists").update(row).eq("id", x.sid); if (error) throw error; }
+        else { const {data, error} = await sb.from("shared_playlists").insert(row).select().single(); if (error) throw error; x.sid = data.id; }
+        const del = await sb.from("playlist_targets").delete().eq("playlist_id", x.sid); if (del.error) throw del.error;
+        const rows = pick.c.map(c => ({playlist_id:x.sid, class_id:c})).concat(pick.s.map(s2 => ({playlist_id:x.sid, student_id:s2})));
+        const ins = await sb.from("playlist_targets").insert(rows); if (ins.error) throw ins.error;
+      }
+      x.at = Date.now(); saveLists(); H.plbusy = ""; H.plshare = null; H.shared = null; await loadShared(); flash(stop ? "No longer shared" : "Shared with your students");
+    } catch(e) { H.plbusy = ""; const m = (e && e.message) || "error"; flash(/relation|shared_playlists|playlist_targets|schema cache/i.test(m) ? "Needs database update 16" : "Could not share: " + m); }
   }
   function plAddPanel() {
     const v = findV(H.plv); if (!v) return `<p class="mute">That video is no longer in the feed.</p>`;
@@ -234,7 +285,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     const x = lists[H.pledit]; if (!x || x.del) return `<p class="mute">Playlist not found.</p>`;
     return `<label class="note">Name<input id="h_plrename" maxlength="60" value="${esc(x.name)}" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px"></label><button class="btn ghost" data-h="plrename" style="min-height:40px;margin-top:6px">Save name</button>`
       + (x.items.length ? x.items.map((i, k) => `<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0;margin-top:${k ? 0 : 10}px">${thumb(i)}<span style="flex:1;min-width:0;font-size:14px"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(i.title || "Video")}</span>${findV(i.id) ? "" : `<br><span class="note">No longer in the feed</span>`}</span><button class="chip" data-hplmv="${k}" data-v="-1" ${k ? "" : "disabled"} aria-label="Move up">↑</button><button class="chip" data-hplmv="${k}" data-v="1" ${k < x.items.length - 1 ? "" : "disabled"} aria-label="Move down">↓</button><button class="chip" data-hplrm="${k}" aria-label="Remove from playlist">✕</button></div>`).join("") : `<p class="mute">Empty. Add videos with ⋯ More → Add to playlist.</p>`)
-      + `<button class="btn ghost wide" data-h="pldel" style="margin-top:14px;color:var(--red)">${H.plconfirm ? "Tap again to delete “" + esc(x.name) + "”" : "Delete playlist"}</button><button class="btn ghost wide" data-hpanel="lists" style="margin-top:8px">‹ All playlists</button>`;
+      + shareBox(x) + `<button class="btn ghost wide" data-h="pldel" style="margin-top:14px;color:var(--red)">${H.plconfirm ? "Tap again to delete “" + esc(x.name) + "”" + (x.sid ? " (students lose it too)" : "") : "Delete playlist"}</button><button class="btn ghost wide" data-hpanel="lists" style="margin-top:8px">‹ All playlists</button>`;
   }
   function plAct(d) {
     const nameIn = id => ((document.getElementById(id) || {}).value || "").trim().slice(0, 60);
@@ -243,12 +294,14 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     if (d.hpltog) { const x = lists[d.hpltog], v = findV(H.plv); if (!x || !v) return true; const k = x.items.findIndex(i => i.id === v.id);
       if (k >= 0) x.items.splice(k, 1); else if (x.items.length >= 200) { flash("A playlist holds up to 200 videos"); return true; } else x.items.push(Object.assign(snap(v), {id:v.id}));
       x.at = Date.now(); saveLists(); flash(k >= 0 ? "Removed from " + x.name : "Added to " + x.name); draw(); return true; }
-    if (d.hpl) { H.pledit = d.hpl; H.plconfirm = false; H.panel = "pledit"; draw(); return true; }
+    if (d.hpl) { H.pledit = d.hpl; H.plconfirm = false; H.plshare = null; if (window.SOCIAL && !SOCIAL.ready()) SOCIAL.start(); if (H.shared == null) loadShared(); H.panel = "pledit"; draw(); return true; }
     const x = lists[H.pledit]; if (!x) return false;
     if (d.hplmv != null) { const k = +d.hplmv, j = k + +d.v; if (j < 0 || j >= x.items.length) return true; [x.items[k], x.items[j]] = [x.items[j], x.items[k]]; x.at = Date.now(); saveLists(); draw(); return true; }
     if (d.hplrm != null) { x.items.splice(+d.hplrm, 1); x.at = Date.now(); saveLists(); draw(); return true; }
+    if (d.h === "plshare") { doShare(x); return true; }
+    if (d.h === "plunshare") { doShare(x, true); return true; }
     if (d.h === "plrename") { const n = nameIn("h_plrename"); if (n) { x.name = n; x.at = Date.now(); saveLists(); flash("Renamed"); } draw(); return true; }
-    if (d.h === "pldel") { if (!H.plconfirm) { H.plconfirm = true; draw(); return true; } lists[H.pledit] = {del:true, at:Date.now()}; saveLists(); if (H.cat === "pl:" + H.pledit) { H.cat = "all"; try { localStorage.setItem("geez-home-cat", "all"); } catch(e) {} } H.plconfirm = false; H.panel = "lists"; flash("Playlist deleted"); draw(); return true; }
+    if (d.h === "pldel") { if (!H.plconfirm) { H.plconfirm = true; draw(); return true; } if (x.sid && window.GEEZ_SB) GEEZ_SB.from("shared_playlists").delete().eq("id", x.sid).then(() => { H.shared = null; }, () => {}); lists[H.pledit] = {del:true, at:Date.now()}; saveLists(); if (H.cat === "pl:" + H.pledit) { H.cat = "all"; try { localStorage.setItem("geez-home-cat", "all"); } catch(e) {} } H.plconfirm = false; H.panel = "lists"; flash("Playlist deleted"); draw(); return true; }
     return false;
   }
   function panelSheet() {
@@ -285,7 +338,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     else if (H.why === "nojoin") body = overlayMsg("Almost there", `Signed in as ${esc(acct().name || "you")}, but your account isn't set up for videos yet. Close the app completely and open it again. If this stays, ask the app admin.`, `<button class="btn" data-account="1">Account</button>`);
     else if (H.why) body = overlayMsg("Videos could not load", "Check your connection. If you're the admin, make sure update-3 was run in Supabase.", `<button class="btn" data-h="retry">Try again</button>`);
     else if (!H.ready) body = overlayMsg("Loading videos…", "");
-    else body = H.cat.startsWith("pl:") ? overlayMsg(plOf(H.cat) ? "Nothing to play" : "Playlist not found", plOf(H.cat) ? "The videos in this playlist are no longer in the feed, or the list is empty. Add videos with ⋯ More → Add to playlist." : "It may have been deleted on another device.", `<button class="btn" data-hcat="all">Back to For you</button>`) : H.cat === "following" ? overlayMsg("No videos from people you follow", "In the feed, tap ⋯ More on a video, then Follow, to see that creator's videos here.") : overlayMsg("No videos yet", H.cat !== "all" ? "Nothing in this category yet. Try “For you”." : "Seen a good EOTC video? Tap ＋ to add it.");
+    else body = H.cat.startsWith("pl:") || H.cat.startsWith("sp:") ? overlayMsg(plOf(H.cat) ? "Nothing to play" : "Playlist not found", plOf(H.cat) ? "The videos in this playlist are no longer in the feed, or the list is empty. Add videos with ⋯ More → Add to playlist." : "It may have been deleted on another device.", `<button class="btn" data-hcat="all">Back to For you</button>`) : H.cat === "following" ? overlayMsg("No videos from people you follow", "In the feed, tap ⋯ More on a video, then Follow, to see that creator's videos here.") : overlayMsg("No videos yet", H.cat !== "all" ? "Nothing in this category yet. Try “For you”." : "Seen a good EOTC video? Tap ＋ to add it.");
     return `${top}<div class="tt-feed" id="ttFeed">${body}</div>${H.msg ? `<div class="tt-toast">${esc(H.msg)}</div>` : ""}${H.add ? addSheet() : ""}${H.menu ? menuSheet() : ""}${H.review ? reviewSheet() : ""}${H.panel ? panelSheet() : ""}`;
   }
   const IN = "width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px";
@@ -488,6 +541,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
   async function onChange(e) {
     const t = e.target;
     if (t.id === "h_title") H.form.title = t.value; if (t.id === "h_cat") H.form.cat = t.value; if (t.id === "h_link") H.form.link = t.value;
+    if (e.type === "change" && (t.dataset.hplc || t.dataset.hpls) && H.plshare) { const k = t.dataset.hplc ? "c" : "s", v = t.dataset.hplc || t.dataset.hpls; H.plshare[k] = t.checked ? [...new Set(H.plshare[k].concat(v))] : H.plshare[k].filter(y => y !== v); return; }
     if (e.type === "change" && t.dataset.hpref) { prefs[t.dataset.hpref] = t.checked; savePrefs(); H.order = null; H.tapped = null; return draw(); }
     if (e.type === "change" && t.dataset.hshow) { const h = new Set(prefs.hide || []); if (t.checked) h.delete(t.dataset.hshow); else h.add(t.dataset.hshow); prefs.hide = [...h]; savePrefs(); H.order = null; return; }
     if (e.type === "change" && t.dataset.hfile && t.files[0]) {

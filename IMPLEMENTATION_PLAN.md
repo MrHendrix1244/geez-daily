@@ -27,7 +27,7 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 | Saved, watch history, reset recommendations, hide categories, low-data mode | done (v2) |
 | Keyboard: ↑/↓, j/k, m | done (v2) |
 | Search (Ge'ez/English titles) | existed (Explore) |
-| Playlists | done (personal, synced; not shared yet) |
+| Playlists | done (personal, synced; priests share with classes and students, update-16) |
 | Captions / lyrics / translations per video | not started (needs a video metadata table and editors) |
 | Creator profiles with credentials | partial (profiles exist; verified priests only; no creator pages for YouTube channels) |
 | Admin video dashboard: add links, upload, categories, approve, block channels | existed (Review sheet); scheduling and featuring not started |
