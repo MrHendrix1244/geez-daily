@@ -48,7 +48,7 @@ var VPRACTICE = (function(){
         events:{onReady:() => { V.ready = true; draw(); }, onError:() => { V.msg = "This video can't be played here (the owner may not allow embedding)."; draw(); }}});
       V.timer = setInterval(tick, 100);
     });
-    lookupLink();
+    lookupLink(); lookupWords();
   }
   function close() { if (!V) return; clearInterval(V.timer); stopRec(true); try { V.player && V.player.destroy(); } catch(e) {} V.el.remove(); V = null; if (window.HOME) HOME.resume(); }
 
@@ -57,6 +57,75 @@ var VPRACTICE = (function(){
     const t = now();
     if (V.loop && V.a != null && V.b != null && V.b > V.a && t >= V.b) { try { V.player.seekTo(V.a, true); } catch(e) {} if (V.after) { const f = V.after; V.after = null; f(); } }
     const c = V.el.querySelector("#vpClock"); if (c) c.textContent = fmt(t) + (dur() ? " / " + fmt(dur()) : "");
+    if (V.words && V.words.lines && !V.wed) { const i = curLine(V.words.lines, t); if (i !== V.wline) { V.wline = i; const box = V.el.querySelector("#vpWords"); if (box) [...box.children].forEach((b, k) => { b.style.background = k === i ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"; if (k === i && b.scrollIntoView) b.scrollIntoView({block:"nearest"}); }); } }
+  }
+
+  // ---------- the words, line by line, timed to the video (zema_texts with item_key "yt:<id>", update-12) ----------
+  // Priests type the words and tap as each line starts; only a verified priest or the admin can publish.
+  // The app never fills in words itself.
+  const canPublish = () => { const a = window.GEEZ_ACCOUNT ? GEEZ_ACCOUNT.state() : {}, me = window.SOCIAL && SOCIAL.me && SOCIAL.me(); return !!(a.admin || (me && me.role === "priest" && me.verified)); };
+  async function lookupWords() {
+    if (!window.GEEZ_SB) { V.words = null; return; }
+    try { const k = "yt:" + V.v.yt, {data, error} = await GEEZ_SB.from("zema_texts").select("*").eq("item_key", k).maybeSingle(); if (error) throw error;
+      let who = ""; if (data && data.status === "published") { const r = await GEEZ_SB.rpc("zema_text_reviewer", {k}); who = r.data || ""; }
+      if (V) { V.words = data || null; V.wordsWho = who; draw(); } }
+    catch(e) { if (V) { V.words = null; draw(); } }
+  }
+  const curLine = (L, t) => L.findIndex((l, i) => t >= l.t0 - 0.05 && t < (l.t1 || (L[i + 1] ? L[i + 1].t0 : 1e9)));
+  function wordsCard() {
+    const W = V.words, E = V.wed;
+    if (E) return wordsEditor();
+    if (!W || !W.lines || !W.lines.length) return isEditor() && window.GEEZ_SB ? `<div class="card"><b>Words</b><p class="note" style="margin:4px 0 8px">No words for this video yet. Type them line by line, then tap as each line starts while the video plays.</p><button class="btn ghost" data-vp="wedit" style="min-height:44px">✎ Add the words</button></div>` : "";
+    return `<div class="card"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">Words</b><span class="note">${W.status === "published" ? "✓ Reviewed by " + esc(V.wordsWho || "a priest") : "Draft, not yet reviewed"}</span></div>
+      <p class="note" style="margin:2px 0 6px">The line being sung is highlighted. Tap a line to loop it.</p>
+      <div id="vpWords" style="display:grid;gap:2px">${W.lines.map((l, i) => `<button data-vpline="${i}" style="text-align:left;border:0;border-radius:10px;padding:6px 8px;cursor:pointer;color:var(--ink);background:transparent;font:inherit"><span class="gz" style="font-size:19px">${esc(l.g)}</span>${l.en ? `<br><span class="note">${esc(l.en)}</span>` : ""}</button>`).join("")}</div>
+      ${W.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(W.source)}</p>` : ""}${isEditor() ? `<button class="btn ghost" data-vp="wedit" style="min-height:40px;margin-top:6px">✎ Edit</button>` : ""}</div>`;
+  }
+  function wordsEditor() {
+    const E = V.wed, ta = "width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:6px";
+    if (E.step === 1) return `<div class="card"><b>Words: 1. Type them</b><p class="note" style="margin:4px 0 0">One sung line per row, exactly as sung. Add an English line after a | if you like: <span class="gz">ሃሌ ሉያ</span> | Hallelujah.</p>
+      <textarea data-vpwtext rows="8" class="gz" style="${ta};font-size:18px" placeholder="One line per row">${esc(E.text)}</textarea>
+      <input data-vpwsrc maxlength="500" value="${esc(E.source)}" placeholder="Where the words come from (book, page)" style="${ta}">
+      ${E.msg ? `<p class="note" style="color:var(--red)">${esc(E.msg)}</p>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" data-vp="wnext" style="min-height:44px">Next: time the lines</button><button class="btn ghost" data-vp="wcancel" style="min-height:44px">Cancel</button></div></div>`;
+    const L = E.lines, k = L.findIndex(l => l.t0 == null), allT = k < 0, lastEnd = L.length && L[L.length - 1].t1 != null;
+    return `<div class="card"><b>Words: 2. Time the lines</b><p class="note" style="margin:4px 0 8px">Play the video. Tap the big button the moment each line starts${allT ? ", then when the last line ends" : ""}. Use − and + to fix a time; tap a time to hear from there.</p>
+      ${!allT ? `<button class="btn wide" data-vp="wmark" style="min-height:56px">Line ${k + 1} starts now<br><span class="gz" style="font-weight:400">${esc(L[k].g.slice(0, 60))}</span></button>` : !lastEnd ? `<button class="btn wide" data-vp="wend" style="min-height:56px">The last line ends now</button>` : `<p class="note" style="margin:0">✓ All lines timed.</p>`}
+      <div style="display:grid;gap:4px;margin-top:10px">${L.map((l, i) => `<div style="display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding:6px 0"><span class="gz" style="flex:1;min-width:0;font-size:16px">${esc(l.g)}</span>${l.t0 != null ? `<button class="chip" data-vpwn="${i}:-0.25" aria-label="Earlier">−</button><button class="chip" data-vpwseek="${i}" style="font-variant-numeric:tabular-nums">${fmt(l.t0)}</button><button class="chip" data-vpwn="${i}:0.25" aria-label="Later">+</button>` : `<span class="note">—</span>`}</div>`).join("")}</div>
+      ${E.msg ? `<p class="note" style="color:var(--red)">${esc(E.msg)}</p>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${L.some(l => l.t0 != null) ? `<button class="btn ghost" data-vp="wundo" style="min-height:44px">Undo last tap</button>` : ""}<button class="btn ghost" data-vp="wback" style="min-height:44px">‹ Edit words</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" data-vp="wsave" data-v="draft" style="min-height:44px">Save draft</button>${canPublish() ? `<button class="btn" data-vp="wsave" data-v="published" style="min-height:44px">Publish</button>` : ""}<button class="btn ghost" data-vp="wcancel" style="min-height:44px">Cancel</button></div>
+      ${canPublish() ? "" : `<p class="note" style="margin:6px 0 0">A verified priest or the admin reviews and publishes drafts.</p>`}</div>`;
+  }
+  async function saveWords(status) {
+    const E = V.wed, L = E.lines;
+    if (status === "published" && (L.some(l => l.t0 == null) || L[L.length - 1].t1 == null)) { E.msg = "Time every line, and the end of the last line, before publishing."; return draw(); }
+    for (let i = 1; i < L.length; i++) if (L[i].t0 != null && L[i - 1].t0 != null && L[i].t0 <= L[i - 1].t0) { E.msg = "Line " + (i + 1) + " starts before line " + i + ". Fix the times."; return draw(); }
+    const lines = L.map((l, i) => ({t0:l.t0 == null ? 0 : +l.t0.toFixed(2), t1:+((L[i + 1] && L[i + 1].t0 != null ? L[i + 1].t0 : l.t1 != null ? l.t1 : l.t0 || 0)).toFixed(2), g:l.g.slice(0, 400), en:(l.en || "").slice(0, 400)}));
+    const row = {item_key:"yt:" + V.v.yt, cat:V.v.cat || "", title:(V.v.title || "").slice(0, 300), lines, source:(E.source || "").slice(0, 500), status};
+    try { const {data, error} = await GEEZ_SB.from("zema_texts").upsert(row, {onConflict:"item_key"}).select().maybeSingle(); if (error) throw error;
+      V.wed = null; V.msg = data && data.status === "published" ? "Published." : "Saved as a draft. A verified priest or the admin can review and publish it."; lookupWords(); }
+    catch(e) { E.msg = /zema_texts|relation/i.test((e && e.message) || "") ? "This needs database update 12." : "Couldn't save: " + ((e && e.message) || e); }
+    draw();
+  }
+  function wordsClick(d) {
+    const P = V.player, ok = V.ready && P, E = V.wed;
+    if (d.vpline != null && V.words) { const l = V.words.lines[+d.vpline]; V.a = l.t0; V.b = l.t1 > l.t0 ? l.t1 : l.t0 + 4; V.loop = true; if (ok) try { P.seekTo(V.a, true); P.playVideo(); } catch(err) {} draw(); return true; }
+    if (d.vp === "wedit") { const W = V.words; V.wed = {step:1, text:W ? W.lines.map(l => l.g + (l.en ? " | " + l.en : "")).join("\n") : "", source:W ? W.source || "" : "", old:W ? W.lines : []}; draw(); return true; }
+    if (!E) return false;
+    if (d.vp === "wcancel") { V.wed = null; draw(); return true; }
+    if (d.vp === "wnext") { const ta = V.el.querySelector("[data-vpwtext]"), src = V.el.querySelector("[data-vpwsrc]"); E.text = ta ? ta.value : E.text; E.source = src ? src.value.trim() : E.source;
+      const rows = E.text.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 200); if (!rows.length) { E.msg = "Type at least one line."; draw(); return true; } if (!E.source) { E.msg = "Say where the words come from (book, page), so others can check them."; draw(); return true; }
+      E.lines = rows.map((r, i) => { const [g, en] = r.split("|").map(x => x.trim()); const o = E.old[i]; return {g, en:en || "", t0:o && o.g === g ? o.t0 : null, t1:null}; }); E.msg = ""; E.step = 2;
+      const L = E.lines; if (L.length && E.old.length === L.length && E.old[L.length - 1].t1) L[L.length - 1].t1 = E.old[L.length - 1].t1; draw(); return true; }
+    if (d.vp === "wback") { E.step = 1; E.text = E.lines.map(l => l.g + (l.en ? " | " + l.en : "")).join("\n"); draw(); return true; }
+    if (d.vp === "wmark") { const k = E.lines.findIndex(l => l.t0 == null); if (k >= 0) E.lines[k].t0 = Math.max(0, now() - 0.15); E.msg = ""; draw(); return true; }
+    if (d.vp === "wend") { E.lines[E.lines.length - 1].t1 = now(); draw(); return true; }
+    if (d.vp === "wundo") { const L = E.lines; if (L.length && L[L.length - 1].t1 != null) L[L.length - 1].t1 = null; else { const k = L.map(l => l.t0 != null).lastIndexOf(true); if (k >= 0) L[k].t0 = null; } draw(); return true; }
+    if (d.vpwn) { const [i, x] = d.vpwn.split(":"); const l = E.lines[+i]; l.t0 = Math.max(0, l.t0 + +x); if (ok) try { P.seekTo(l.t0, true); P.playVideo(); } catch(err) {} draw(); return true; }
+    if (d.vpwseek != null) { const l = E.lines[+d.vpwseek]; if (ok) try { P.seekTo(l.t0, true); P.playVideo(); } catch(err) {} return true; }
+    if (d.vp === "wsave") { saveWords(d.v); return true; }
+    return false;
   }
 
   async function lookupLink() {
@@ -104,6 +173,7 @@ var VPRACTICE = (function(){
     const btn = (attr, t, cls, extra) => `<button class="btn ${cls || "ghost"}" ${attr} style="min-height:44px;${extra || ""}">${t}</button>`;
     let h = `<h2 style="margin:12px 0 2px;font-size:19px" class="gz">${esc(v.title)}</h2><p class="note" style="margin:0 0 10px">${esc(v.channel || v.by || "")} · played with YouTube's player</p>`;
     if (V.msg) h += `<div class="card" role="status" style="margin:8px 0;text-align:center;font-weight:700">${esc(V.msg)}</div>`;
+    h += wordsCard();
     // lesson link
     if (L && L.status === "published" && L.loc) h += `<div class="card" style="border-left:4px solid var(--green)"><b>A lesson is linked to this video</b><p class="note" style="margin:4px 0 8px">${esc(L.note || "A recording in Known zemas, linked by a priest.")} It splits the chant into lines and gives melody feedback on your singing.</p>${btn('data-vp="lesson"', "Open the lesson ›", "")}</div>`;
     else if (L === null) h += `<div class="card"><b>No checked lesson for this video yet</b><p class="note" style="margin:4px 0 8px">You can still loop and slow down parts and record yourself below. Automatic melody feedback needs a lesson recording, which a priest links.${V.noDb ? " (The database update for lesson links isn't installed yet.)" : ""}</p>${r.req ? `<p class="note" style="margin:0">✓ You asked for a lesson.</p>` : btn('data-vp="request"', "Ask for a lesson for this video")}</div>`;
@@ -138,8 +208,9 @@ var VPRACTICE = (function(){
   }
 
   async function click(e) {
-    const t = e.target.closest("[data-vp],[data-vprate],[data-vpn],[data-vpph],[data-vpdel]"); if (!t || !V) return;
+    const t = e.target.closest("[data-vp],[data-vprate],[data-vpn],[data-vpph],[data-vpdel],[data-vpline],[data-vpwn],[data-vpwseek]"); if (!t || !V) return;
     const d = t.dataset, P = V.player, ok = V.ready && P;
+    if (wordsClick(d)) return;
     if (d.vp === "close") return close();
     if (d.vprate) { V.rate = +d.vprate; if (ok) try { P.setPlaybackRate(V.rate); } catch(err) {} return draw(); }
     if (d.vpph != null) { const p = rec().phrases[+d.vpph]; if (p) { V.a = p.a; V.b = p.b; V.loop = true; if (ok) try { P.seekTo(p.a, true); P.playVideo(); } catch(err) {} } return draw(); }
