@@ -23,13 +23,14 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Blind priest ratings on received voice messages; optional sharing of the app's estimate; admin agreement screen (`js/validate.js`).
 - `supabase/update-14-validation.sql` (tested locally: students attach estimates only to their own messages; priests rate only takes sent to them and can't read estimates; admin reads both).
 - Unit tests for the agreement statistics (13 checks).
-- Teacher-set tests (`js/social.js`, `supabase/update-15-exams.sql`): practice or independent, 1/2/3/unlimited tries, optional hard deadline, marking criteria 1–5 and a Passed / Practise more decision. Independent tests hide the priest's recording until tries are used and hide the app estimate until sending. Database rules tested locally (tries limit, late block, no deleting test tries). Screens tested in Playwright with stub data. Needs update-15 run in Supabase.
+- Teacher-set tests (`js/social.js`, `supabase/update-15-exams.sql`): practice or independent, 1/2/3/unlimited tries, optional hard deadline, marking criteria 1–5 and a Passed / Practise more decision. Independent tests hide the priest's recording until tries are used and hide the app estimate until sending. Database rules tested locally (tries limit, late block, no deleting test tries). Screens tested in Playwright with stub data. Update-15 run by the user on 3 December.
+- Waveform for kept takes (`js/wave.js`): drag to mark a part, tap to play from a point, repeat, 0.5–1× speed, keyboard arrows, keep the part as a new WAV take (made on the phone). Known zemas: drag across the melody line to mark the A–B part. Tested in Playwright (drag, keys, loop, keep); the Known zemas drag is not yet tested against a real recording because the test browser can't reach ethiopianorthodox.org.
 
 ## In progress
-- Nothing half-done. Next: waveform selection, playlists.
+- Nothing half-done. Next: playlists.
 
 ## Remaining (largest first)
-See IMPLEMENTATION_PLAN.md tables. Main gaps: placement test, waveform selection, playlists, per-video lyrics and
+See IMPLEMENTATION_PLAN.md tables. Main gaps: placement test, playlists, per-video lyrics and
 captions, multi-parish organisations, interface translation (Amharic), AI tutor (blocked), validation study (blocked).
 
 ## Known bugs and limits

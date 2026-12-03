@@ -98,7 +98,7 @@ var ZKNOWN = (function(){
     const lo = Math.min(...v) - 1, hi = Math.max(...v) + 1, T = c[c.length - 1][0] || 1;
     let d = "", pen = false; c.forEach(p => { if (p[1] == null) { pen = false; return; } d += (pen ? "L" : "M") + (p[0] / T * 600).toFixed(1) + "," + (95 - (p[1] - lo) / (hi - lo) * 90).toFixed(1); pen = true; });
     const ab = K.ab && K.ab.key === K.refFor2 ? `<rect x="${(K.ab.a * 600).toFixed(1)}" y="0" width="${((K.ab.b - K.ab.a) * 600).toFixed(1)}" height="100" fill="var(--gold)" opacity=".18"/>` : "";
-    return `<svg viewBox="0 0 600 100" preserveAspectRatio="none" style="width:100%;height:70px;background:var(--bg);border-radius:10px;margin:8px 0">${ab}<path d="${d}" fill="none" stroke="var(--gold)" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+    return `<svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-label="Melody line. Drag across it to mark a part to drill." style="touch-action:pan-y;cursor:crosshair;width:100%;height:70px;background:var(--bg);border-radius:10px;margin:8px 0">${ab}<path d="${d}" fill="none" stroke="var(--gold)" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
   }
 
   function view() {
@@ -212,7 +212,7 @@ var ZKNOWN = (function(){
     const on = abOn(it), v = on ? K.ab : {a:0, b:1};
     return `<details ${on ? "open" : ""} style="margin:2px 0 4px"><summary class="note" style="cursor:pointer">✂ Mark a part to drill (A–B)${on ? " · on" : ""}</summary>
       <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;margin-top:6px"><span class="note">From</span><input type="range" min="0" max="100" value="${Math.round(v.a * 100)}" data-zkab="a" aria-label="Start of the part"><span class="note">To</span><input type="range" min="0" max="100" value="${Math.round(v.b * 100)}" data-zkab="b" aria-label="End of the part"></div>
-      ${on ? `<button class="btn ghost" data-zk="abclear" style="min-height:36px;margin-top:6px">Clear the mark</button>` : `<p class="note" style="margin:4px 0 0">Move the sliders; the marked part is shaded on the melody line and Play repeats just that part.</p>`}</details>`;
+      ${on ? `<button class="btn ghost" data-zk="abclear" style="min-height:36px;margin-top:6px">Clear the mark</button>` : `<p class="note" style="margin:4px 0 0">Drag across the melody line above, or move the sliders; the marked part is shaded on the melody line and Play repeats just that part.</p>`}</details>`;
   }
   function seg(it) {
     const [t0, t1] = it.ph[K.ph], L = t1 - t0;
@@ -292,6 +292,16 @@ var ZKNOWN = (function(){
     else if (a === "stop") A().stopLive();
     return true;
   }
+  // drag across the melody line to mark the part to drill (same as the From/To sliders)
+  let zdrag = null;
+  const zfrac = (e, r) => Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  function zpaint() { if (!K.refC) return; K.refHtml = refPlot(K.refC); const el = document.getElementById("zk_ref"); if (el) el.innerHTML = K.refHtml; }
+  document.addEventListener("pointerdown", e => { const el = e.target.closest && e.target.closest("#zk_ref"); if (!el || !K.refC) return; const it = item(); if (!it || K.refFor !== hkey(it)) return;
+    const r = el.getBoundingClientRect(); zdrag = {r, f0:zfrac(e, r), x0:e.clientX, moved:false, key:hkey(it)}; try { el.setPointerCapture(e.pointerId); } catch(err) {} });
+  document.addEventListener("pointermove", e => { if (!zdrag) return; if (Math.abs(e.clientX - zdrag.x0) > 6) zdrag.moved = true; if (!zdrag.moved) return; e.preventDefault();
+    const f = zfrac(e, zdrag.r); K.ab = {key:zdrag.key, a:Math.min(zdrag.f0, f), b:Math.max(zdrag.f0, f)}; zpaint(); });
+  document.addEventListener("pointerup", () => { if (!zdrag) return; const d = zdrag; zdrag = null; if (!d.moved) return; if (K.ab && K.ab.b - K.ab.a < 0.05) K.ab = null; zpaint(); redraw(); });
+  document.addEventListener("pointercancel", () => { zdrag = null; });
   function change(t, e) {
     if (t.dataset && t.dataset.zkt && K.edit) { if (t.dataset.zkt === "source") K.edit.source = t.value; else K.edit.lines[+t.dataset.i][t.dataset.zkt] = t.value; return true; }
     if (t.dataset && t.dataset.zkab) { const it = item(); if (!it) return true; const cur = abOn(it) ? K.ab : {key:hkey(it), a:0, b:1}; cur[t.dataset.zkab] = +t.value / 100; if (cur.b - cur.a < 0.05) { if (t.dataset.zkab === "a") cur.a = Math.max(0, cur.b - 0.05); else cur.b = Math.min(1, cur.a + 0.05); } K.ab = cur;

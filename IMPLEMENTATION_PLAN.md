@@ -42,7 +42,7 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 | Ask for a lesson | done (v2, needs update-13) |
 | Known zemas: line-by-line echo, slow, loop, drill, synced text, timing editor, takes, review ladder | existed |
 | Practice Studio (kept takes, send to priest with consent) | existed |
-| Waveform view with drag-to-select | not started |
+| Waveform view with drag-to-select | done (kept takes; melody line in Known zemas) |
 | Teacher-uploaded lessons with phrases and annotations (own audio) | partial (Mergeta library + zema_texts); phrase annotations not started |
 
 ## Phase 3: assessment and examinations
