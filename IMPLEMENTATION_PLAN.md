@@ -1,0 +1,69 @@
+# Implementation plan (v2: feed and Zema first)
+
+Product direction (December 2026): Ge'ez Daily is an Ethiopian Orthodox content-discovery and Zema-learning app.
+Flagships: (1) a full-screen vertical EOTC video feed as Home, (2) Zema learning, practice and assessment.
+Ge'ez, theology, library, calendar and Sunday-school tools stay, behind the Learn tab.
+
+Priority guide: Zema 45% · feed 30% · teachers and Sunday school 10% · Ge'ez, theology, library, calendar 10% · other 5%.
+
+Work happens on the `v2` branch. `main` is what GitHub Pages serves and only changes after the owner approves a merge.
+Checkpoint of the last approved state: branch `checkpoint-before-v2`.
+
+## Architecture constraints (decide nothing that ignores these)
+- Static PWA on GitHub Pages: plain JavaScript, no build step, no bundler. Keep it that way unless a phase cannot work without one.
+- Supabase (free tier) for accounts, database with row-level security, storage and two Edge Functions (`push`, `turn`).
+- No paid services without the owner's approval. Anything needing one is built as an interface and documented as blocked.
+- Feed videos are YouTube embeds or links from other platforms. The app never downloads or rehosts them, and nothing is drawn over YouTube's player.
+- Chant reference audio from ethiopianorthodox.org is streamed only; permission request drafted in `docs/permission-email.md`.
+
+## Phase 1: immersive EOTC feed
+| Item | State |
+|---|---|
+| Feed is Home again (was behind a switch since the Today plan) | done (v2) |
+| Full-screen vertical feed, snap scrolling, one player, auto-pause, tap to play, sound toggle | existed; kept |
+| Tabs: For you, Following, Zema, Wereb, Aquaquam, Teachings; More sheet for the rest | done (v2) |
+| Follow creators, Not interested, Report, Why am I seeing this? | done (v2; report needs update-13) |
+| Transparent ranking: unseen first, likes/saves/follows/practice, today's feast; or Shuffle / Newest first | done (v2) |
+| Saved, watch history, reset recommendations, hide categories, low-data mode | done (v2) |
+| Keyboard: ↑/↓, j/k, m | done (v2) |
+| Search (Ge'ez/English titles) | existed (Explore) |
+| Playlists | not started |
+| Captions / lyrics / translations per video | not started (needs a video metadata table and editors) |
+| Creator profiles with credentials | partial (profiles exist; verified priests only; no creator pages for YouTube channels) |
+| Admin video dashboard: add links, upload, categories, approve, block channels | existed (Review sheet); scheduling and featuring not started |
+| Continue watching | not possible with YouTube embeds without storing positions per video; not started |
+
+## Phase 2: Zema learning studio
+| Item | State |
+|---|---|
+| Learn & Practise from a feed video → video practice studio | done (v2) |
+| Video studio: speed (pitch kept by YouTube), A–B loop, nudge, saved phrases, notes, record along/alone, countdown, level meter, keep take | done (v2) |
+| Link a video to a Known-zemas lesson (verified priests publish) | done (v2, needs update-13) |
+| Ask for a lesson | done (v2, needs update-13) |
+| Known zemas: line-by-line echo, slow, loop, drill, synced text, timing editor, takes, review ladder | existed |
+| Practice Studio (kept takes, send to priest with consent) | existed |
+| Waveform view with drag-to-select | not started |
+| Teacher-uploaded lessons with phrases and annotations (own audio) | partial (Mergeta library + zema_texts); phrase annotations not started |
+
+## Phase 3: assessment and examinations
+| Item | State |
+|---|---|
+| Pitch: YIN; comparison: key-shift-invariant DTW on contours; quarter-by-quarter observations | existed |
+| Feedback labelled as estimates, measurements hidden by default | existed |
+| Personal Zema coach (5/10/20/30-minute plan from own history) | done (v2) |
+| Teacher ratings table for validation | done (update-13); rating screen not started |
+| Signal-quality gate (too quiet/clipped/noisy → re-record) | partial (silence/too short checks exist); clipping and noise not started |
+| Multiple references per chant | partial (Mergeta library compares against several singers) |
+| Examination modes (practice / independent / teacher-assigned / placement) | not started |
+| Validation study | not started: needs consented recordings from real teachers and students (see TESTING.md) |
+
+## Phase 4: Wereb and Aquaquam
+Video studio (above) already gives slow motion (0.5×), loops and phrase markers for movement videos.
+Not started: student video submissions, teacher video feedback, movement scoring (deliberately deferred until validated).
+
+## Phase 5: community and education
+Existing: classes with codes, due dates, teacher progress view, Ge'ez course with FSRS, library with search and word lookup,
+theology, calendar. Not started: multi-parish organisations, attendance, terms, CSV export, AI tutor (blocked: needs an API key and approval for its cost).
+
+## Phase 6: production readiness
+Ongoing: tests run on each commit (unit, smoke, accessibility). Not started: load testing, full security review by a second person.

@@ -1,0 +1,54 @@
+# Progress
+
+Last updated: 3 December 2026 · branch `v2`.
+
+## Completed on v2 (not yet live)
+- Five-tab navigation: Home (feed), Zema, Create, Learn, Me. Old pages are reachable from Learn and Me; old links (`#learn`, `#lib`, …) still work.
+- Feed: Following tab; More sheet (other categories, search, saved, history, settings, add video); ⋯ menu for everyone
+  (Learn & Practise, Follow, Not interested, Report, Why am I seeing this?); ranking settings; low-data mode;
+  hide categories; reset recommendations; keyboard control; two-row info bar so actions don't overflow.
+- Learn & Practise video studio (`js/vpractice.js`).
+- Personal Zema coach on the Zema page (`js/coach.js`).
+- `supabase/update-13-feed-practice.sql`: video→lesson links, lesson requests, video reports, teacher ratings.
+- Project documents (this file and the six others).
+
+## Completed earlier (live on main)
+Safety rules for minors and contact requests, reports, FSRS review, Today plan, chant player tools, synced chant
+texts, Practice Studio, class codes, word lookup, all-books search, review notices, iPhone tone playback fix.
+
+## In progress
+- Validation framework: database table ready; rating screen for teachers and the export/analysis script are next.
+
+## Remaining (largest first)
+See IMPLEMENTATION_PLAN.md tables. Main gaps: examination modes, waveform selection, playlists, per-video lyrics and
+captions, multi-parish organisations, interface translation (Amharic), AI tutor (blocked), validation study (blocked).
+
+## Known bugs and limits
+- YouTube embeds: iOS blocks autoplay with sound; the first video needs a tap. Preloading the next video isn't possible
+  with one embedded player. Embeds can be disabled by the channel owner; those videos are skipped.
+- Chant estimates are not validated against teachers. Shown as estimates only.
+- Age is self-declared. Comments by minors on feed videos are public.
+- The coach's "weak spot" uses the uncalibrated estimate, and says so.
+- Tested in desktop Chromium (Playwright) only. Not yet tested on a real iPhone or Android phone on v2.
+
+## Technical decisions
+- No framework or build step: the app is ~7,000 lines of plain JS; a migration would risk working features for no user-visible gain.
+- Ranking is a weighted shuffle with stated reasons, not machine learning (transparent, works offline, no data leaves the phone).
+- Video practice uses YouTube's own player API (speed, seek); no audio analysis on YouTube videos because the app can't access their sound.
+- Feed preferences, follows and Not interested are stored locally and synced with the account's progress row.
+
+## Test results (3 December 2026)
+- `node tests/unit.mjs`: 11 checks passed.
+- `node tests/smoke.mjs`: all pages (incl. hub, plan, create, me) in light and dark mode, axe WCAG A/AA clean, no script errors.
+- update-13 on local Postgres 16: runs twice; students can't link/rate/read reports; unverified priest → draft link; verified priest → published; admin reads reports.
+- Manual Playwright run: feed tabs, menu, Following, practice studio opens, coach plans for 5/10/30 minutes.
+
+## External dependencies
+Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls), ethiopianorthodox.org audio (streamed).
+
+## Blockers needing the owner
+- Merge `v2` into `main` (approval).
+- Run `supabase/update-13-feed-practice.sql`.
+- AI tutor: needs an API key and a decision on cost.
+- Validation: needs teachers willing to rate recordings, and consent from the students recorded.
+- Theological and liturgical classifications: need a qualified reviewer.
