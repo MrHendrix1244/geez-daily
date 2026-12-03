@@ -14,9 +14,13 @@ var HOME = (function(){
   const likes = (() => { try { return JSON.parse(localStorage.getItem("geez-likes") || "{}"); } catch(e) { return {}; } })();
   const store = k => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch(e) { return {}; } };
   const saved = store("geez-saved"), likedMeta = store("geez-liked-meta"), follows = store("geez-follows"), notint = store("geez-notint");
+  const lists = store("geez-playlists"); // {id: {name, items:[snap + id], at}} or {del:true, at}; sync keeps the newer copy of each whole
+  const liveLists = () => Object.entries(lists).filter(([, x]) => x && !x.del && x.name).sort((a, b) => b[1].at - a[1].at);
+  const saveLists = () => put("geez-playlists", lists);
+  const plOf = c => c && c.startsWith("pl:") && lists[c.slice(3)] && !lists[c.slice(3)].del ? lists[c.slice(3)] : null;
   const creator = v => v && (v.channelId ? "yt:" + v.channelId : v.byId ? "u:" + v.byId : "");
   const put = (k, o) => { try { localStorage.setItem(k, JSON.stringify(o)); } catch(e) {} if (window.SYNC) SYNC.soon(); };
-  function reloadStores() { [[likes, "geez-likes"], [saved, "geez-saved"], [likedMeta, "geez-liked-meta"], [follows, "geez-follows"], [notint, "geez-notint"]].forEach(([o, k]) => { Object.keys(o).forEach(x => delete o[x]); Object.assign(o, store(k)); }); }
+  function reloadStores() { [[likes, "geez-likes"], [saved, "geez-saved"], [likedMeta, "geez-liked-meta"], [follows, "geez-follows"], [notint, "geez-notint"], [lists, "geez-playlists"]].forEach(([o, k]) => { Object.keys(o).forEach(x => delete o[x]); Object.assign(o, store(k)); }); }
   function snap(v) { const c = v.card; return c ? {at:Date.now(), kind:c.kind, label:c.label, title:c.head || c.cite || c.label, g:c.geez || c.g || "", text:String(c.text || "").slice(0, 160)} : {at:Date.now(), kind:"video", title:v.title, yt:v.yt || "", by:v.channel || v.by || "", cat:v.cat || "", ch:creator(v)}; }
   function setLike(id, on) { const v = findV(id); if (on) { likes[id] = true; if (v) likedMeta[id] = snap(v); } else { delete likes[id]; delete likedMeta[id]; } put("geez-likes", likes); put("geez-liked-meta", likedMeta);
     root && root.querySelectorAll(`[data-hlike="${CSS.escape(id)}"]`).forEach(b => { b.setAttribute("aria-pressed", on); const sp = b.querySelector("span"); sp.textContent = on ? "♥" : "♡"; sp.style.color = on ? "#ff3b5c" : "#fff"; if (on) { sp.classList.remove("tt-pop"); void sp.offsetWidth; sp.classList.add("tt-pop"); } }); }
@@ -119,6 +123,7 @@ var HOME = (function(){
   function feedList0() {
     if (!H.order) buildOrder();
     if (H.cat === "faith") return cardOrder();
+    if (H.cat.startsWith("pl:")) { const L = plOf(H.cat); return L ? L.items.map(x => findV(x.id)).filter(v => v && !v.card) : []; }
     const byId = new Map(pool().map(v => [v.id, v])), vids = H.order.map(id => byId.get(id)).filter(v => v && (H.cat === "all" || (H.cat === "following" ? !!follows[creator(v)] : v.cat === H.cat)));
     if (H.cat !== "all") return vids;
     const cs = cardOrder(), out = []; let k = 0; // For you: a faith card after every 3 videos
@@ -213,11 +218,44 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     if (!items.length) return `<p class="mute">${empty}</p>`;
     return items.map(([id, x]) => `<button data-hpin="${esc(id)}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer">${x.yt ? `<img src="https://i.ytimg.com/vi/${esc(x.yt)}/default.jpg" alt="" width="64" height="48" loading="lazy" style="border-radius:8px;object-fit:cover;flex:none">` : `<span style="width:64px;text-align:center;font-size:22px">✦</span>`}<span style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.title || "")}</b><span class="note">${esc(x.by || "")}${x.at ? " · " + ago(x.at) : ""}</span></span></button>`).join("");
   }
+  // ---------- playlists (on this phone; synced to your account when signed in) ----------
+  const thumb = x => x.yt ? `<img src="https://i.ytimg.com/vi/${esc(x.yt)}/default.jpg" alt="" loading="lazy" style="width:64px;height:48px;object-fit:cover;border-radius:6px;flex:none">` : `<span style="width:64px;height:48px;border-radius:6px;background:var(--card);flex:none;display:grid;place-items:center">▶</span>`;
+  const plNew = `<div style="display:flex;gap:8px;margin-top:12px"><input id="h_plname" maxlength="60" placeholder="New playlist name, e.g. Kidane Mihret week" aria-label="New playlist name" style="${"flex:1;min-width:0;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"}"><button class="btn" data-h="plnew" style="min-height:44px">Create</button></div>`;
+  function listsPanel() {
+    const L = liveLists();
+    return (L.length ? L.map(([id, x]) => { const n = x.items.filter(i => findV(i.id)).length; return `<div style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0">${thumb(x.items[0] || {})}<span style="flex:1;min-width:0"><b>${esc(x.name)}</b><br><span class="note">${x.items.length} video${x.items.length === 1 ? "" : "s"}${n < x.items.length ? " · " + (x.items.length - n) + " no longer in the feed" : ""}</span></span><button class="btn" data-hcat="pl:${esc(id)}" ${n ? "" : "disabled"} style="min-height:40px">▶ Play</button><button class="btn ghost" data-hpl="${esc(id)}" style="min-height:40px" aria-label="Edit ${esc(x.name)}">Edit</button></div>`; }).join("")
+      : `<p class="mute">No playlists yet. On any video, tap ⋯ More → Add to playlist, or make one here.</p>`) + plNew + `<p class="note">Playing a playlist shows only its videos, in your order. Kept on this phone and in your account when you're signed in.</p>`;
+  }
+  function plAddPanel() {
+    const v = findV(H.plv); if (!v) return `<p class="mute">That video is no longer in the feed.</p>`;
+    return `<p class="note" style="margin:0 0 6px">${esc(v.title)}</p>` + liveLists().map(([id, x]) => { const on = x.items.some(i => i.id === v.id); return `<button class="btn ghost wide" data-hpltog="${esc(id)}" aria-pressed="${on}" style="margin-top:8px;text-align:left;display:flex;gap:10px;align-items:center"><span aria-hidden="true" style="width:22px">${on ? "✓" : "＋"}</span><span style="flex:1">${esc(x.name)}</span><span class="note">${x.items.length}</span></button>`; }).join("") + plNew;
+  }
+  function plEditPanel() {
+    const x = lists[H.pledit]; if (!x || x.del) return `<p class="mute">Playlist not found.</p>`;
+    return `<label class="note">Name<input id="h_plrename" maxlength="60" value="${esc(x.name)}" style="width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px"></label><button class="btn ghost" data-h="plrename" style="min-height:40px;margin-top:6px">Save name</button>`
+      + (x.items.length ? x.items.map((i, k) => `<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0;margin-top:${k ? 0 : 10}px">${thumb(i)}<span style="flex:1;min-width:0;font-size:14px"><span style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(i.title || "Video")}</span>${findV(i.id) ? "" : `<br><span class="note">No longer in the feed</span>`}</span><button class="chip" data-hplmv="${k}" data-v="-1" ${k ? "" : "disabled"} aria-label="Move up">↑</button><button class="chip" data-hplmv="${k}" data-v="1" ${k < x.items.length - 1 ? "" : "disabled"} aria-label="Move down">↓</button><button class="chip" data-hplrm="${k}" aria-label="Remove from playlist">✕</button></div>`).join("") : `<p class="mute">Empty. Add videos with ⋯ More → Add to playlist.</p>`)
+      + `<button class="btn ghost wide" data-h="pldel" style="margin-top:14px;color:var(--red)">${H.plconfirm ? "Tap again to delete “" + esc(x.name) + "”" : "Delete playlist"}</button><button class="btn ghost wide" data-hpanel="lists" style="margin-top:8px">‹ All playlists</button>`;
+  }
+  function plAct(d) {
+    const nameIn = id => ((document.getElementById(id) || {}).value || "").trim().slice(0, 60);
+    if (d.h === "plnew") { const n = nameIn("h_plname"); if (!n) { flash("Type a name first"); return true; } const id = Date.now().toString(36); lists[id] = {name:n, items:[], at:Date.now()};
+      if (H.panel === "pladd") { const v = findV(H.plv); if (v) lists[id].items.push(Object.assign(snap(v), {id:v.id})); flash("Added to " + n); } saveLists(); draw(); return true; }
+    if (d.hpltog) { const x = lists[d.hpltog], v = findV(H.plv); if (!x || !v) return true; const k = x.items.findIndex(i => i.id === v.id);
+      if (k >= 0) x.items.splice(k, 1); else if (x.items.length >= 200) { flash("A playlist holds up to 200 videos"); return true; } else x.items.push(Object.assign(snap(v), {id:v.id}));
+      x.at = Date.now(); saveLists(); flash(k >= 0 ? "Removed from " + x.name : "Added to " + x.name); draw(); return true; }
+    if (d.hpl) { H.pledit = d.hpl; H.plconfirm = false; H.panel = "pledit"; draw(); return true; }
+    const x = lists[H.pledit]; if (!x) return false;
+    if (d.hplmv != null) { const k = +d.hplmv, j = k + +d.v; if (j < 0 || j >= x.items.length) return true; [x.items[k], x.items[j]] = [x.items[j], x.items[k]]; x.at = Date.now(); saveLists(); draw(); return true; }
+    if (d.hplrm != null) { x.items.splice(+d.hplrm, 1); x.at = Date.now(); saveLists(); draw(); return true; }
+    if (d.h === "plrename") { const n = nameIn("h_plrename"); if (n) { x.name = n; x.at = Date.now(); saveLists(); flash("Renamed"); } draw(); return true; }
+    if (d.h === "pldel") { if (!H.plconfirm) { H.plconfirm = true; draw(); return true; } lists[H.pledit] = {del:true, at:Date.now()}; saveLists(); if (H.cat === "pl:" + H.pledit) { H.cat = "all"; try { localStorage.setItem("geez-home-cat", "all"); } catch(e) {} } H.plconfirm = false; H.panel = "lists"; flash("Playlist deleted"); draw(); return true; }
+    return false;
+  }
   function panelSheet() {
     const head = t => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">${t}</h3><button class="btn ghost" data-hpanel="" style="min-height:38px">Done</button></div>`;
     let h = "";
     if (H.panel === "more") h = head("Browse") + `<div style="display:flex;flex-wrap:wrap;gap:8px">${CATS.filter(c => !TOP.some(t => t[0] === c[0])).map(c => `<button class="chip" data-hcat="${c[0]}" style="min-height:40px">${c[1]}</button>`).join("")}</div>
-      <div style="display:grid;gap:8px;margin-top:14px"><button class="btn ghost wide" data-explore="1">⌕ Search videos</button><button class="btn ghost wide" data-hpanel="saved">🔖 Saved</button><button class="btn ghost wide" data-hpanel="history">🕘 Watch history</button><button class="btn ghost wide" data-hpanel="feedset">⚙ Feed settings</button>${acct().admin || canAdd() ? `<button class="btn ghost wide" data-hpanel="add">＋ Add a video</button>` : `<button class="btn ghost wide" data-hpanel="add">＋ Suggest a video</button>`}</div>`;
+      <div style="display:grid;gap:8px;margin-top:14px"><button class="btn ghost wide" data-explore="1">⌕ Search videos</button><button class="btn ghost wide" data-hpanel="saved">🔖 Saved</button><button class="btn ghost wide" data-hpanel="lists">▶ Playlists</button><button class="btn ghost wide" data-hpanel="history">🕘 Watch history</button><button class="btn ghost wide" data-hpanel="feedset">⚙ Feed settings</button>${acct().admin || canAdd() ? `<button class="btn ghost wide" data-hpanel="add">＋ Add a video</button>` : `<button class="btn ghost wide" data-hpanel="add">＋ Suggest a video</button>`}</div>`;
     else if (H.panel === "saved") h = head("Saved") + listRows(Object.entries(saved).filter(([, x]) => x.kind === "video").sort((a, b) => b[1].at - a[1].at), "Nothing saved yet. Tap ☆ Save on a video.");
     else if (H.panel === "history") { const ids = Object.keys(seen).sort((a, b) => seen[b] - seen[a]).slice(0, 80), rows = ids.map(id => { const v = findV(id); return v && !v.card ? [id, Object.assign(snap(v), {at:seen[id]})] : null; }).filter(Boolean);
       h = head("Watch history") + `<p class="note" style="margin:0 0 6px">Kept only on this phone.</p>` + listRows(rows, "No history yet.") + (rows.length ? `<button class="btn ghost wide" data-h="clearhist" style="margin-top:10px">Clear watch history</button>` : ""); }
@@ -228,13 +266,16 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
       <label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" data-hpref="lowdata" ${prefs.lowdata ? "checked" : ""} style="width:22px;height:22px"> Low-data mode: smaller pictures, videos start only when you tap</label>
       <b style="display:block;margin-top:12px">Show these categories</b><div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0">${CATS.slice(2).map(c => `<label class="chip" style="min-height:40px;gap:6px"><input type="checkbox" data-hshow="${c[0]}" ${(prefs.hide || []).includes(c[0]) ? "" : "checked"}> ${c[1]}</label>`).join("")}</div>
       <button class="btn ghost wide" data-h="resetrec" style="margin-top:12px">Reset recommendations</button><p class="note">Clears likes-based ordering, follows, Not interested and watch history on this phone. Saved videos stay.</p>`;
+    else if (H.panel === "lists") h = head("Playlists") + listsPanel();
+    else if (H.panel === "pladd") h = head("Add to playlist") + plAddPanel();
+    else if (H.panel === "pledit") h = head("Edit playlist") + plEditPanel();
     else if (H.panel === "add") return addSheetFor();
     return `<div class="tt-sheet"><div class="tt-sheet-box" style="max-height:88%">${h}</div></div>`;
   }
   function overlayMsg(title, text, btn) { return `<section class="tt-slide tt-empty"><div><h2 style="color:#fff;margin:0 0 8px">${title}</h2><p style="color:#ddd;max-width:34ch;margin:0 auto 16px">${text}</p>${btn || ""}</div></section>`; }
   function view() {
     const reviewer = acct().admin || canAdd(), pend = reviewer && H.ready ? (acct().admin ? pendingChannels().length : 0) + suggestions().length : 0;
-    const top = `<div class="tt-top">${window.STORIES ? STORIES.bubble() : ""}<div class="tt-tabs">${TOP.map(c => `<button data-hcat="${c[0]}" aria-pressed="${H.cat === c[0]}">${c[1]}</button>`).join("")}${TOP.some(c => c[0] === H.cat) ? "" : `<button data-hcat="${esc(H.cat)}" aria-pressed="true">${esc((CATS.find(c => c[0] === H.cat) || [0, H.cat])[1])}</button>`}<button data-hpanel="more" aria-label="More categories and feed settings">More ▾</button></div><button class="tt-add tt-search" data-explore="1" aria-label="Search">⌕</button>${reviewer && H.ready ? `<button class="tt-review" data-h="review" aria-label="Review">Review${pend ? ` <b>${pend}</b>` : ""}</button>` : ""}${H.ready ? `<button class="tt-add" data-h="add" aria-label="Add or suggest a video">＋</button>` : ""}</div>`;
+    const top = `<div class="tt-top">${window.STORIES ? STORIES.bubble() : ""}<div class="tt-tabs">${TOP.map(c => `<button data-hcat="${c[0]}" aria-pressed="${H.cat === c[0]}">${c[1]}</button>`).join("")}${TOP.some(c => c[0] === H.cat) ? "" : `<button data-hcat="${esc(H.cat)}" aria-pressed="true">${esc(plOf(H.cat) ? "▶ " + plOf(H.cat).name : (CATS.find(c => c[0] === H.cat) || [0, H.cat])[1])}</button>`}<button data-hpanel="more" aria-label="More categories and feed settings">More ▾</button></div><button class="tt-add tt-search" data-explore="1" aria-label="Search">⌕</button>${reviewer && H.ready ? `<button class="tt-review" data-h="review" aria-label="Review">Review${pend ? ` <b>${pend}</b>` : ""}</button>` : ""}${H.ready ? `<button class="tt-add" data-h="add" aria-label="Add or suggest a video">＋</button>` : ""}</div>`;
     let body;
     if (!H.ready && !H.why) start();
     const fl = feedList();
@@ -244,7 +285,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     else if (H.why === "nojoin") body = overlayMsg("Almost there", `Signed in as ${esc(acct().name || "you")}, but your account isn't set up for videos yet. Close the app completely and open it again. If this stays, ask the app admin.`, `<button class="btn" data-account="1">Account</button>`);
     else if (H.why) body = overlayMsg("Videos could not load", "Check your connection. If you're the admin, make sure update-3 was run in Supabase.", `<button class="btn" data-h="retry">Try again</button>`);
     else if (!H.ready) body = overlayMsg("Loading videos…", "");
-    else body = H.cat === "following" ? overlayMsg("No videos from people you follow", "In the feed, tap ⋯ More on a video, then Follow, to see that creator's videos here.") : overlayMsg("No videos yet", H.cat !== "all" ? "Nothing in this category yet. Try “For you”." : "Seen a good EOTC video? Tap ＋ to add it.");
+    else body = H.cat.startsWith("pl:") ? overlayMsg(plOf(H.cat) ? "Nothing to play" : "Playlist not found", plOf(H.cat) ? "The videos in this playlist are no longer in the feed, or the list is empty. Add videos with ⋯ More → Add to playlist." : "It may have been deleted on another device.", `<button class="btn" data-hcat="all">Back to For you</button>`) : H.cat === "following" ? overlayMsg("No videos from people you follow", "In the feed, tap ⋯ More on a video, then Follow, to see that creator's videos here.") : overlayMsg("No videos yet", H.cat !== "all" ? "Nothing in this category yet. Try “For you”." : "Seen a good EOTC video? Tap ＋ to add it.");
     return `${top}<div class="tt-feed" id="ttFeed">${body}</div>${H.msg ? `<div class="tt-toast">${esc(H.msg)}</div>` : ""}${H.add ? addSheet() : ""}${H.menu ? menuSheet() : ""}${H.review ? reviewSheet() : ""}${H.panel ? panelSheet() : ""}`;
   }
   const IN = "width:100%;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px";
@@ -269,6 +310,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     return `<div class="tt-sheet" data-h="closemenu"><div class="tt-sheet-box"><b style="display:block;margin-bottom:4px">${esc(v.title)}</b>${v.channel || v.by ? `<span class="note">${esc(v.channel || v.by)}</span>` : ""}
       ${CHANT.includes(v.cat) && v.yt ? row(`data-hlearn="${esc(v.id)}"`, "🎓 Learn &amp; Practise", "Loop parts, slow it down, record yourself") : ""}
       ${k ? row(`data-hfollow="${esc(v.id)}"`, fol ? "✓ Following · tap to unfollow" : "＋ Follow " + esc(v.channel || v.by || "this creator"), fol ? "" : "Their videos appear in the Following tab") : ""}
+      ${v.card ? "" : row(`data-hpladd="${esc(v.id)}"`, "▶ Add to playlist", liveLists().filter(([, x]) => x.items.some(i => i.id === v.id)).map(([, x]) => "In " + esc(x.name)).join(", ") || "Group videos to watch or practise in order")}
       ${row(`data-hnotint="${esc(v.id)}"`, "Not interested", "Hide this video on this phone and show fewer from this creator")}
       ${row(`data-hreport="${esc(v.id)}"`, "Report", "Not Ethiopian Orthodox, inappropriate, or wrongly labelled", "var(--red)")}
       <details style="margin-top:10px"><summary class="note" style="cursor:pointer">Why am I seeing this?</summary><p class="note" style="margin:6px 0 0">${prefs.order === "new" ? "Your feed is set to newest first." : prefs.order === "shuffle" ? "Your feed is set to shuffle; nothing personal is used." : why.length ? "Shown earlier because " + esc(why.join("; ")) + ". " : "No personal reason: it is part of the shuffle of approved EOTC videos. "}Videos you haven't seen come before ones you have. Change this in More ▾ → Feed settings.</p></details>
@@ -387,8 +429,10 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     if (sl && !e.target.closest("button:not([data-tap]),a,iframe")) { const now = Date.now(), id = sl.dataset.vid;
       if (now - lastTap.t < 330 && lastTap.id === id) { lastTap.t = 0; const r = sl.getBoundingClientRect(); burst(e.clientX - r.left, e.clientY - r.top, sl); if (!likes[id]) setLike(id, true); return; }
       lastTap = {t:now, id}; }
-    const t = e.target.closest("[data-hlearn],[data-hfollow],[data-hnotint],[data-hreport],[data-hpanel],[data-hpin],[data-hord],[data-hsave],[data-hcmt],[data-hmore],[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap],[data-happrove],[data-hprev],[data-hok],[data-hno]"); if (!t) return;
+    const t = e.target.closest("[data-hpladd],[data-hpltog],[data-hpl],[data-hplmv],[data-hplrm],[data-hlearn],[data-hfollow],[data-hnotint],[data-hreport],[data-hpanel],[data-hpin],[data-hord],[data-hsave],[data-hcmt],[data-hmore],[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap],[data-happrove],[data-hprev],[data-hok],[data-hno]"); if (!t) return;
     const d = t.dataset;
+    if (d.hpladd) { H.menu = null; H.plv = d.hpladd; H.panel = "pladd"; pausePlayer(); return draw(); }
+    if (plAct(d)) return;
     if (d.hlearn != null) { const v = findV(d.hlearn); H.menu = null; pausePlayer(); draw(); if (v && window.VPRACTICE) VPRACTICE.open(v); return; }
     if (d.hfollow) { const v = findV(d.hfollow), k = creator(v); if (!k) return; if (follows[k]) delete follows[k]; else follows[k] = {name:v.channel || v.by || "", at:Date.now()}; put("geez-follows", follows); H.order = null; flash(follows[k] ? "Following " + (v.channel || v.by || "") : "Unfollowed"); H.menu = null; return draw(); }
     if (d.hnotint) { const v = findV(d.hnotint); if (!v) return; notint[v.id] = {at:Date.now(), ch:creator(v)}; put("geez-notint", notint); H.menu = null; H.order = null; flash("Got it. You'll see less like this."); return draw(); }

@@ -2,7 +2,7 @@
 // Works offline as before; when signed in, it merges this phone's progress with the account's and keeps them in step.
 // SYNC.soon() after any change; SYNC.prefs() / SYNC.setPref({listed, remind_hour}) for league and reminder settings.
 var SYNC = (function(){
-  const KEYS = ["geez-saved", "geez-likes", "geez-liked-meta", "geez-known-hist", "geez-known-titles", "geez-reading", "geez-challenge", "geez-modes-best", "geez-signs-best", "geez-review", "geez-today-done", "geez-follows", "geez-notint", "geez-feed-prefs", "geez-vp", "geez-known-exams"];
+  const KEYS = ["geez-saved", "geez-likes", "geez-liked-meta", "geez-known-hist", "geez-known-titles", "geez-reading", "geez-challenge", "geez-modes-best", "geez-signs-best", "geez-review", "geez-today-done", "geez-follows", "geez-notint", "geez-feed-prefs", "geez-vp", "geez-known-exams", "geez-playlists"];
   const mainKey = () => (window.__geez && __geez.stateKey) || "geez-daily-v1";
   const sb = () => window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.sb, uid = () => window.GEEZ_ACCOUNT ? GEEZ_ACCOUNT.state().uid : "";
   const read = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch(e) { return null; } };
