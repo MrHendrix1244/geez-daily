@@ -18,8 +18,14 @@ Standing instruction from the owner (3 December 2026): merge and deploy finished
 Safety rules for minors and contact requests, reports, FSRS review, Today plan, chant player tools, synced chant
 texts, Practice Studio, class codes, word lookup, all-books search, review notices, iPhone tone playback fix.
 
+## Added 3 December 2026 (after v2)
+- Test from memory in Known zemas (`js/zema-known.js`), saved in `geez-known-exams` (synced).
+- Blind priest ratings on received voice messages; optional sharing of the app's estimate; admin agreement screen (`js/validate.js`).
+- `supabase/update-14-validation.sql` (tested locally: students attach estimates only to their own messages; priests rate only takes sent to them and can't read estimates; admin reads both).
+- Unit tests for the agreement statistics (13 checks).
+
 ## In progress
-- Validation framework: database table ready; rating screen for teachers and the export/analysis script are next.
+- Nothing half-done. Next: teacher-assigned exams, waveform selection, playlists.
 
 ## Remaining (largest first)
 See IMPLEMENTATION_PLAN.md tables. Main gaps: examination modes, waveform selection, playlists, per-video lyrics and
@@ -49,7 +55,7 @@ captions, multi-parish organisations, interface translation (Amharic), AI tutor 
 Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls), ethiopianorthodox.org audio (streamed).
 
 ## Blockers needing the owner
-- Run `supabase/update-13-feed-practice.sql`.
+- Run `supabase/update-14-validation.sql` (update-13 done).
 - AI tutor: needs an API key and a decision on cost.
 - Validation: needs teachers willing to rate recordings, and consent from the students recorded.
 - Theological and liturgical classifications: need a qualified reviewer.

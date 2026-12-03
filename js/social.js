@@ -128,6 +128,25 @@ var SOCIAL = (function(){
     const inc = S.creq.filter(r => r.to_id === S.uid && r.status === "pending"); if (!inc.length) return "";
     return `<div class="card"><b>Message requests</b>${inc.map(r => `<div style="display:flex;align-items:center;gap:10px;margin-top:10px"><button class="ig-row" data-sperson="${esc(r.from_id)}" style="flex:1;padding:0">${avatar(r.from_id, 40)}<span style="text-align:left">${nameLine(r.from_id)}</span></button><button class="btn" data-screq="${esc(r.from_id)}" data-a="accepted" style="min-height:38px">Accept</button><button class="btn ghost" data-screq="${esc(r.from_id)}" data-a="declined" style="min-height:38px">Decline</button></div>`).join("")}</div>`;
   }
+  // A priest rates a student's singing 1–5 without seeing the app's estimate. Kept for checking the app (update-13/14).
+  function rateMsg(id) {
+    const m = S.msgs.find(x => x.id === id); if (!m) return;
+    const R = {melody:0, rhythm:0, completion:0, overall:0}, L = {melody:"Melody (the right notes and turns)", rhythm:"Rhythm and timing", completion:"Sang the whole line", overall:"Overall"};
+    const el = document.createElement("div"); el.className = "ig-menu"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Rate this singing");
+    const draw = msg => { el.innerHTML = `<div class="ig-menu-box" style="max-height:88vh;overflow:auto"><b style="font-size:17px">Rate this singing</b><p class="note" style="margin:4px 0 8px">Your own judgement, 1 (far off) to 5 (as taught). You won't see the app's estimate: comparing many blind ratings with it shows whether the app can be trusted. The student sees nothing of this.</p>
+      ${Object.keys(R).map(k => `<div style="margin:10px 0"><div class="note" style="color:var(--ink)">${L[k]}</div><div class="seg" style="margin-top:4px">${[1, 2, 3, 4, 5].map(v => `<button data-rk="${k}" data-rv="${v}" aria-pressed="${R[k] === v}">${v}</button>`).join("")}</div></div>`).join("")}
+      <label class="note" style="color:var(--ink)">Note (optional, for the app's makers)<input data-rnote maxlength="300" style="width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px"></label>
+      ${msg ? `<p class="note" style="color:var(--red)">${esc(msg)}</p>` : ""}<button class="ig-menu-row" data-rsave="1" style="font-weight:800">Save rating</button><button class="ig-menu-row" data-close="1">Cancel</button></div>`; };
+    draw("");
+    el.onclick = async e => { const b = e.target.closest("button"); if (e.target === el || (b && b.dataset.close)) return el.remove(); if (!b) return;
+      if (b.dataset.rk) { const note = (el.querySelector("[data-rnote]") || {}).value || ""; R[b.dataset.rk] = +b.dataset.rv; draw(""); el.querySelector("[data-rnote]").value = note; return; }
+      if (b.dataset.rsave) { if (!R.overall) return draw("Choose at least an overall rating.");
+        const ratings = Object.fromEntries(Object.entries(R).filter(([, v]) => v)); ratings.note = ((el.querySelector("[data-rnote]") || {}).value || "").slice(0, 300);
+        const {error} = await S.sb.from("zema_ratings").insert({take_ref:String(id), student:m.sender_id, ratings});
+        if (error) return draw(/duplicate|unique/.test(error.message) ? "You already rated this one." : /zema_ratings|relation/.test(error.message) ? "Rating needs the database update (update-13)." : error.message);
+        el.remove(); S.m.note = "Rating saved. Thank you."; drawM(); } };
+    document.body.appendChild(el);
+  }
   async function reportMsg(id) {
     const why = window.prompt("Report this message to the app admin. What's wrong? (optional)", ""); if (why === null) return;
     const {error} = await S.sb.rpc("report_message", {m:id, why:why.slice(0, 300)});
@@ -262,10 +281,11 @@ var SOCIAL = (function(){
   }
   function menu(id, mine) {
     const el = document.createElement("div"); el.className = "ig-menu";
-    el.innerHTML = `<div class="ig-menu-box"><div style="display:flex;gap:6px;justify-content:space-between">${["❤️","🙏","👍","😂","😮","😢"].map(e => `<button data-react="${e}">${e}</button>`).join("")}</div>${mine ? `<button data-unsend="1" class="ig-menu-row" style="color:var(--red)">Unsend</button>` : `<button data-report="1" class="ig-menu-row" style="color:var(--red)">Report</button>`}<button data-close="1" class="ig-menu-row">Cancel</button></div>`;
+    el.innerHTML = `<div class="ig-menu-box"><div style="display:flex;gap:6px;justify-content:space-between">${["❤️","🙏","👍","😂","😮","😢"].map(e => `<button data-react="${e}">${e}</button>`).join("")}</div>${!mine && isPriest() && (S.msgs.find(x => x.id === id) || {}).kind === "voice" ? `<button data-rate="1" class="ig-menu-row">⭐ Rate this singing</button>` : ""}${mine ? `<button data-unsend="1" class="ig-menu-row" style="color:var(--red)">Unsend</button>` : `<button data-report="1" class="ig-menu-row" style="color:var(--red)">Report</button>`}<button data-close="1" class="ig-menu-row">Cancel</button></div>`;
     el.onclick = async e => { const b = e.target.closest("button"); if (e.target === el || (b && b.dataset.close)) return el.remove(); if (!b) return; el.remove();
       if (b.dataset.react) react(id, b.dataset.react);
       if (b.dataset.report) reportMsg(id);
+      if (b.dataset.rate) rateMsg(id);
       if (b.dataset.unsend) { await S.sb.from("messages").delete().eq("id", id); S.msgs = S.msgs.filter(m => m.id !== id); drawM(); } };
     document.body.appendChild(el);
   }
@@ -524,7 +544,7 @@ var SOCIAL = (function(){
     async sendVoiceTo(other, file, text) { // Practice Studio → a voice message to one's priest
       const {data:conv, error} = await S.sb.rpc("start_dm", {other}); if (error) throw error;
       const r = await S.sb.from("messages").insert({conversation_id:conv, kind:"voice", body:(text || "").slice(0, 200), media_url:await up(file), dur:Math.round(file.dur || 0)}).select().single();
-      if (r.error) throw r.error; if (window.PUSH) PUSH.notify("msg", r.data.id); load(); },
+      if (r.error) throw r.error; if (window.PUSH) PUSH.notify("msg", r.data.id); load(); return r.data.id; },
     openLessons() { // for the Today plan: lessons from my priest I haven't tried yet, soonest due first
       if (!S.ready || S.failed || !S.me || isPriest()) return [];
       return visibleLessons().filter(l => !tried(l.id, S.uid)).map(l => ({id:l.id, title:l.title, due:dueOf(l.id, S.uid)})).sort((a, b) => (a.due || "9").localeCompare(b.due || "9")); },

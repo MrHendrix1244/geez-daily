@@ -186,7 +186,8 @@ function vMe() {
     ${row('data-meact="saved"', "🔖", "Saved videos", "Videos you saved from the feed")}
     ${row('data-meact="history"', "🕘", "Watch history", "Videos you have watched")}
     ${row('data-go="msg"', "💬", "Messages", "Your priest, classmates, requests")}
-    ${row('data-meact="feedset"', "⚙", "Feed settings", "Order, categories, low-data mode, reset recommendations")}`;
+    ${row('data-meact="feedset"', "⚙", "Feed settings", "Order, categories, low-data mode, reset recommendations")}
+    ${window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().admin ? row('data-validate="1"', "📊", "Checking the app's feedback (admin)", "Priests' blind ratings compared with the app's chant estimates") : ""}`;
 }
 
 // ---------- LEARN ----------
@@ -527,8 +528,10 @@ window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn, isoDay,
 document.addEventListener("click", e => { if (e.target.closest("[data-profile]") && window.PROFILE) PROFILE.open(); });
 // v2 navigation: Learn hub tiles, Create and Me actions
 document.addEventListener("click", e => {
-  const t = e.target.closest && e.target.closest("[data-go],[data-createact],[data-meact]"); if (!t) return;
-  const d = t.dataset, z = sub => { if (window.ZEMA) ZEMA.open(sub); go("zema"); };
+  const t = e.target.closest && e.target.closest("[data-go],[data-createact],[data-meact],[data-validate]"); if (!t) return;
+  const d = t.dataset;
+  if (d.validate) return window.VALIDATE && VALIDATE.open();
+  const z = sub => { if (window.ZEMA) ZEMA.open(sub); go("zema"); };
   if (d.go) return go(d.go);
   if (d.createact === "video") { go("today"); return window.HOME && HOME.panel("add"); }
   if (d.createact === "sing") return z("known");

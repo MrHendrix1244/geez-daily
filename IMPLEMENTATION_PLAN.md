@@ -51,10 +51,14 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 | Pitch: YIN; comparison: key-shift-invariant DTW on contours; quarter-by-quarter observations | existed |
 | Feedback labelled as estimates, measurements hidden by default | existed |
 | Personal Zema coach (5/10/20/30-minute plan from own history) | done (v2) |
-| Teacher ratings table for validation | done (update-13); rating screen not started |
+| Teacher ratings for validation: priests rate received takes blind (long-press a voice message → ⭐ Rate) | done (update-13/14) |
+| Students may share the app's estimate for a sent take (separate opt-in box, numbers only) | done (update-14) |
+| Admin screen: priest–priest agreement, app–priest rank correlation, CSV export | done (Me → Checking the app's feedback) |
 | Signal-quality gate (too quiet/clipped/noisy → re-record) | partial (silence/too short checks exist); clipping and noise not started |
 | Multiple references per chant | partial (Mergeta library compares against several singers) |
-| Examination modes (practice / independent / teacher-assigned / placement) | not started |
+| Independent test: sing lines from memory, no reference; per-line estimates at the end, weakest lines, comparison with your last test, keep takes | done |
+| Practice test | existing line practice (Echo, Drill) serves this |
+| Teacher-assigned exams with rubrics and deadlines; placement test | not started |
 | Validation study | not started: needs consented recordings from real teachers and students (see TESTING.md) |
 
 ## Phase 4: Wereb and Aquaquam

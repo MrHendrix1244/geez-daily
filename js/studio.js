@@ -9,7 +9,7 @@ var STUDIO = (function(){
   const all = () => tx("readonly", st => st.getAll()).then(r => (r || []).sort((a, b) => b.at - a.at)).catch(() => []);
   async function save(o) { // o: {blob, key, title, line, cat}
     const id = String(Date.now()), name = (o.title || "Take") + (o.line ? " · line " + o.line : "");
-    await tx("readwrite", st => st.put({id, at:Date.now(), name, key:o.key || "", title:o.title || "", line:o.line || 0, cat:o.cat || "", blob:o.blob, type:o.blob.type || "audio/webm"}));
+    await tx("readwrite", st => st.put({id, at:Date.now(), name, key:o.key || "", title:o.title || "", line:o.line || 0, cat:o.cat || "", est:o.est || null, blob:o.blob, type:o.blob.type || "audio/webm"}));
     T.list = null; return id;
   }
   const redraw = () => { if (A().z.sub === "studio") A().draw(); };
@@ -26,6 +26,7 @@ var STUDIO = (function(){
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="chip" data-st="rename" data-id="${x.id}">Rename</button>${x.key ? `<button class="chip" data-st="open" data-id="${x.id}">${x.key.startsWith("yt:") ? "Open the video" : "Open the line"}</button>` : ""}<button class="chip" data-st="send" data-id="${x.id}">Send to my priest</button><button class="chip" data-st="del" data-id="${x.id}" style="color:var(--red)">${T.confirm === x.id ? "Tap again to delete" : "Delete"}</button></div>
         ${sending ? (ps.length ? `<div style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><label class="note">To <select data-stto style="font-size:15px;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">${ps.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select></label>
           <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" data-stok style="width:20px;height:20px;flex:none"><span class="note" style="color:var(--ink)">I agree to send this recording of my voice to this priest. It is used only for their feedback to me, not shared further or used to train any software.</span></label>
+          ${x.est ? `<label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 8px"><input type="checkbox" data-stres style="width:20px;height:20px;flex:none"><span class="note" style="color:var(--ink)">Optional: let the app's makers compare the app's estimate for this take (a number, no audio) with your priest's rating, to check whether the app's feedback is accurate.</span></label>` : ""}
           <button class="btn" data-st="dosend" data-id="${x.id}" ${T.busy ? "disabled" : ""}>${T.busy || "Send"}</button> <button class="btn ghost" data-st="cancel">Cancel</button></div>`
           : `<p class="note" style="margin:8px 0 0">You don't have a priest in the app yet. In Messages → Teaching, ask a priest to teach you, or join their class with its code.</p>`) : ""}</div>`;
     }).join("");
@@ -45,7 +46,9 @@ var STUDIO = (function(){
       const ok = document.querySelector("[data-stok]"), to = document.querySelector("[data-stto]");
       if (!ok || !ok.checked) { T.msg = ""; alert("Tick the box to confirm you want to send it."); return true; }
       T.busy = "Sending…"; redraw();
-      try { const f = new File([x.blob], "take." + (/mp4|m4a|aac/.test(x.type) ? "m4a" : /ogg/.test(x.type) ? "ogg" : "webm"), {type:x.type}); await SOCIAL.sendVoiceTo(to.value, f, "🎙 " + x.name); T.msg = "Sent. Their reply will appear in Messages."; T.send = null; }
+      try { const f = new File([x.blob], "take." + (/mp4|m4a|aac/.test(x.type) ? "m4a" : /ogg/.test(x.type) ? "ogg" : "webm"), {type:x.type}); const mid = await SOCIAL.sendVoiceTo(to.value, f, "🎙 " + x.name); T.msg = "Sent. Their reply will appear in Messages."; T.send = null;
+        const res = document.querySelector("[data-stres]");
+        if (mid && x.est && res && res.checked && window.GEEZ_SB) { const {error} = await GEEZ_SB.from("take_estimates").insert({msg_id:String(mid), item_key:x.key || "", est:x.est}); if (error) T.msg += " (The estimate couldn't be shared: " + (/relation|take_estimates/.test(error.message) ? "database update 14 isn't installed" : error.message) + ".)"; } }
       catch(e) { T.msg = ""; alert("Could not send: " + ((e && e.message) || e)); }
       T.busy = ""; redraw();
     }

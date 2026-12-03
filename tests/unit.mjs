@@ -23,4 +23,9 @@ t("FSRS: good reviews grow the interval", () => { let c = null, now = 0; const i
 t("FSRS: forgetting shortens stability", () => { let c = F.next(null, 3, 1); c = F.next(c, 3, c.due); const s = c.s; c = F.next(c, 1, c.due); assert.ok(c.s < s && c.lapses === 1 && c.due - c.last === 10 * 60e3); });
 t("FSRS: recall is 90% at the due date", () => { const c = F.next(F.next(null, 3, 1), 3, 4 * DAY); assert.ok(Math.abs(F.recall(c, c.due) - 0.9) < 0.02, F.recall(c, c.due)); });
 t("FSRS: old boxes convert", () => { const c = F.fromBox({b:3, due:10 * DAY}, 0); assert.equal(c.s, 7); });
+// Validation statistics (validate.js)
+const V = load("js/validate.js", {}).VALIDATE;
+t("Spearman: perfect, reversed, ties", () => { assert.equal(V._spearman([1, 2, 3, 4], [10, 20, 30, 40]), 1); assert.equal(V._spearman([1, 2, 3, 4], [4, 3, 2, 1]), -1); assert.ok(Math.abs(V._spearman([1, 1, 2, 3], [1, 2, 3, 4]) - 0.9487) < 1e-3); assert.equal(V._spearman([1, 2], [1, 2]), null); });
+t("analyse pairs ratings with estimates", () => { const r = [{take_ref:"a", ratings:{overall:2}}, {take_ref:"a", ratings:{overall:3}}, {take_ref:"b", ratings:{overall:4}}, {take_ref:"c", ratings:{overall:5}}], e = [{msg_id:"a", est:{overall:40}}, {msg_id:"b", est:{overall:70}}, {msg_id:"c", est:{overall:90}}];
+  const A = V._analyse(r, e); assert.equal(A.nTakes, 3); assert.equal(A.nPaired, 3); assert.equal(A.rho, 1); assert.equal(A.nMulti, 1); assert.equal(A.within1, 1); });
 console.log(n + " checks passed");

@@ -130,13 +130,43 @@ var ZKNOWN = (function(){
       <p class="note" style="margin:10px 0 0">Line ${K.ph + 1}: ${mmss(it.o + it.ph[K.ph][0])}–${mmss(it.o + it.ph[K.ph][1])} of the recording. Audio streams from <a href="${esc(C.page)}" target="_blank" rel="noopener">ethiopianorthodox.org</a>; you need a connection to listen.</p></div>`;
     if (!K.refHtml || K.refFor !== hkey(it)) setTimeout(() => { const key = hkey(it); phraseRef(it, K.ph).then(c => { K.refFor = key; K.refFor2 = key; K.refHtml = refPlot(c); K.refC = c; const el = document.getElementById("zk_ref"); if (el && hkey(item() || {}) === key) el.innerHTML = K.refHtml; }).catch(() => {}); }, 0);
     const micOk = A().hasMic();
+    if (K.exam) return h + examCard(it);
     h += `<div class="card qcard"><b style="font-size:17px">Sing line ${K.ph + 1}</b><p class="mute" style="margin:6px 0 12px">Listen first. Then sing the same line in your own key; the key is allowed for. <b>Echo</b> works like learning from a teacher: the line plays${K.rate !== 1 ? " (at " + K.rate + "×)" : ""}, then the app records you singing it back.</p>${K.echo === "playing" && A().playing("zk") ? `<div class="note" style="margin-bottom:8px">🔊 Listen… recording starts when the line ends.</div>` : ""}
       ${K.rec ? `<div style="display:flex;align-items:center;gap:10px"><button class="btn red" data-zk="stop">■ Stop</button><span id="zk_live" class="note">Listening…</span></div><svg viewBox="0 0 600 120" preserveAspectRatio="none" style="width:100%;height:90px;background:var(--bg);border-radius:10px;margin-top:8px"><polyline id="zk_pl" fill="none" stroke="var(--red)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`
-        : `<div style="display:flex;gap:8px;flex-wrap:wrap">${micOk ? `<button class="btn" data-zk="echo" ${K.busy ? "disabled" : ""} title="Plays the line, then records you straight after">🗣 Echo: hear it, sing it</button><button class="btn ghost" data-zk="drill" ${K.busy ? "disabled" : ""} title="Listen, sing, then hear the recording and yourself">🔁 Drill</button><button class="btn red" data-zk="rec" ${K.busy ? "disabled" : ""}>● Record</button>` : ""}<label class="btn ghost" style="cursor:pointer">Upload a recording<input type="file" accept="audio/*" data-zkfile="1" hidden></label></div>${micOk ? "" : A().micHelp()}`}
+        : `<div style="display:flex;gap:8px;flex-wrap:wrap">${micOk ? `<button class="btn" data-zk="echo" ${K.busy ? "disabled" : ""} title="Plays the line, then records you straight after">🗣 Echo: hear it, sing it</button><button class="btn ghost" data-zk="drill" ${K.busy ? "disabled" : ""} title="Listen, sing, then hear the recording and yourself">🔁 Drill</button><button class="btn red" data-zk="rec" ${K.busy ? "disabled" : ""}>● Record</button><button class="btn ghost" data-zk="exam" ${K.busy ? "disabled" : ""} title="Sing lines from memory without hearing them; results at the end">📝 Test from memory</button>` : ""}<label class="btn ghost" style="cursor:pointer">Upload a recording<input type="file" accept="audio/*" data-zkfile="1" hidden></label></div>${micOk ? "" : A().micHelp()}`}
       ${K.busy ? `<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><span class="qspin"></span>${esc(K.busy)}</div>` : ""}${result(it)}</div>`;
     h += `<p class="note">Recordings © ethiopianorthodox.org, used for personal practice and linked to their pages; they are not copied into this app. Only melody lines measured from them are stored. Titles are as given on the site.</p>`;
     return h;
   }
+  // ---------- test from memory ----------
+  // No recording plays. You sing each line in turn; the app estimates each one and shows them together at the end,
+  // with the weakest lines to practise. Lines it couldn't hear well are marked "record again", not scored.
+  const EXAMS = "geez-known-exams", chantId = () => [K.cat, K.g, K.i].join("|");
+  const exams = () => { try { return JSON.parse(localStorage.getItem(EXAMS) || "[]"); } catch(e) { return []; } };
+  const PART = ["the start", "the first half", "the second half", "the end"];
+  function examCard(it) {
+    const E = K.exam, n = it.ph.length;
+    if (!E.lines) return `<div class="card qcard"><b style="font-size:17px">📝 Test from memory</b><p class="mute" style="margin:6px 0 10px">The recording does not play. Sing each line from memory when asked; you see how each went at the end.</p>
+      <div style="display:grid;gap:8px">${[[1, "Line " + (K.ph + 1) + " only"], [Math.min(4, n - K.ph), "Lines " + (K.ph + 1) + "–" + Math.min(n, K.ph + 4)], [n - K.ph, K.ph ? "From line " + (K.ph + 1) + " to the end (" + (n - K.ph) + " lines)" : "The whole chant (" + n + " lines)"]].filter((x, i, a) => x[0] > 0 && a.findIndex(y => y[0] === x[0]) === i).map(x => `<button class="btn ghost" data-zk="examgo" data-v="${x[0]}">${x[1]}</button>`).join("")}<button class="btn ghost" data-zk="examquit">Cancel</button></div></div>`;
+    if (E.i < E.lines.length) { const l = E.lines[E.i], tx = textRow(it.url), line = tx && tx.status === "published" ? (tx.lines || [])[l] : null;
+      return `<div class="card qcard"><div class="note">Test · line ${E.i + 1} of ${E.lines.length}</div><b style="font-size:19px">Sing line ${l + 1} from memory</b>${line && line.g ? `<p class="gz" style="font-size:20px;margin:8px 0 0">${esc(line.g)}</p>` : ""}
+        ${K.rec ? `<div style="display:flex;align-items:center;gap:10px;margin-top:10px"><button class="btn red" data-zk="stop">■ Stop</button><span id="zk_live" class="note">Listening…</span></div><svg viewBox="0 0 600 120" preserveAspectRatio="none" style="width:100%;height:90px;background:var(--bg);border-radius:10px;margin-top:8px"><polyline id="zk_pl" fill="none" stroke="var(--red)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`
+          : K.busy ? `<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><span class="qspin"></span>${esc(K.busy)}</div>` : `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn red" data-zk="examrec">● Sing</button><button class="btn ghost" data-zk="examquit">Stop the test</button></div>`}</div>`; }
+    const R = E.res, ok = R.filter(r => r && !r.err), avg = ok.length ? Math.round(ok.reduce((a, r) => a + r.overall, 0) / ok.length) : null;
+    const prev = exams().filter(x => x.c === chantId() && x.lines.join() === E.lines.join() && x.t < E.t).pop();
+    const sorted = E.lines.map((l, k) => ({l, r:R[k]})).filter(x => x.r && !x.r.err).sort((a, b) => a.r.overall - b.r.overall);
+    const weak = sorted.slice(0, Math.min(2, Math.max(sorted.length > 1 ? 1 : 0, sorted.length - 1))), bad = E.lines.filter((l, k) => !R[k] || (R[k].err && !/load/i.test(R[k].err)));
+    const where = r => { const q = r.quarters; if (!q || !q.length) return ""; let bi = 0; q.forEach((v, i) => { if (Math.abs(v) > Math.abs(q[bi])) bi = i; }); return Math.abs(q[bi]) >= 0.5 ? " Most different around " + PART[bi] + " of the line." : ""; };
+    return `<div class="card qcard"><b style="font-size:19px">Test finished</b><p class="note" style="margin:4px 0 10px">Estimates from the app's melody comparison, not a teacher's judgement. They show which lines to work on, not whether you sing zema correctly.</p>
+      ${E.lines.map((l, k) => { const r = R[k]; return `<div style="display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0"><span style="flex:1">Line ${l + 1}</span>${r && !r.err ? `<span class="note">estimate</span> <b>${Math.round(r.overall)}</b>` : `<span class="note" style="color:var(--red)">${r && /load/i.test(r.err || "") ? "couldn't load the recording's melody (offline?)" : "couldn't hear it well: record again"}</span>`}<button class="chip" data-zk="exammine" data-v="${k}" ${E.blobs[k] ? "" : "disabled"}>▶ Me</button></div>`; }).join("")}
+      ${avg != null ? `<p style="margin:10px 0 0">Average estimate <b>${avg}</b>${prev && prev.avg != null ? ` · last time on these lines <b>${prev.avg}</b> (${avg - prev.avg >= 0 ? "+" : ""}${avg - prev.avg})` : ""}</p>` : ""}
+      ${weak.length || bad.length ? `<div style="margin-top:10px"><b>Practise next</b><ul style="padding-left:20px;margin:6px 0 0">${weak.map(x => `<li>Line ${x.l + 1}: listen at 0.75×, then Echo it three times.${where(x.r)}</li>`).join("")}${bad.map(l => `<li>Line ${l + 1}: sing it again closer to the phone, in a quieter place.</li>`).join("")}</ul></div>` : ""}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${weak.length ? `<button class="btn" data-zk="examfix" data-v="${weak[0].l}">Practise line ${weak[0].l + 1}</button>` : ""}<button class="btn ghost" data-zk="examkeep" ${E.kept ? "disabled" : ""}>${E.kept ? "✓ Kept in My takes" : "💾 Keep all takes"}</button><button class="btn ghost" data-zk="examgo" data-v="${E.lines.length}" data-from="${E.lines[0]}">Test again</button><button class="btn ghost" data-zk="examquit">Done</button></div>
+      <p class="note" style="margin:8px 0 0">To have your priest judge it, keep the takes and send them from My takes.</p></div>`;
+  }
+  function examSaved() { const E = K.exam, ok = E.res.filter(r => r && !r.err), all = exams();
+    all.push({t:E.t, c:chantId(), title:(item() || {}).title || "", lines:E.lines, s:E.res.map(r => r && !r.err ? Math.round(r.overall) : null), avg:ok.length ? Math.round(ok.reduce((a, r) => a + r.overall, 0) / ok.length) : null});
+    try { localStorage.setItem(EXAMS, JSON.stringify(all.slice(-60))); } catch(e) {} if (window.SYNC) SYNC.soon(); }
   function result(it) {
     const r = K.res; if (!r || r.zkey !== hkey(it)) return "";
     if (r.err) return `<div class="card" style="background:var(--bad);margin:12px 0 0">${esc(r.err)}</div>${K.blob ? `<button class="btn ghost" data-zk="me" style="margin-top:8px">${A().playing("zkme") ? "■ Stop" : "▶ Hear what was recorded"}</button>` : ""}`;
@@ -163,7 +193,9 @@ var ZKNOWN = (function(){
       if (!r.err) { const H = hist(); (H[key] = H[key] || []).push({t:Date.now(), s:r.overall}); H[key] = H[key].slice(-30); try { localStorage.setItem("geez-known-hist", JSON.stringify(H)); const TT = JSON.parse(localStorage.getItem("geez-known-titles") || "{}"); TT[key] = {t:it.title, l:K.ph + 1, c:K.cat, g:K.g, i:K.i}; localStorage.setItem("geez-known-titles", JSON.stringify(TT)); } catch(e) {} if (window.award) try { const prior = H[key].slice(0, -1).map(x => x.s), best = prior.length ? Math.max(...prior) : null; award(best == null ? 3 : r.overall >= best + 4 ? 6 : 1); } catch(e) {} }
       K.res = r;
     } catch(e) { K.res = {zkey:key, err:"Could not load this chant's melody (" + ((e && e.message) || "error") + ")."}; }
-    K.busy = ""; redraw();
+    K.busy = "";
+    if (K.exam && K.exam.lines && K.exam.i < K.exam.lines.length) { const E = K.exam; E.res[E.i] = K.res; E.blobs[E.i] = K.blob; K.res = null; E.i++; if (E.i >= E.lines.length) examSaved(); else K.ph = E.lines[E.i]; }
+    redraw();
     if (K.drill) { K.drill = false; if (K.res && !K.res.err && K.blob) setTimeout(() => compareBack(it), 600); }
   }
   async function record() {
@@ -219,7 +251,15 @@ var ZKNOWN = (function(){
     const d = t.dataset; if (d.zk == null) return false;
     const it = item(), a = d.zk;
     if (a !== "rate4" && a !== "keep" && a !== "me" && a !== "cmp" && a !== "part") K.rated = null;
-    if (a === "cat") { A().stopPlay(); K.cat = d.v; K.g = 0; K.i = 0; K.ph = 0; K.res = null; K.msg = ""; save(); redraw(); }
+    if (K.exam && ["cat", "today", "ph", "next", "prev"].includes(a)) K.exam = null;
+    if (a === "exam") { K.tok++; A().stopPlay(); K.res = null; K.exam = {}; redraw(); }
+    else if (a === "examgo" && it) { const from = d.from != null ? +d.from : K.ph, n = Math.min(+d.v, it.ph.length - from); K.exam = {lines:[...Array(n)].map((_, k) => from + k), i:0, res:[], blobs:[], t:Date.now()}; K.ph = from; K.res = null; redraw(); }
+    else if (a === "examrec" && it && K.exam) { K.ph = K.exam.lines[K.exam.i]; record(); }
+    else if (a === "examquit") { K.exam = null; K.res = null; redraw(); }
+    else if (a === "exammine" && K.exam) { const b = K.exam.blobs[+d.v]; if (b) A().playSrc(URL.createObjectURL(b), "zkex" + d.v).catch(() => {}); }
+    else if (a === "examfix") { K.exam = null; K.ph = +d.v; K.res = null; save(); redraw(); }
+    else if (a === "examkeep" && it && K.exam && window.STUDIO) { const E = K.exam; (async () => { for (let k = 0; k < E.lines.length; k++) if (E.blobs[k]) await STUDIO.save({blob:E.blobs[k], key:it.url + "#" + E.lines[k], title:it.title + " (test)", line:E.lines[k] + 1, cat:K.cat, est:E.res[k] && !E.res[k].err ? {overall:Math.round(E.res[k].overall), v:1, exam:1} : null}); E.kept = true; redraw(); })().catch(() => { K.msg = "Could not save on this phone."; redraw(); }); }
+    else if (a === "cat") { A().stopPlay(); K.cat = d.v; K.g = 0; K.i = 0; K.ph = 0; K.res = null; K.msg = ""; save(); redraw(); }
     else if (a === "today") { K.g = +d.g; K.i = +d.i; K.ph = 0; K.res = null; save(); redraw(); }
     else if (a === "ph") { K.tok++; A().stopPlay(); K.ph = +d.v; K.res = null; K.ab = null; save(); redraw(); }
     else if (a === "part" && it) { const ph = it.ph[K.ph], t0 = it.o + ph[0] + Math.max(0, +d.a - 0.4), t1 = Math.min(it.o + ph[1] + 0.3, it.o + ph[0] + +d.b + 0.4); K.tok++; A().playSrc(it.url, "zkpart", t0, t1, {rate:K.rate}).catch(() => {}); }
@@ -227,7 +267,7 @@ var ZKNOWN = (function(){
     else if (a === "listen" && it) { if (A().playing("zk")) { K.tok++; A().stopPlay(); } else listenLine(it); }
     else if (a === "prev" && it && K.ph > 0) { K.tok++; A().stopPlay(); K.ph--; K.res = null; K.ab = null; save(); redraw(); }
     else if (a === "back5") back(5);
-    else if (a === "keep" && it && K.blob && window.STUDIO) { const b = K.blob; STUDIO.save({blob:b, key:hkey(it), title:it.title, line:K.ph + 1, cat:K.cat}).then(() => { K.kept = b; redraw(); }).catch(() => { K.msg = "Could not save on this phone (storage full or private browsing)."; redraw(); }); }
+    else if (a === "keep" && it && K.blob && window.STUDIO) { const b = K.blob; STUDIO.save({blob:b, key:hkey(it), title:it.title, line:K.ph + 1, cat:K.cat, est:K.res && !K.res.err && K.res.overall != null ? {overall:Math.round(K.res.overall), v:1} : null}).then(() => { K.kept = b; redraw(); }).catch(() => { K.msg = "Could not save on this phone (storage full or private browsing)."; redraw(); }); }
     else if (a === "edittext" && it) { const row = (TX[it.url] || {}).row; K.edit = {url:it.url, source:row ? row.source : "", lines:(row && row.lines.length ? row.lines : it.auto.map(p => ({t0:p[0], t1:p[1], g:"", en:""}))).map(l => Object.assign({}, l))}; redraw(); }
     else if (a === "ecancel") { K.edit = null; redraw(); }
     else if (a === "nudge" && K.edit) { const l = K.edit.lines[+d.i]; l[d.f] = Math.max(0, Math.min(300, l[d.f] + +d.v)); if (l.t1 <= l.t0 + 0.3) l[d.f === "t0" ? "t0" : "t1"] = d.f === "t0" ? l.t1 - 0.3 : l.t0 + 0.3; redraw(); }
