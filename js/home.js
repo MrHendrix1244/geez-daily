@@ -122,7 +122,8 @@ var HOME = (function(){
     return [w, why];
   }
   // featured by the admin (config/video-block.featured: [{id, until}]): shown first in For you until seen
-  const featured = () => (H.block.featured || []).filter(f => f.until > Date.now()).map(f => f.id);
+  const featured = () => (H.block.featured || []).filter(f => f.until > Date.now() && !(f.from > Date.now())).map(f => f.id);
+  const featLater = v => (H.block.featured || []).find(f => f.id === v.id && f.from > Date.now());
   const isFeat = v => v && featured().includes(v.id);
   function buildOrder() { // weighted shuffle: unseen before seen; personal and seasonal weights when switched on
     const r = rng(H.seed), snap = H.seenSnap || (H.seenSnap = Object.assign({}, seen)), I = interests(), sw = seasonWords();
@@ -393,7 +394,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
       ${row(`data-hreport="${esc(v.id)}"`, "Report", "Not Ethiopian Orthodox, inappropriate, or wrongly labelled", "var(--red)")}
       <details style="margin-top:10px"><summary class="note" style="cursor:pointer">Why am I seeing this?</summary><p class="note" style="margin:6px 0 0">${prefs.order === "new" ? "Your feed is set to newest first." : prefs.order === "shuffle" ? "Your feed is set to shuffle; nothing personal is used." : why.length ? "Shown earlier because " + esc(why.join("; ")) + ". " : "No personal reason: it is part of the shuffle of approved EOTC videos. "}Videos you haven't seen come before ones you have. Change this in More ▾ → Feed settings.</p></details>
       ${mine ? `<hr style="border:0;border-top:1px solid var(--line);margin:12px 0 4px"><button class="btn ghost wide" data-hhide="${esc(v.id)}" style="margin-top:8px">Remove for everyone${acct().admin ? " (admin)" : ""}</button>` : ""}
-      ${acct().admin && !v.card ? (isFeat(v) ? `<button class="btn ghost wide" data-hfeat="${esc(v.id)}" data-v="0" style="margin-top:8px">⭐ Stop featuring (admin)</button>` : `<div style="margin-top:8px"><span class="note">Feature at the top of For you (admin), until each person has seen it:</span><div class="seg" style="margin-top:4px">${[1, 3, 7].map(n => `<button data-hfeat="${esc(v.id)}" data-v="${n}">${n} day${n > 1 ? "s" : ""}</button>`).join("")}</div></div>`) : ""}
+      ${acct().admin && !v.card ? (isFeat(v) ? `<button class="btn ghost wide" data-hfeat="${esc(v.id)}" data-v="0" style="margin-top:8px">⭐ Stop featuring (admin)</button>` : featLater(v) ? `<button class="btn ghost wide" data-hfeat="${esc(v.id)}" data-v="0" style="margin-top:8px">⭐ Scheduled from ${new Date(featLater(v).from).toLocaleDateString([], {day:"numeric", month:"short"})} · cancel (admin)</button>` : `<div style="margin-top:8px"><span class="note">Feature at the top of For you (admin), until each person has seen it. Starts</span> <input type="date" id="h_featfrom" min="${new Date().toISOString().slice(0, 10)}" aria-label="Start date (empty: today)" style="font-size:15px;padding:4px 6px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"> <span class="note">(empty: now), for</span><div class="seg" style="margin-top:4px">${[1, 3, 7].map(n => `<button data-hfeat="${esc(v.id)}" data-v="${n}">${n} day${n > 1 ? "s" : ""}</button>`).join("")}</div></div>`) : ""}
       ${v.channelId && acct().admin ? `<button class="btn ghost wide" data-hblock="${esc(v.channelId)}" style="margin-top:8px;color:var(--red)">Block channel “${esc(v.channel || "")}” (admin)</button>` : ""}
       <button class="btn wide" data-h="closemenu" style="margin-top:12px">Close</button></div></div>`;
   }
@@ -512,7 +513,8 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     const t = e.target.closest("[data-hfeat],[data-hcreator],[data-hfollowk],[data-hrestart],[data-hpladd],[data-hpltog],[data-hpl],[data-hplmv],[data-hplrm],[data-hlearn],[data-hfollow],[data-hnotint],[data-hreport],[data-hpanel],[data-hpin],[data-hord],[data-hsave],[data-hcmt],[data-hmore],[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap],[data-happrove],[data-hprev],[data-hok],[data-hno]"); if (!t) return;
     const d = t.dataset;
     if (d.hfeat) { if (!acct().admin) return; const id = d.hfeat, n = +d.v; H.menu = null;
-      try { await saveBlock(b => { b.featured = b.featured.filter(f => f.id !== id); if (n) b.featured.push({id, until:Date.now() + n * 864e5}); }); flash(n ? "Featured for " + n + " day" + (n > 1 ? "s" : "") : "No longer featured"); } catch(err) { flash("Couldn't save: " + ((err && err.message) || err)); }
+      try { await saveBlock(b => { const fv = (document.getElementById("h_featfrom") || {}).value, from = fv ? new Date(fv + "T00:00:00").getTime() : 0, start = Math.max(Date.now(), from);
+      b.featured = b.featured.filter(f => f.id !== id); if (n) b.featured.push(Object.assign({id, until:start + n * 864e5}, from > Date.now() ? {from} : {})); }); flash(!n ? "No longer featured" : (from > Date.now() ? "Scheduled from " + fv + " for " : "Featured for ") + n + " day" + (n > 1 ? "s" : "")); } catch(err) { flash("Couldn't save: " + ((err && err.message) || err)); }
       return draw(); }
     if (d.hcreator) { H.crk = d.hcreator; H.panel = "creator"; pausePlayer(); return draw(); }
     if (d.hfollowk) { const k = d.hfollowk; if (follows[k]) delete follows[k]; else follows[k] = {at:Date.now(), name:creatorName(k)}; put("geez-follows", follows); H.order = null; flash(follows[k] ? "Following " + creatorName(k) : "Unfollowed"); return draw(); }

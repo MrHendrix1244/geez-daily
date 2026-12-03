@@ -23,6 +23,9 @@ var COACH = (function(){
     // 1. review
     d.zema.sort((a, b) => a.due - b.due).forEach(z => { const k = z.id.slice(5), t = T[k] || {}; add({id:"r:" + k, kind:"Review", t:`<span class="gz">${esc(t.t || "Chant line")}</span> · line ${t.l || "?"}`, s:REVIEW.LADDER[(z.m || {}).st || 0], attr:`data-rv="zema" data-k="${esc(k)}"`}, 1.5, M * 0.4); });
     if (d.signs.length) add({id:"signs", kind:"Review", t:`${d.signs.length} sign${d.signs.length > 1 ? "s" : ""} of Yared`, s:"Names and what each asks of the voice", attr:`data-rv="signs"`}, 2, Math.max(M * 0.4, 2));
+    // 1b. phrases your priest marked in lessons, weakest first (never sung counts as weakest)
+    const wp = window.SOCIAL && SOCIAL.weakPhrases ? SOCIAL.weakPhrases() : [];
+    wp.slice(0, M >= 20 ? 3 : 1).forEach(x => add({id:"p:" + x.lesson + ":" + x.i, kind:"Lesson phrase", t:esc(x.title) + " · phrase " + (x.i + 1), s:x.n ? "Your best so far " + x.best + ". Loop it, then sing it." : "Not sung yet. Loop it, then sing it.", attr:`data-coachlesson="${esc(x.lesson)}" data-ph="1"`}, 2, M * 0.6));
     // 2. weak spots
     const recent = Object.keys(H).map(k => { const h = H[k] || [], last = h.length ? h[h.length - 1].t : 0, best = Math.max(...h.map(x => x.s || 0)); return {k, last, best, n:h.length}; })
       .filter(x => now - x.last < 30 * DAY && T[x.k] && !out.some(o => o.id === "r:" + x.k)).sort((a, b) => a.best - b.best);
@@ -55,7 +58,7 @@ var COACH = (function(){
     if (d.coachmin) { try { localStorage.setItem("geez-coach-min", d.coachmin); } catch(err) {} if (window.ZEMA && ZEMA._api) ZEMA._api.draw(); return; }
     if (d.coachdone) { const all = J("geez-coach-done", {}), k = day(); all[k] = all[k] || {}; all[k][d.coachdone] = 1; Object.keys(all).filter(x => x !== k).forEach(x => delete all[x]); try { localStorage.setItem("geez-coach-done", JSON.stringify(all)); } catch(err) {} }
     if (d.coachvp) { const r = J("geez-vp", {})[d.coachvp] || {}, v = (window.HOME && HOME.items().find(x => x.yt === d.coachvp)) || {id:"vp_" + d.coachvp, yt:d.coachvp, title:r.title || "", cat:r.cat || ""}; if (window.VPRACTICE) VPRACTICE.open(v); return; }
-    if (d.coachlesson && window.SOCIAL) { const S = SOCIAL._S; S.t.lesson = d.coachlesson; S.t.res = null; S.t.file = null; S.t.note = ""; return window.__geezGo && __geezGo("teach"); }
+    if (d.coachlesson && window.SOCIAL) { const S = SOCIAL._S; S.t.lesson = d.coachlesson; if (d.ph) S.t.phr = d.coachlesson; S.t.res = null; S.t.file = null; S.t.note = ""; return window.__geezGo && __geezGo("teach"); }
     if (d.coachline) { const [c, g, i, ph] = d.coachline.split("|"); if (window.ZKNOWN) ZKNOWN.select(c, g, i, ph); if (window.ZEMA) { ZEMA.open("known"); ZEMA._api.draw(); } return; }
   }, true); // capture: record the tick before the row's own action re-draws the page
   return {plan, card};
