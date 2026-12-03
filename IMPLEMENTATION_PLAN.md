@@ -6,7 +6,7 @@ Ge'ez, theology, library, calendar and Sunday-school tools stay, behind the Lear
 
 Priority guide: Zema 45% · feed 30% · teachers and Sunday school 10% · Ge'ez, theology, library, calendar 10% · other 5%.
 
-Work happens on the `v2` branch. `main` is what GitHub Pages serves and only changes after the owner approves a merge.
+`main` is what GitHub Pages serves. The owner has given standing approval to merge tested work; large changes are still built on a branch first and merged once tests pass.
 Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 
 ## Architecture constraints (decide nothing that ignores these)

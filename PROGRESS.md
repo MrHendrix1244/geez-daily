@@ -1,8 +1,10 @@
 # Progress
 
-Last updated: 3 December 2026 · branch `v2`.
+Last updated: 3 December 2026 · `v2` merged into `main` (live).
 
-## Completed on v2 (not yet live)
+Standing instruction from the owner (3 December 2026): merge and deploy finished, tested work without asking. Still ask before destructive actions, paid services, or credentials.
+
+## Completed in v2 (live since 3 December 2026)
 - Five-tab navigation: Home (feed), Zema, Create, Learn, Me. Old pages are reachable from Learn and Me; old links (`#learn`, `#lib`, …) still work.
 - Feed: Following tab; More sheet (other categories, search, saved, history, settings, add video); ⋯ menu for everyone
   (Learn & Practise, Follow, Not interested, Report, Why am I seeing this?); ranking settings; low-data mode;
@@ -47,7 +49,6 @@ captions, multi-parish organisations, interface translation (Amharic), AI tutor 
 Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls), ethiopianorthodox.org audio (streamed).
 
 ## Blockers needing the owner
-- Merge `v2` into `main` (approval).
 - Run `supabase/update-13-feed-practice.sql`.
 - AI tutor: needs an API key and a decision on cost.
 - Validation: needs teachers willing to rate recordings, and consent from the students recorded.
