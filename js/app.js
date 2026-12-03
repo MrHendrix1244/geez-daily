@@ -198,7 +198,7 @@ function vLearn() {
   if (learnTab === "guide") return `<h1>Grammar guide</h1>` + seg + `<div class="card" role="note" style="border-left:4px solid var(--gold);margin:8px 0">📝 <b>Not yet reviewed by an EOTC teacher.</b> <span class="note">Written from the cited sources; a priest or scholar has not checked it yet. If something looks wrong, ask your priest.</span></div>` + D.units.filter(u => u.tip).map(u => `<div class="card"><div class="note">Unit ${D.units.indexOf(u)+1}</div><h3>${esc(u.name)} <span class="gz" style="color:var(--red)">${u.g}</span></h3>${u.tip}</div>`).join("");
   const cur = nextUnit();
   const dp = dailyParts();
-  return `<h1>Learn</h1>` + (window.STORIES ? STORIES.row() : "") + (window.CHAL ? CHAL.card() : "") + (window.LEAGUE ? LEAGUE.card() : "") + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
+  return `<h1>Learn</h1>` + (window.PLACE ? PLACE.card((S.done[D.units[0].id] || 0) >= 3) : "") + (window.STORIES ? STORIES.row() : "") + (window.CHAL ? CHAL.card() : "") + (window.LEAGUE ? LEAGUE.card() : "") + dp.keep.replace("<h2>Keep going</h2>", "") + `<p class="mute" style="margin-top:18px">${D.units.length} units · ${Object.keys(ALL).length} words and phrases. Lessons mix recognition, recall, matching and sentence building.</p>` + seg +
     D.sections.map(sec => `<div class="sect"><h2 style="margin:0">${sec.name}</h2><span class="gz">${sec.g}</span></div>` + sec.units.map(id => {
       const ui = D.units.findIndex(u => u.id === id), u = D.units[ui], n = S.done[u.id] || 0, open = unitOpen(ui);
       const offs = [0, 44, -44];
@@ -515,6 +515,7 @@ if (window.SOCIAL) {
 window.__geezSendForReview = p => { if (window.CHAT) { CHAT.attach(p); go("msg"); } };
 window.__geezLesson = items => startLesson(makeLesson(items, items, {art:"apostle"}));
 window.__geez = {info, gNum, translit, jdn2eth, g2jdn, jdn2g, eth2jdn, isoDay,
+  placeAt: b => { for (let i = 0; i <= b && i < D.units.length; i++) S.done[D.units[i].id] = 3; save(); stats(); go("learn"); },
   today: () => { const inf = info(todayJdn()), f = mainFeast(inf); return {inf, feast:f, theme:D.themes[(f && f.t) || "general"] || D.themes.general}; },
   stats: () => { touchDay(); return {xp:S.xp, streak:S.streak, maxStreak:Math.max(S.maxStreak || 0, S.streak), lessons:S.lessons, todayXp:S.today.xp, goal:S.goal || 50, learned:learned(), hearts:S.hearts, days:Object.assign({}, S.days || {})}; },
   words: () => Object.values(ALL), openSaint, openDay, startFeastLesson: () => feastLesson(todayJdn()),

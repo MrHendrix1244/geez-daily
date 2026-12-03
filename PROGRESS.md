@@ -27,6 +27,8 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Waveform for kept takes (`js/wave.js`): drag to mark a part, tap to play from a point, repeat, 0.5–1× speed, keyboard arrows, keep the part as a new WAV take (made on the phone). Known zemas: drag across the melody line to mark the A–B part. Tested in Playwright (drag, keys, loop, keep); the Known zemas drag is not yet tested against a real recording because the test browser can't reach ethiopianorthodox.org.
 - Playlists in the feed (`js/home.js`, key `geez-playlists`, synced): ⋯ More → Add to playlist; More ▾ → Playlists to play, rename, reorder, remove, delete (two taps). Playing one shows only its videos in your order. Deletions sync as markers so they don't come back. Tested in Playwright.
 - Shared playlists (`supabase/update-16-playlists.sql`): a priest shares a playlist with their classes or students, with a note; students see it under Playlists → From your priest. Database rules tested locally (only own students/classes; students can't edit; strangers see nothing). Screens tested with stub data. Needs update-16 run in Supabase.
+- Ge'ez placement test (`js/placement.js`): binary search over the 18 units, 4 course words per unit tried, pass = 3/4; suggests a start unit and can mark earlier units complete. Uses only course vocabulary. Unit tests check that a learner who knows units 1..k is placed at k for every k, in at most 5 rounds. Pass mark not validated with a teacher.
+- `FOR_YOU.md`: what needs the owner (SQL to run, phone checks).
 
 ## In progress
 - Nothing half-done. Next: see IMPLEMENTATION_PLAN.md (placement test, per-video lyrics).

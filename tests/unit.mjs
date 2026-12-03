@@ -28,4 +28,9 @@ const V = load("js/validate.js", {}).VALIDATE;
 t("Spearman: perfect, reversed, ties", () => { assert.equal(V._spearman([1, 2, 3, 4], [10, 20, 30, 40]), 1); assert.equal(V._spearman([1, 2, 3, 4], [4, 3, 2, 1]), -1); assert.ok(Math.abs(V._spearman([1, 1, 2, 3], [1, 2, 3, 4]) - 0.9487) < 1e-3); assert.equal(V._spearman([1, 2], [1, 2]), null); });
 t("analyse pairs ratings with estimates", () => { const r = [{take_ref:"a", ratings:{overall:2}}, {take_ref:"a", ratings:{overall:3}}, {take_ref:"b", ratings:{overall:4}}, {take_ref:"c", ratings:{overall:5}}], e = [{msg_id:"a", est:{overall:40}}, {msg_id:"b", est:{overall:70}}, {msg_id:"c", est:{overall:90}}];
   const A = V._analyse(r, e); assert.equal(A.nTakes, 3); assert.equal(A.nPaired, 3); assert.equal(A.rho, 1); assert.equal(A.nMulti, 1); assert.equal(A.within1, 1); });
+// Placement test (placement.js): a learner who knows units 1..k is placed at k, for every k
+const PC = {document:{addEventListener(){}}, localStorage:{getItem:() => null, setItem(){}}, window:{}}; load("js/data.js", PC); PC.window = PC; load("js/placement.js", PC);
+t("placement finds the last known unit", () => { const T = PC.PLACE._test, N = PC.D.units.length;
+  for (let k = -1; k < N; k++) { const P = T.start(); let guard = 0; while (!P.done && guard++ < 100) { const q = P.qs[P.i]; T.answer(P.unit <= k ? q.opts.indexOf(q.ok) : -1); T.advance(); } assert.equal(P.best, k, "k=" + k); assert.ok(P.log.length <= Math.ceil(Math.log2(N + 1)), "rounds " + P.log.length); } });
+t("placement questions come from the course", () => { const T = PC.PLACE._test; PC.D.units.forEach((u, ui) => T.questions(ui).forEach(q => { assert.ok(u.items.some(x => x[0] === q.g && x[1] === q.ok)); assert.equal(new Set(q.opts).size, q.opts.length); assert.ok(q.opts.includes(q.ok)); })); });
 console.log(n + " checks passed");
