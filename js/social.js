@@ -474,7 +474,19 @@ var SOCIAL = (function(){
     const rows = st.map(t => { const sid = t.student_id, ls = assignedTo(sid), done = ls.filter(l => tried(l, sid)).length, over = ls.filter(l => !tried(l, sid) && dueOf(l, sid) && new Date(dueOf(l, sid)) < Date.now()).length;
       const at = S.attempts.filter(a => a.student_id === sid && ls.includes(a.lesson_id)), last = at.length ? at.map(a => a.created_at).sort().pop() : null, wait = inboxAttempts().filter(a => a.student_id === sid && !a.fb.length).length;
       return {sid, n:ls.length, done, over, last, wait, tries:at.length}; }).sort((a, b) => b.over - a.over || b.wait - a.wait || (a.last || "").localeCompare(b.last || ""));
-    return `<p class="note">Lessons tried, overdue lessons and when each student last sent a try. Students who need attention come first.</p>` + rows.map(r => `<button class="ig-row" data-sstudent="${esc(r.sid)}">${avatar(r.sid, 42)}<span style="flex:1;min-width:0;text-align:left"><b>${esc(P(r.sid).display_name)}</b><br><span class="note">${r.done}/${r.n} lessons tried · ${r.tries} tr${r.tries === 1 ? "y" : "ies"} · ${r.last ? "last " + ago(r.last) : "no tries yet"}</span></span><span class="note" style="text-align:right">${r.over ? `<b style="color:var(--red)">${r.over} overdue</b><br>` : ""}${r.wait ? `<b>${r.wait} to review</b>` : ""}</span></button>`).join("");
+    return `<p class="note">Lessons tried, overdue lessons and when each student last sent a try. Students who need attention come first.</p><button class="btn ghost" data-s="csv" style="min-height:40px;margin:0 0 8px">⬇ Download all as a spreadsheet (CSV)</button>` + rows.map(r => `<button class="ig-row" data-sstudent="${esc(r.sid)}">${avatar(r.sid, 42)}<span style="flex:1;min-width:0;text-align:left"><b>${esc(P(r.sid).display_name)}</b><br><span class="note">${r.done}/${r.n} lessons tried · ${r.tries} tr${r.tries === 1 ? "y" : "ies"} · ${r.last ? "last " + ago(r.last) : "no tries yet"}</span></span><span class="note" style="text-align:right">${r.over ? `<b style="color:var(--red)">${r.over} overdue</b><br>` : ""}${r.wait ? `<b>${r.wait} to review</b>` : ""}</span></button>`).join("");
+  }
+
+  // one row per student × assigned lesson; opens in Excel, Numbers or Google Sheets. Made on the phone; nothing is uploaded.
+  function progressCSV() {
+    const q = v => { let x = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(x) && isNaN(+x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; }, day = d => d ? String(d).slice(0, 10) : "";
+    const rows = [["student", "username", "lesson", "test", "due", "tries", "first try", "last try", "app match (last try)", "decision", "marks", "stars", "phrase practice (last try)", "waiting for feedback"]];
+    myStudents().forEach(t => { const sid = t.student_id, p = P(sid);
+      assignedTo(sid).forEach(lid => { const l = S.lessons.find(x => x.id === lid) || {}, at = S.attempts.filter(a => a.student_id === sid && a.lesson_id === lid).sort((a, b) => a.created_at.localeCompare(b.created_at)), last = at[at.length - 1];
+        const fb = at.flatMap(a => fbFor(a.id)).sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "")), lf = fb.filter(f => f.decision || f.rubric).pop() || fb[fb.length - 1] || {};
+        const ph = last && last.score && last.score.phrases ? Object.entries(last.score.phrases).map(([k, v]) => (+k + 1) + ":" + v.best + "/" + v.n + "x").join(" ") : "";
+        rows.push([p.display_name, p.username, l.title || "", examOf(l) ? examOf(l).mode : "", day(dueOf(lid, sid)), at.length, day(at[0] && at[0].created_at), day(last && last.created_at), last && last.score ? last.score.match : "", lf.decision || "", lf.rubric ? Object.entries(lf.rubric).map(([k, v]) => k + " " + v).join("; ") : "", lf.stars || "", ph, at.filter(a => !fbFor(a.id).length).length]); }); });
+    return "\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n");
   }
 
   // ---------- events ----------
@@ -543,6 +555,7 @@ var SOCIAL = (function(){
     if (d.s === "fbrec") return record("feedback", f => { S.t.fb.file = f; drawT(); });
     if (d.s === "checkfb" && S.t.fb.file) return new Audio(URL.createObjectURL(S.t.fb.file)).play().catch(() => {});
     if (d.sstar) { S.t.fb.stars = +d.sstar; return drawT(); }
+    if (d.s === "csv") { const b = new Blob([progressCSV()], {type:"text/csv;charset=utf-8"}), a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "students-" + new Date().toISOString().slice(0, 10) + ".csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return; }
     if (d.soffsave) { const l = S.lessons.find(x => x.id === d.soffsave); if (!l || !window.OFFL) return; return guard(async () => { const n = await OFFL.save(l, P(l.priest_id).display_name); S.t.note = "Saved on this phone (" + (n / 1048576).toFixed(1) + " MB). Open it from Zema → Saved lessons, even offline."; }, "Saving…"); }
     if (d.sphr) { if (S.t.phr === d.sphr) { S.t.phr = null; if (window.WAVE) WAVE.stopAll(); } else S.t.phr = d.sphr; return drawT(); }
     if (d.sphplay != null) { const l = S.lessons.find(x => x.id === d.l), p = l && l.phrases[+d.sphplay]; if (!p || !window.WAVE) return;
