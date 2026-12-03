@@ -17,9 +17,10 @@ Work continues without waiting for these. When you're back, ask "what do I need 
 2. **Choose a contact email for the privacy page** (Me → About, privacy & help). It will be public, so a separate address
    (e.g. a new Gmail for the app) is better than your personal one. Tell me the address and I'll add it, or edit `contact`
    in config.js yourself. Until then the page shows no contact line.
-3. **Ask a priest to add words to one chant video** (feed → 🎓 Learn & Practise → ✎ Add the words). The app has none until a priest types them; nothing is filled in automatically.
-4. **Ask a teacher to check the placement test's pass mark** (3 of 4 words per unit). It is a starting guess, not validated.
-5. **Zema placement: needs a teacher's levels.** The app has no graded Zema course to place students into. If a teacher lists the stages (for example: ear and modes → Yared's signs → simple wereb → longer chants) and what a student must manage at each, I can build the test from that.
+3. **Ask a priest to check 5 Misbak words** (Zema → Known zemas → Misbak → any day → the Words card). They were matched automatically from the Ge'ez Psalter. If any are wrong, the priest taps ✎ Correct and time these words. Tell me if more than one in five is wrong and I'll tighten the matching.
+4. **Ask a priest to add words to one chant video** (feed → 🎓 Learn & Practise → ✎ Add the words). The app has none until a priest types them; nothing is filled in automatically.
+5. **Ask a teacher to check the placement test's pass mark** (3 of 4 words per unit). It is a starting guess, not validated.
+6. **Zema placement: needs a teacher's levels.** The app has no graded Zema course to place students into. If a teacher lists the stages (for example: ear and modes → Yared's signs → simple wereb → longer chants) and what a student must manage at each, I can build the test from that.
 
 ## Done
 - Update 13, 14, 15 run (3 December 2026).

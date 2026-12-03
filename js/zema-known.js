@@ -36,7 +36,7 @@ var ZKNOWN = (function(){
   }
   function todayIdx(C) { const e = ethToday(), m = MONTHS[e.month - 1], gi = C.groups.findIndex(g => g[0].startsWith(m) && /yearly/.test(g[0])), ii = gi < 0 ? -1 : C.groups[gi][1].findIndex(x => x[0].startsWith(m + " " + e.day + " ")); return gi >= 0 && ii >= 0 ? [gi, ii] : null; }
   function applyToday(C) { K.wantToday = false; const t = todayIdx(C); if (t) { K.g = t[0]; K.i = t[1]; K.ph = 0; K.res = null; save(); } }
-  function item() { const C = K.cats[K.cat]; if (!C) return null; const g = C.groups[K.g]; if (!g) return null; const it = g[1][K.i]; if (!it) return null; const url = /^https?:/.test(it[1]) ? it[1] : C.base + it[1], tx = textRow(url), tph = tx && tx.status === "published" && tx.lines.length ? tx.lines.map(l => [l.t0, l.t1]) : null; return {C, g:g[0], title:it[0], url, dur:it[2], o:it[3], ph:tph || it[4], auto:it[4], k:it[5]}; }
+  function item() { const C = K.cats[K.cat]; if (!C) return null; const g = C.groups[K.g]; if (!g) return null; const it = g[1][K.i]; if (!it) return null; const url = /^https?:/.test(it[1]) ? it[1] : C.base + it[1], tx = textRow(url), tph = tx && tx.status === "published" && tx.lines.length ? tx.lines.map(l => [l.t0, l.t1]) : null; return {C, g:g[0], title:it[0], url, dur:it[2], o:it[3], ph:tph || it[4], auto:it[4], k:it[5], rel:it[1]}; }
   // ---------- words and line timings (update-12: zema_texts), written by priests, published by a verified priest ----------
   const sb = () => window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().signedIn && GEEZ_ACCOUNT.sb;
   const TX = {};
@@ -50,13 +50,47 @@ var ZKNOWN = (function(){
     }).catch(() => {});
     return null;
   }
+  // Misbak words found in the app's Ge'ez Psalter by the title's opening words (scripts/build-misbak-words.py)
+  let PSW = null, pswLoad = false;
+  function psalter(it) {
+    if (!it || K.cat !== "misbak") return null;
+    if (!PSW) { if (!pswLoad) { pswLoad = true; getJSON("data/zema/misbak-words.json").then(j => { PSW = j; redraw(); }).catch(() => { PSW = {}; }); } return null; }
+    const m = PSW[it.rel]; return m ? {ps:m[0], v:m[1], lines:m[2]} : null;
+  }
+  // the words to sing: [{g, ph}] where ph is the recording line it belongs to (null when it can't be tied to one)
+  function words(it) {
+    const t = TX[it.url], row = t && t.row;
+    if (row && row.lines.length && (row.status === "published" || canEdit()) && row.lines.some(l => (l.g || "").trim())) return {src:"priest", row, who:t.who, lines:row.lines.map((l, i) => ({g:l.g || "", en:l.en || "", ph:i}))};
+    const p = psalter(it); if (!p) return null;
+    const tie = p.lines.length === it.ph.length;   // only tie lines to recording lines when the counts agree
+    return {src:"psalter", ps:p.ps, v:p.v, lines:p.lines.map((g, i) => ({g, en:"", ph:tie ? i : null}))};
+  }
+  // big words in the singing card: the current line when it is known, otherwise all lines
+  // singing along with the recording: scored only with headphones, because a phone's microphone otherwise hears the recording
+  function alongBox() {
+    let hp = null; try { hp = localStorage.getItem("geez-along-hp"); } catch(e) {}
+    if (K.askHp) return `<div role="group" aria-label="Headphones" style="margin:0 0 12px;padding:12px;border-radius:12px;border:2px solid var(--gold)"><b>Are you wearing headphones?</b><p class="note" style="margin:4px 0 10px">Singing along plays the line while you sing. Without headphones the microphone hears the recording as well as you, so the app can't score you fairly.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-zk="hp" data-v="1">🎧 Yes: sing along and score me</button><button class="btn ghost" data-zk="hp" data-v="0">No: just sing along</button></div></div>`;
+    if (K.alongPlay) return `<p class="note" role="status" style="margin:0 0 10px">🎧 Sing along now. No score without headphones. <button data-zk="hpreset" style="border:0;background:none;padding:0;color:var(--red);font:inherit;text-decoration:underline;cursor:pointer">I have headphones</button></p>`;
+    return hp != null ? `<p class="note" style="margin:0 0 10px">Sing along: ${hp === "1" ? "with headphones, scored" : "without headphones, not scored"} · <button data-zk="hpreset" style="border:0;background:none;padding:0;color:var(--red);font:inherit;text-decoration:underline;cursor:pointer">change</button></p>` : "";
+  }
+  function singWords(it) {
+    const W = words(it); if (!W) return "";
+    const cur = W.lines.filter(l => l.ph === K.ph), show = cur.length ? cur : W.lines;
+    return `<div style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line)"><div class="note" style="margin-bottom:4px">${cur.length ? "Words of line " + (K.ph + 1) : "Words to sing"}${W.src === "psalter" ? ` · Psalm ${W.ps}:${W.v}` : ""}</div>${show.map(l => `<div class="gz" lang="gez" style="font-size:24px;line-height:1.55;font-weight:600">${esc(l.g)}</div>${l.en ? `<div class="note">${esc(l.en)}</div>` : ""}`).join("")}</div>`;
+  }
   const me = () => (window.SOCIAL && SOCIAL.me && SOCIAL.me()) || {};
   const isAdmin = () => !!(window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().admin);
   const canEdit = () => isAdmin() || me().role === "priest", canPublish = () => isAdmin() || (me().role === "priest" && me().verified);
   function textBox(it) {
     const t = TX[it.url], row = t && t.row;
     if (K.edit && K.edit.url === it.url) return editor(it);
-    if (!row || !row.lines.length || (row.status !== "published" && !canEdit())) return canEdit() && sb() ? `<button class="btn ghost" data-zk="edittext" style="min-height:38px;margin:8px 0 0">✎ Add the words and line timings</button>` : "";
+    if (!row || !row.lines.length || (row.status !== "published" && !canEdit())) {
+      const W = words(it), add = canEdit() && sb() ? `<button class="btn ghost" data-zk="edittext" style="min-height:38px;margin:8px 0 0">✎ ${W ? "Correct and time these words" : "Add the words and line timings"}</button>` : "";
+      if (!W) return add;
+      return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><b style="flex:1">Words</b><span class="note">Psalm ${W.ps}:${W.v}, Ge'ez Psalter</span></div>
+        <div style="display:grid;gap:2px;margin-top:6px">${W.lines.map(l => `<div class="gz" lang="gez" style="font-size:20px;line-height:1.5;padding:4px 8px;border-radius:10px;background:${l.ph === K.ph ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"}">${esc(l.g)}</div>`).join("")}</div>
+        <p class="note" style="margin:6px 0 0">Found automatically in the app's Ge'ez Psalter from the title's opening words (Ge'ez psalm numbering). A Misbak is usually these three lines; singers may repeat or lengthen words.${W.lines.some(l => l.ph != null) ? "" : " The lines are not tied to the recording's lines, so none is highlighted."} Check with your priest.</p>${add}</div>`;
+    }
     return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">Words</b><span class="note">${row.status === "published" ? "✓ Reviewed by " + esc(t.who || "a priest") : "Draft, not yet reviewed"}</span></div>
       <div id="zk_lines" style="display:grid;gap:2px;margin-top:6px">${row.lines.map((l, i) => `<button data-zk="ph" data-v="${i}" id="zkl-${i}" style="text-align:left;border:0;border-radius:10px;padding:6px 8px;cursor:pointer;color:var(--ink);background:${i === K.ph ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"}"><span class="gz" style="font-size:18px;line-height:1.5">${esc(l.g || "…")}</span>${l.en ? `<br><span class="note">${esc(l.en)}</span>` : ""}</button>`).join("")}</div>
       ${row.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(row.source)}</p>` : ""}${canEdit() && (row.status !== "published" || canPublish()) ? `<button class="btn ghost" data-zk="edittext" style="min-height:36px;margin-top:6px">✎ Edit</button>` : ""}</div>`;
@@ -132,8 +166,10 @@ var ZKNOWN = (function(){
     const micOk = A().hasMic();
     if (K.exam) return h + examCard(it);
     h += `<div class="card qcard"><b style="font-size:17px">Sing line ${K.ph + 1}</b><p class="mute" style="margin:6px 0 12px">Listen first. Then sing the same line in your own key; the key is allowed for. <b>Echo</b> works like learning from a teacher: the line plays${K.rate !== 1 ? " (at " + K.rate + "×)" : ""}, then the app records you singing it back.</p>${K.echo === "playing" && A().playing("zk") ? `<div class="note" style="margin-bottom:8px">🔊 Listen… recording starts when the line ends.</div>` : ""}
+      ${singWords(it)}
+      ${alongBox()}
       ${K.rec ? `<div style="display:flex;align-items:center;gap:10px"><button class="btn red" data-zk="stop">■ Stop</button><span id="zk_live" class="note">Listening…</span></div><svg viewBox="0 0 600 120" preserveAspectRatio="none" style="width:100%;height:90px;background:var(--bg);border-radius:10px;margin-top:8px"><polyline id="zk_pl" fill="none" stroke="var(--red)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>`
-        : `<div style="display:flex;gap:8px;flex-wrap:wrap">${micOk ? `<button class="btn" data-zk="echo" ${K.busy ? "disabled" : ""} title="Plays the line, then records you straight after">🗣 Echo: hear it, sing it</button><button class="btn ghost" data-zk="drill" ${K.busy ? "disabled" : ""} title="Listen, sing, then hear the recording and yourself">🔁 Drill</button><button class="btn red" data-zk="rec" ${K.busy ? "disabled" : ""}>● Record</button><button class="btn ghost" data-zk="exam" ${K.busy ? "disabled" : ""} title="Sing lines from memory without hearing them; results at the end">📝 Test from memory</button>` : ""}<label class="btn ghost" style="cursor:pointer">Upload a recording<input type="file" accept="audio/*" data-zkfile="1" hidden></label></div>${micOk ? "" : A().micHelp()}`}
+        : `<div style="display:flex;gap:8px;flex-wrap:wrap">${micOk ? `<button class="btn" data-zk="echo" ${K.busy ? "disabled" : ""} title="Plays the line, then records you straight after">🗣 Echo: hear it, sing it</button><button class="btn ghost" data-zk="along" ${K.busy ? "disabled" : ""} title="Plays the line while you sing with it">🎧 Sing along</button><button class="btn ghost" data-zk="drill" ${K.busy ? "disabled" : ""} title="Listen, sing, then hear the recording and yourself">🔁 Drill</button><button class="btn red" data-zk="rec" ${K.busy ? "disabled" : ""}>● Record</button><button class="btn ghost" data-zk="exam" ${K.busy ? "disabled" : ""} title="Sing lines from memory without hearing them; results at the end">📝 Test from memory</button>` : ""}<label class="btn ghost" style="cursor:pointer">Upload a recording<input type="file" accept="audio/*" data-zkfile="1" hidden></label></div>${micOk ? "" : A().micHelp()}`}
       ${K.busy ? `<div style="display:flex;gap:10px;align-items:center;margin-top:10px"><span class="qspin"></span>${esc(K.busy)}</div>` : ""}${result(it)}</div>`;
     h += `<p class="note">Recordings © ethiopianorthodox.org, used for personal practice and linked to their pages; they are not copied into this app. Only melody lines measured from them are stored. Titles are as given on the site.</p>`;
     return h;
@@ -175,7 +211,7 @@ var ZKNOWN = (function(){
       ${s.length > 1 ? `<div class="note">Attempts on this line: ${s.length}. Your own ear and your teacher matter more than the app's estimate.</div>` : ""}
       ${K.blob ? `<button class="btn ghost" data-zk="keep" style="margin-top:8px" ${K.kept === K.blob ? "disabled" : ""}>${K.kept === K.blob ? "✓ Kept in My takes" : "💾 Keep this take"}</button>` : ""}
       ${rateBox(it)}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" data-zk="${K.lastMode === "echo" ? "echo" : "rec"}">Try again</button>${K.blob ? `<button class="btn ghost" data-zk="me">${A().playing("zkme") ? "■ Stop" : "▶ Hear yourself"}</button><button class="btn ghost" data-zk="cmp">${A().playing("zkcmp") || A().playing("zkme2") ? "■ Stop" : "▶ Recording, then you"}</button>` : ""}${K.ph < it.ph.length - 1 ? `<button class="btn" data-zk="next">Next line ›</button>` : ""}</div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost" data-zk="${K.lastMode === "echo" ? "echo" : K.lastMode === "along" ? "along" : "rec"}">Try again</button>${K.blob ? `<button class="btn ghost" data-zk="me">${A().playing("zkme") ? "■ Stop" : "▶ Hear yourself"}</button><button class="btn ghost" data-zk="cmp">${A().playing("zkcmp") || A().playing("zkme2") ? "■ Stop" : "▶ Recording, then you"}</button>` : ""}${K.ph < it.ph.length - 1 ? `<button class="btn" data-zk="next">Next line ›</button>` : ""}</div></div>`;
   }
   // memorisation: you rate how well you know the line; the review queue brings it back at the right time
   function rateBox(it) {
@@ -198,10 +234,11 @@ var ZKNOWN = (function(){
     redraw();
     if (K.drill) { K.drill = false; if (K.res && !K.res.err && K.blob) setTimeout(() => compareBack(it), 600); }
   }
-  async function record() {
+  async function record(along) {
     const it = item(); if (!it) return; A().stopPlay();
-    const [t0, t1] = it.ph[K.ph], secs = (t1 - t0) * 1.4 + 3, pts = [];
+    const [t0, t1] = it.ph[K.ph], [s0, s1] = seg(it), secs = along ? (s1 - s0) / (K.rate || 1) + 1.5 : (t1 - t0) * 1.4 + 3, pts = [];
     K.rec = true; K.res = null; redraw();
+    if (along) A().playSrc(it.url, "zk", s0, s1, {rate:K.rate}).catch(() => {});
     try {
       const out = await A().recordLive(secs, (t, m) => { if (m != null) pts.push([t, m]); const pl = document.getElementById("zk_pl"), nt = document.getElementById("zk_live"); if (pl && pts.length > 1) { const v = pts.map(p => p[1]), lo = Math.min(...v) - 1, hi = Math.max(...v) + 1; pl.setAttribute("points", pts.map(p => (p[0] / secs * 600).toFixed(1) + "," + (115 - (p[1] - lo) / (hi - lo) * 110).toFixed(1)).join(" ")); } if (nt) nt.textContent = (m != null ? "Hearing " + A().nName(m) : "Listening…") + " · " + Math.max(0, Math.ceil(secs - t)) + " s"; });
       K.rec = false; K.blob = out.blob || null; K.qnext = out.quality || null; K.busy = "Comparing with the recording…"; redraw(); await score(out.contour);
@@ -268,7 +305,7 @@ var ZKNOWN = (function(){
     else if (a === "prev" && it && K.ph > 0) { K.tok++; A().stopPlay(); K.ph--; K.res = null; K.ab = null; save(); redraw(); }
     else if (a === "back5") back(5);
     else if (a === "keep" && it && K.blob && window.STUDIO) { const b = K.blob; STUDIO.save({blob:b, key:hkey(it), title:it.title, line:K.ph + 1, cat:K.cat, est:K.res && !K.res.err && K.res.overall != null ? {overall:Math.round(K.res.overall), v:1} : null}).then(() => { K.kept = b; redraw(); }).catch(() => { K.msg = "Could not save on this phone (storage full or private browsing)."; redraw(); }); }
-    else if (a === "edittext" && it) { const row = (TX[it.url] || {}).row; K.edit = {url:it.url, source:row ? row.source : "", lines:(row && row.lines.length ? row.lines : it.auto.map(p => ({t0:p[0], t1:p[1], g:"", en:""}))).map(l => Object.assign({}, l))}; redraw(); }
+    else if (a === "edittext" && it) { const row = (TX[it.url] || {}).row; K.edit = {url:it.url, source:row ? row.source : "", lines:(row && row.lines.length ? row.lines : it.auto.map((p, i) => { const P = psalter(it); return {t0:p[0], t1:p[1], g:P && P.lines[i] ? P.lines[i] : "", en:""}; })).map(l => Object.assign({}, l)), source:row ? row.source : (psalter(it) ? "Psalm " + psalter(it).ps + ":" + psalter(it).v + ", Ge'ez Psalter" : "")}; redraw(); }
     else if (a === "ecancel") { K.edit = null; redraw(); }
     else if (a === "nudge" && K.edit) { const l = K.edit.lines[+d.i]; l[d.f] = Math.max(0, Math.min(300, l[d.f] + +d.v)); if (l.t1 <= l.t0 + 0.3) l[d.f === "t0" ? "t0" : "t1"] = d.f === "t0" ? l.t1 - 0.3 : l.t0 + 0.3; redraw(); }
     else if (a === "eplay" && K.edit && it) { const l = K.edit.lines[+d.i]; K.tok++; A().playSrc(it.url, "zkedit", it.o + l.t0, it.o + l.t1).catch(() => {}); }
@@ -288,6 +325,15 @@ var ZKNOWN = (function(){
     else if (a === "me" && K.blob) { if (A().playing("zkme")) A().stopPlay(); else A().playSrc(URL.createObjectURL(K.blob), "zkme").catch(() => {}); }
     else if (a === "cmp" && it && K.blob) { if (A().playing("zkcmp") || A().playing("zkme2")) { K.tok++; A().stopPlay(); } else compareBack(it); }
     else if (a === "whole" && it) { if (A().playing("zkall")) A().stopPlay(); else whole(it, POS()[it.url] || 0); }
+    else if (a === "along" && it) {
+      if (A().isLive()) return true;
+      let hp = null; try { hp = localStorage.getItem("geez-along-hp"); } catch(e) {}
+      if (hp == null) { K.askHp = true; return redraw(); }
+      K.lastMode = "along"; K.tok++;
+      if (hp === "1") record(true); else { K.alongPlay = true; const [s0, s1] = seg(it); A().playSrc(it.url, "zk", s0, s1, {rate:K.rate, onEnd:() => { K.alongPlay = false; redraw(); }}).catch(() => { K.alongPlay = false; redraw(); }); redraw(); }
+    }
+    else if (a === "hp") { try { localStorage.setItem("geez-along-hp", d.v); } catch(e) {} K.askHp = false; redraw(); return click({dataset:{zk:"along"}}); }
+    else if (a === "hpreset") { try { localStorage.removeItem("geez-along-hp"); } catch(e) {} K.askHp = true; redraw(); }
     else if (a === "rec") { K.lastMode = "rec"; K.tok++; if (!A().isLive()) record(); }
     else if (a === "stop") A().stopLive();
     return true;

@@ -45,4 +45,12 @@ t("placement questions come from the course", () => { const T = PC.PLACE._test; 
     t("quality: noisy room", () => assert.equal(ids(Q(mk(100, i => ({rms:i < 30 ? 0.03 : 0.06, clip:false, voiced:i >= 30})))), "noisy"));
   } else console.log("(zema.js needs a browser; quality checks run in the smoke test instead)");
 }
+// Misbak words come only from the app's own Ge'ez Psalter, keyed by recordings that exist
+{
+  const W = JSON.parse(fs.readFileSync("data/zema/misbak-words.json", "utf8")), M = JSON.parse(fs.readFileSync("data/zema/misbak.json", "utf8"));
+  const PS = JSON.parse(fs.readFileSync("books/geez/Ps.json", "utf8")), paths = new Set(M.groups.flatMap(g => g[1].map(it => it[1])));
+  const plain = x => x.replace(/[^\u1200-\u135F]/g, ""), chapters = new Map(PS.ch.map(([c, vs]) => [c, plain(vs.map(v => v[1]).join(""))]));
+  t("misbak words: keys are real recordings", () => assert.ok(Object.keys(W).every(k => paths.has(k))));
+  t("misbak words: 1–3 lines each, copied from the stated psalm", () => assert.ok(Object.values(W).every(([c, v, lines]) => lines.length >= 1 && lines.length <= 3 && chapters.get(c) && chapters.get(c).includes(plain(lines.join(""))))));
+}
 console.log(n + " checks passed");
