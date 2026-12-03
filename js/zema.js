@@ -4,16 +4,25 @@ var ZEMA = (function(){
   const z = {sub:"practice", voice:"mid", res:null, guess:null, busy:"", micBlocked:false, refs:[], calib:{n:0, ok:0}, quiz:null, rhythm:{stage:1, pat:0, res:null}, pendingDel:null, form:{name:"", kind:"zema", mode:"ግዕዝ"}};
   try { const c = JSON.parse(localStorage.getItem("geez-zema-calib") || "null"); if (c) z.calib = c; } catch(e) {}
   let root = null, ac = null, live = null;
+  const SILENT = "data:audio/wav;base64,UklGRvQHAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YdAHAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
+  let unlockEl = null;
   const audio = () => {
     try { if (navigator.audioSession && !live) navigator.audioSession.type = "playback"; } catch(e) {}
-    if (!ac) {
-      ac = new (window.AudioContext || window.webkitAudioContext)();
-      // iOS: playing a media element once moves audio to the media channel, so the ring/silent switch no longer mutes it
-      try { const el = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); el.play().catch(() => {}); } catch(e) {}
-    }
+    // iOS can leave a context "interrupted" (after the mic, a call or another app's audio) or closed: start a fresh one
+    if (ac && (ac.state === "closed" || ac.state === "interrupted") && !live) { try { ac.close(); } catch(e) {} ac = null; }
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    // iOS: playing a real media clip moves sound to the media channel, so the ring/silent switch doesn't mute the tones
+    try { if (!unlockEl) { unlockEl = new Audio(SILENT); unlockEl.setAttribute("playsinline", ""); } unlockEl.currentTime = 0; unlockEl.play().catch(() => {}); } catch(e) {}
+    // a one-sample buffer played inside the tap unlocks the context on older iOS
+    try { const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0); } catch(e) {}
     if (ac.state !== "running") ac.resume().catch(() => {});
+    clearTimeout(audio.t); audio.t = setTimeout(() => { if (ac && ac.state !== "running") soundHint(); }, 900);
     return ac;
   };
+  function soundHint() { if (document.getElementById("zSndHint")) return; const el = document.createElement("div"); el.id = "zSndHint"; el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:90;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:14px;font-size:15px;max-width:520px;margin:0 auto";
+    el.textContent = "No sound? Turn off silent mode (the switch or Action button on the side of the iPhone), turn the volume up, then tap Play again.";
+    document.body.appendChild(el); setTimeout(() => el.remove(), 7000); }
   const micAllowed = (() => { try { const p = document.permissionsPolicy || document.featurePolicy; return p && p.allowsFeature ? p.allowsFeature("microphone") : true; } catch(e) { return true; } })();
   const hasMic = () => micAllowed && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !z.micBlocked;
 
@@ -929,9 +938,9 @@ var ZEMA = (function(){
   }
   function vQuiz() {
     const q = z.quiz;
-    if (!q) return `<div class="card"><h3>Hear small pitch differences</h3><p class="mute">You hear two notes. Say whether the second is higher or lower. The gap shrinks when you are right and grows when you are wrong, until it finds your threshold. Zema ornaments move in small steps, so this matters.</p><button class="btn" data-z="qstart">Start 15 questions</button></div>`;
+    if (!q) return `<div class="card"><h3>Hear small pitch differences</h3><p class="mute">You hear two notes. Say whether the second is higher or lower. The gap shrinks when you are right and grows when you are wrong, until it finds your threshold. Zema ornaments move in small steps, so this matters.</p><button class="btn" data-z="qstart">Start 15 questions</button><p class="note" style="margin:8px 0 0">No sound on iPhone? Turn off silent mode and turn the volume up.</p></div>`;
     if (q.n >= 15) return `<div class="card"><h3>Your threshold: about ${Math.round(q.cents)} cents</h3><p class="mute">${q.cents <= 25 ? "Very fine pitch discrimination." : q.cents <= 60 ? "Good. Most trained singers hear 10–30 cents." : "Keep training: aim to hear a quarter of a semitone (25 cents)."} ${q.right} of 15 correct.</p><button class="btn" data-z="qstart">Try again</button></div>`;
-    return `<div class="card"><div class="note">Question ${q.n + 1} of 15 · gap ${Math.round(q.cents)} cents</div><h3>Is the second note higher or lower?</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn ghost" data-z="qplay">▶ Play</button><button class="btn" data-z="qans" data-v="1">Higher</button><button class="btn" data-z="qans" data-v="-1">Lower</button></div>${q.msg ? `<p style="font-weight:700;color:${q.last ? "var(--green)" : "var(--red)"}">${q.msg}</p>` : ""}</div>`;
+    return `<div class="card"><div class="note">Question ${q.n + 1} of 15 · gap ${Math.round(q.cents)} cents</div><h3>Is the second note higher or lower?</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn ghost" data-z="qplay">▶ Play</button><button class="btn" data-z="qans" data-v="1">Higher</button><button class="btn" data-z="qans" data-v="-1">Lower</button></div><p class="note" style="margin:8px 0 0">No sound on iPhone? Turn off silent mode and turn the volume up.</p>${q.msg ? `<p style="font-weight:700;color:${q.last ? "var(--green)" : "var(--red)"}">${q.msg}</p>` : ""}</div>`;
   }
   function vRhythm() {
     const r = z.rhythm, st = STAGES[r.stage];
