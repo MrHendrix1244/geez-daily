@@ -26,7 +26,7 @@ var WAVE = (function(){
         <button class="btn ghost" data-wva="play" data-id="${esc(id)}" style="min-height:40px">${playing ? "■ Stop" : on ? "▶ Play the part" : "▶ Play"}</button>
         <button class="chip" data-wva="loop" data-id="${esc(id)}" aria-pressed="${!!s.loop}">🔁 Repeat</button>
         <span class="seg" role="group" aria-label="Speed">${[0.5, 0.75, 1].map(r => `<button data-wva="rate" data-v="${r}" data-id="${esc(id)}" aria-pressed="${(s.rate || 1) === r}">${r === 1 ? "1×" : r + "×"}</button>`).join("")}</span>
-        ${on ? `<button class="chip" data-wva="clear" data-id="${esc(id)}">Clear the mark</button>${String(id).startsWith("les") ? "" : `<button class="chip" data-wva="keep" data-id="${esc(id)}">💾 Keep the part as a new take</button>`}` : ""}
+        ${on ? `<button class="chip" data-wva="clear" data-id="${esc(id)}">Clear the mark</button>${/^(les|off)/.test(String(id)) ? "" : `<button class="chip" data-wva="keep" data-id="${esc(id)}">💾 Keep the part as a new take</button>`}` : ""}
       </div>`}</div>`;
   }
   function paint(id) {

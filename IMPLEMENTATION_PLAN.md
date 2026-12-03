@@ -59,6 +59,7 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 | Independent test: sing lines from memory, no reference; per-line estimates at the end, weakest lines, comparison with your last test, keep takes | done |
 | Practice test | existing line practice (Echo, Drill) serves this |
 | Teacher-assigned exams with rubrics and deadlines | done (update-15) |
+| Offline lessons (save a priest's lesson, practise without internet) | done |
 | Placement test | done for Ge'ez vocabulary; Zema placement not started |
 | Validation study | not started: needs consented recordings from real teachers and students (see TESTING.md) |
 
