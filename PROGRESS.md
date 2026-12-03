@@ -32,6 +32,7 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Continue watching (`js/home.js`, key `geez-vpos`, synced, 50 most recent): feed videos over 1 minute resume where you stopped; ⋯ More → Start over; More ▾ → Continue watching. Menu, list and Start over tested; saving the position needs real YouTube and is untested here.
 - Words for chant videos (`js/vpractice.js`): priests type the words (optional English after |), give a source, and tap as each line starts while the video plays; nudge ±0.25 s; save draft or (verified priest/admin) publish. Learners see the line being sung highlighted and tap a line to loop it. Stored in zema_texts with key yt:<id> (no new SQL). Tested with a stand-in player.
 - Lesson phrases (`js/social.js`, `supabase/update-17-lesson-phrases.sql`): on a lesson, the priest opens the waveform, drags across a phrase, adds a note and saves; students tap 🔁 to loop each phrase and 🎙 Sing to record one phrase and compare it with just that part of the priest's recording (practice only, not sent). Hidden during independent tests. SQL tested locally (priest edits; student can read, not change). Screens tested with stub data. Needs update-17 run.
+- Creator pages (`js/home.js`): tap a channel or member name on a video to see all their approved videos, Follow, Play all, and Open on YouTube. Says plainly that YouTube channels' credentials are not checked.
 - `FOR_YOU.md`: what needs the owner (SQL to run, phone checks).
 
 ## In progress
