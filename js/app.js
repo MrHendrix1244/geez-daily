@@ -187,6 +187,7 @@ function vMe() {
     ${row('data-meact="history"', "🕘", "Watch history", "Videos you have watched")}
     ${row('data-go="msg"', "💬", "Messages", "Your priest, classmates, requests")}
     ${row('data-meact="feedset"', "⚙", "Feed settings", "Order, categories, low-data mode, reset recommendations")}
+    ${row('data-about=""', "ℹ", "About, privacy & help", "What is stored, who sees it, how to use the app")}
     ${window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().admin ? row('data-validate="1"', "📊", "Checking the app's feedback (admin)", "Priests' blind ratings compared with the app's chant estimates") : ""}`;
 }
 
@@ -503,6 +504,8 @@ window.addEventListener("hashchange", () => { const x = location.hash.slice(1); 
 render();
 $("msgBtn").addEventListener("click", () => go("msg"));
 window.__geezGo = t => go(t);
+// a picture that fails to load (no signal, removed video) is hidden rather than shown as a broken-image icon
+document.addEventListener("error", e => { const t = e.target; if (t && t.tagName === "IMG") t.style.visibility = "hidden"; }, true);
 window.__geezOpenTopic = id => { const t = D.theo.find(x => x.id === id); theoTab = t && t.lvl === "deep" ? "deep" : "topics"; go("theo"); setTimeout(() => { const el = document.getElementById("tp-" + id); if (el) { el.open = true; el.scrollIntoView({block:"start"}); } }, 60); };
 document.addEventListener("click", e => { if (e.target.closest("[data-goteach]")) go("teach"); });
 if (window.SOCIAL) {
