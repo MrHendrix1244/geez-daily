@@ -29,6 +29,7 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Shared playlists (`supabase/update-16-playlists.sql`): a priest shares a playlist with their classes or students, with a note; students see it under Playlists → From your priest. Database rules tested locally (only own students/classes; students can't edit; strangers see nothing). Screens tested with stub data. Needs update-16 run in Supabase.
 - Ge'ez placement test (`js/placement.js`): binary search over the 18 units, 4 course words per unit tried, pass = 3/4; suggests a start unit and can mark earlier units complete. Uses only course vocabulary. Unit tests check that a learner who knows units 1..k is placed at k for every k, in at most 5 rounds. Pass mark not validated with a teacher.
 - Recording check (`js/zema.js` quality()): every live recording is checked for clipping (≥99% full scale in >2% of frames), low level, room noise (<12 dB between singing and pauses, measured only on frames without pitched voice) and little pitched voice. Shows a notice and marks the Known zemas estimate as less reliable. 5 unit tests. Thresholds are common rules of thumb, not tuned on real users.
+- Continue watching (`js/home.js`, key `geez-vpos`, synced, 50 most recent): feed videos over 1 minute resume where you stopped; ⋯ More → Start over; More ▾ → Continue watching. Menu, list and Start over tested; saving the position needs real YouTube and is untested here.
 - `FOR_YOU.md`: what needs the owner (SQL to run, phone checks).
 
 ## In progress

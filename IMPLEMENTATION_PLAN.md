@@ -31,7 +31,7 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 | Captions / lyrics / translations per video | not started (needs a video metadata table and editors) |
 | Creator profiles with credentials | partial (profiles exist; verified priests only; no creator pages for YouTube channels) |
 | Admin video dashboard: add links, upload, categories, approve, block channels | existed (Review sheet); scheduling and featuring not started |
-| Continue watching | not possible with YouTube embeds without storing positions per video; not started |
+| Continue watching | done: positions saved every 5 s for videos over 1 min (YouTube player API), resume, Start over, Continue watching list |
 
 ## Phase 2: Zema learning studio
 | Item | State |

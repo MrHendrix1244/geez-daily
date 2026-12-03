@@ -14,6 +14,11 @@ var HOME = (function(){
   const likes = (() => { try { return JSON.parse(localStorage.getItem("geez-likes") || "{}"); } catch(e) { return {}; } })();
   const store = k => { try { return JSON.parse(localStorage.getItem(k) || "{}"); } catch(e) { return {}; } };
   const saved = store("geez-saved"), likedMeta = store("geez-liked-meta"), follows = store("geez-follows"), notint = store("geez-notint");
+  // where you stopped in longer videos (over 1 minute), so they resume; kept for the 50 most recent
+  const vpos = store("geez-vpos");
+  const fmtT = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+  function savePos(yt, t, d) { if (!yt || !(d > 60)) return; if (t < 10 || t > d - 15) { if (vpos[yt]) { delete vpos[yt]; put("geez-vpos", vpos); } return; }
+    vpos[yt] = {t:Math.round(t), d:Math.round(d), at:Date.now()}; const ks = Object.keys(vpos).sort((a, b) => vpos[b].at - vpos[a].at); ks.slice(50).forEach(k => delete vpos[k]); put("geez-vpos", vpos); }
   const lists = store("geez-playlists"); // {id: {name, items:[snap + id], at}} or {del:true, at}; sync keeps the newer copy of each whole
   const liveLists = () => Object.entries(lists).filter(([, x]) => x && !x.del && x.name).sort((a, b) => b[1].at - a[1].at);
   const saveLists = () => put("geez-playlists", lists);
@@ -32,7 +37,7 @@ var HOME = (function(){
   const amPriest = () => !!(window.SOCIAL && SOCIAL.ready() && SOCIAL.isPriest());
   const creator = v => v && (v.channelId ? "yt:" + v.channelId : v.byId ? "u:" + v.byId : "");
   const put = (k, o) => { try { localStorage.setItem(k, JSON.stringify(o)); } catch(e) {} if (window.SYNC) SYNC.soon(); };
-  function reloadStores() { [[likes, "geez-likes"], [saved, "geez-saved"], [likedMeta, "geez-liked-meta"], [follows, "geez-follows"], [notint, "geez-notint"], [lists, "geez-playlists"]].forEach(([o, k]) => { Object.keys(o).forEach(x => delete o[x]); Object.assign(o, store(k)); }); }
+  function reloadStores() { [[likes, "geez-likes"], [saved, "geez-saved"], [likedMeta, "geez-liked-meta"], [follows, "geez-follows"], [notint, "geez-notint"], [lists, "geez-playlists"], [vpos, "geez-vpos"]].forEach(([o, k]) => { Object.keys(o).forEach(x => delete o[x]); Object.assign(o, store(k)); }); }
   function snap(v) { const c = v.card; return c ? {at:Date.now(), kind:c.kind, label:c.label, title:c.head || c.cite || c.label, g:c.geez || c.g || "", text:String(c.text || "").slice(0, 160)} : {at:Date.now(), kind:"video", title:v.title, yt:v.yt || "", by:v.channel || v.by || "", cat:v.cat || "", ch:creator(v)}; }
   function setLike(id, on) { const v = findV(id); if (on) { likes[id] = true; if (v) likedMeta[id] = snap(v); } else { delete likes[id]; delete likedMeta[id]; } put("geez-likes", likes); put("geez-liked-meta", likedMeta);
     root && root.querySelectorAll(`[data-hlike="${CSS.escape(id)}"]`).forEach(b => { b.setAttribute("aria-pressed", on); const sp = b.querySelector("span"); sp.textContent = on ? "♥" : "♡"; sp.style.color = on ? "#ff3b5c" : "#fff"; if (on) { sp.classList.remove("tt-pop"); void sp.offsetWidth; sp.classList.add("tt-pop"); } }); }
@@ -308,7 +313,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     const head = t => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><h3 style="margin:0;flex:1">${t}</h3><button class="btn ghost" data-hpanel="" style="min-height:38px">Done</button></div>`;
     let h = "";
     if (H.panel === "more") h = head("Browse") + `<div style="display:flex;flex-wrap:wrap;gap:8px">${CATS.filter(c => !TOP.some(t => t[0] === c[0])).map(c => `<button class="chip" data-hcat="${c[0]}" style="min-height:40px">${c[1]}</button>`).join("")}</div>
-      <div style="display:grid;gap:8px;margin-top:14px"><button class="btn ghost wide" data-explore="1">⌕ Search videos</button><button class="btn ghost wide" data-hpanel="saved">🔖 Saved</button><button class="btn ghost wide" data-hpanel="lists">▶ Playlists</button><button class="btn ghost wide" data-hpanel="history">🕘 Watch history</button><button class="btn ghost wide" data-hpanel="feedset">⚙ Feed settings</button>${acct().admin || canAdd() ? `<button class="btn ghost wide" data-hpanel="add">＋ Add a video</button>` : `<button class="btn ghost wide" data-hpanel="add">＋ Suggest a video</button>`}</div>`;
+      <div style="display:grid;gap:8px;margin-top:14px"><button class="btn ghost wide" data-explore="1">⌕ Search videos</button><button class="btn ghost wide" data-hpanel="saved">🔖 Saved</button><button class="btn ghost wide" data-hpanel="lists">▶ Playlists</button>${Object.keys(vpos).length ? `<button class="btn ghost wide" data-hpanel="cont">⏯ Continue watching</button>` : ""}<button class="btn ghost wide" data-hpanel="history">🕘 Watch history</button><button class="btn ghost wide" data-hpanel="feedset">⚙ Feed settings</button>${acct().admin || canAdd() ? `<button class="btn ghost wide" data-hpanel="add">＋ Add a video</button>` : `<button class="btn ghost wide" data-hpanel="add">＋ Suggest a video</button>`}</div>`;
     else if (H.panel === "saved") h = head("Saved") + listRows(Object.entries(saved).filter(([, x]) => x.kind === "video").sort((a, b) => b[1].at - a[1].at), "Nothing saved yet. Tap ☆ Save on a video.");
     else if (H.panel === "history") { const ids = Object.keys(seen).sort((a, b) => seen[b] - seen[a]).slice(0, 80), rows = ids.map(id => { const v = findV(id); return v && !v.card ? [id, Object.assign(snap(v), {at:seen[id]})] : null; }).filter(Boolean);
       h = head("Watch history") + `<p class="note" style="margin:0 0 6px">Kept only on this phone.</p>` + listRows(rows, "No history yet.") + (rows.length ? `<button class="btn ghost wide" data-h="clearhist" style="margin-top:10px">Clear watch history</button>` : ""); }
@@ -320,6 +325,8 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
       <b style="display:block;margin-top:12px">Show these categories</b><div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0">${CATS.slice(2).map(c => `<label class="chip" style="min-height:40px;gap:6px"><input type="checkbox" data-hshow="${c[0]}" ${(prefs.hide || []).includes(c[0]) ? "" : "checked"}> ${c[1]}</label>`).join("")}</div>
       <button class="btn ghost wide" data-h="resetrec" style="margin-top:12px">Reset recommendations</button><p class="note">Clears likes-based ordering, follows, Not interested and watch history on this phone. Saved videos stay.</p>`;
     else if (H.panel === "lists") h = head("Playlists") + listsPanel();
+    else if (H.panel === "cont") { const rows = Object.entries(vpos).sort((a, b) => b[1].at - a[1].at).map(([yt, p]) => { const v = pool().find(x => x.yt === yt); return v ? [v.id, Object.assign(snap(v), {at:p.at, title:v.title + " · stopped at " + fmtT(p.t) + " of " + fmtT(p.d)})] : null; }).filter(Boolean);
+      h = head("Continue watching") + `<p class="note" style="margin:0 0 6px">Videos over a minute that you stopped part-way. Kept on this phone and in your account.</p>` + listRows(rows, "Nothing to continue."); }
     else if (H.panel === "pladd") h = head("Add to playlist") + plAddPanel();
     else if (H.panel === "pledit") h = head("Edit playlist") + plEditPanel();
     else if (H.panel === "add") return addSheetFor();
@@ -364,6 +371,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
       ${CHANT.includes(v.cat) && v.yt ? row(`data-hlearn="${esc(v.id)}"`, "🎓 Learn &amp; Practise", "Loop parts, slow it down, record yourself") : ""}
       ${k ? row(`data-hfollow="${esc(v.id)}"`, fol ? "✓ Following · tap to unfollow" : "＋ Follow " + esc(v.channel || v.by || "this creator"), fol ? "" : "Their videos appear in the Following tab") : ""}
       ${v.card ? "" : row(`data-hpladd="${esc(v.id)}"`, "▶ Add to playlist", liveLists().filter(([, x]) => x.items.some(i => i.id === v.id)).map(([, x]) => "In " + esc(x.name)).join(", ") || "Group videos to watch or practise in order")}
+      ${v.yt && vpos[v.yt] ? row(`data-hrestart="${esc(v.id)}"`, "⟲ Start over", "You stopped at " + fmtT(vpos[v.yt].t) + " of " + fmtT(vpos[v.yt].d)) : ""}
       ${row(`data-hnotint="${esc(v.id)}"`, "Not interested", "Hide this video on this phone and show fewer from this creator")}
       ${row(`data-hreport="${esc(v.id)}"`, "Report", "Not Ethiopian Orthodox, inappropriate, or wrongly labelled", "var(--red)")}
       <details style="margin-top:10px"><summary class="note" style="cursor:pointer">Why am I seeing this?</summary><p class="note" style="margin:6px 0 0">${prefs.order === "new" ? "Your feed is set to newest first." : prefs.order === "shuffle" ? "Your feed is set to shuffle; nothing personal is used." : why.length ? "Shown earlier because " + esc(why.join("; ")) + ". " : "No personal reason: it is part of the shuffle of approved EOTC videos. "}Videos you haven't seen come before ones you have. Change this in More ▾ → Feed settings.</p></details>
@@ -425,7 +433,7 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
       playerVars:{playsinline:1, controls:0, rel:0, modestbranding:1, iv_load_policy:3, fs:0, disablekb:1, mute:1},
       events:{
         onReady:() => { playerReady = true; settle(); },
-        onStateChange:ev => { if (ev.data === 0) { try { player.seekTo(0, true); player.playVideo(); } catch(e) {} } }, // loop, like other short-video apps
+        onStateChange:ev => { if (ev.data === 0 && ytCur && vpos[ytCur]) { delete vpos[ytCur]; put("geez-vpos", vpos); } if (ev.data === 0) { try { player.seekTo(0, true); player.playVideo(); } catch(e) {} } }, // loop, like other short-video apps
         onError:() => { if (ytCur) { const v = H.order && pool().find(x => x.yt === ytCur); if (v) { broken[v.id] = 1; try { localStorage.setItem("geez-broken-videos", JSON.stringify(broken)); } catch(e) {} } } next(); }}});
   }
   function next() { const f = document.getElementById("ttFeed"); if (f) f.scrollBy({top:f.clientHeight, behavior:"smooth"}); }
@@ -440,7 +448,8 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
       if (!YT_OK) { loadYT().then(ok => { if (ok) { ensurePlayer(); settle(); } }); return; }
       ensurePlayer(); if (!playerReady) return;
       try {
-        if (ytCur !== v.yt) { ytCur = v.yt; player.loadVideoById({videoId:v.yt, startSeconds:0}); } else player.playVideo();
+        if (ytCur !== v.yt) { ytCur = v.yt; const ps = vpos[v.yt], from = ps && !H.fromStart ? Math.max(0, ps.t - 2) : 0; H.fromStart = false; player.loadVideoById({videoId:v.yt, startSeconds:from}); if (from) flash("Resuming at " + fmtT(from) + " · ⋯ More → Start over"); } else player.playVideo();
+        clearInterval(settle.pos); settle.pos = setInterval(() => { try { if (!pbox || !pbox.classList.contains("on") || player.getPlayerState() !== 1) return; savePos(ytCur, player.getCurrentTime(), player.getDuration()); } catch(e) {} }, 5000);
         if (H.sound) player.unMute(); else player.mute();
       } catch(e) {}
       pbox.classList.add("on");
@@ -482,8 +491,9 @@ ${CHANT.includes(v.cat) && v.yt ? `<button class="tt-learn" data-hlearn="${esc(v
     if (sl && !e.target.closest("button:not([data-tap]),a,iframe")) { const now = Date.now(), id = sl.dataset.vid;
       if (now - lastTap.t < 330 && lastTap.id === id) { lastTap.t = 0; const r = sl.getBoundingClientRect(); burst(e.clientX - r.left, e.clientY - r.top, sl); if (!likes[id]) setLike(id, true); return; }
       lastTap = {t:now, id}; }
-    const t = e.target.closest("[data-hpladd],[data-hpltog],[data-hpl],[data-hplmv],[data-hplrm],[data-hlearn],[data-hfollow],[data-hnotint],[data-hreport],[data-hpanel],[data-hpin],[data-hord],[data-hsave],[data-hcmt],[data-hmore],[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap],[data-happrove],[data-hprev],[data-hok],[data-hno]"); if (!t) return;
+    const t = e.target.closest("[data-hrestart],[data-hpladd],[data-hpltog],[data-hpl],[data-hplmv],[data-hplrm],[data-hlearn],[data-hfollow],[data-hnotint],[data-hreport],[data-hpanel],[data-hpin],[data-hord],[data-hsave],[data-hcmt],[data-hmore],[data-hcat],[data-hplay],[data-h],[data-hlike],[data-hshare],[data-hsound],[data-hmenu],[data-hhide],[data-hblock],[data-tap],[data-happrove],[data-hprev],[data-hok],[data-hno]"); if (!t) return;
     const d = t.dataset;
+    if (d.hrestart) { const v = findV(d.hrestart); H.menu = null; if (v && v.yt) { delete vpos[v.yt]; put("geez-vpos", vpos); if (ytCur === v.yt && player && playerReady) { try { player.seekTo(0, true); player.playVideo(); } catch(err) {} } else { H.fromStart = true; } } draw(); settle(); return; }
     if (d.hpladd) { H.menu = null; H.plv = d.hpladd; H.panel = "pladd"; pausePlayer(); return draw(); }
     if (plAct(d)) return;
     if (d.hlearn != null) { const v = findV(d.hlearn); H.menu = null; pausePlayer(); draw(); if (v && window.VPRACTICE) VPRACTICE.open(v); return; }
