@@ -11,6 +11,7 @@ Work continues without waiting for these. When you're back, ask "what do I need 
    - Known zemas: drag across the melody line to mark a part.
    - Feed → ⋯ More → Add to playlist; More ▾ → Playlists → Play.
    - Learn (Ge'ez course) → "Already know some Ge'ez?" placement test.
+   - Sing very close and loud, then normally, in Known zemas: the "Recording check" notice should appear only for the first.
 3. **Ask a teacher to check the placement test's pass mark** (3 of 4 words per unit). It is a starting guess, not validated.
 
 ## Done

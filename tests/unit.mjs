@@ -33,4 +33,16 @@ const PC = {document:{addEventListener(){}}, localStorage:{getItem:() => null, s
 t("placement finds the last known unit", () => { const T = PC.PLACE._test, N = PC.D.units.length;
   for (let k = -1; k < N; k++) { const P = T.start(); let guard = 0; while (!P.done && guard++ < 100) { const q = P.qs[P.i]; T.answer(P.unit <= k ? q.opts.indexOf(q.ok) : -1); T.advance(); } assert.equal(P.best, k, "k=" + k); assert.ok(P.log.length <= Math.ceil(Math.log2(N + 1)), "rounds " + P.log.length); } });
 t("placement questions come from the course", () => { const T = PC.PLACE._test; PC.D.units.forEach((u, ui) => T.questions(ui).forEach(q => { assert.ok(u.items.some(x => x[0] === q.g && x[1] === q.ok)); assert.equal(new Set(q.opts).size, q.opts.length); assert.ok(q.opts.includes(q.ok)); })); });
+// Recording quality (zema.js): clipping, quiet, noisy, clean
+{ const ZC = {window:{}, document:{addEventListener(){}, getElementById:() => null}, navigator:{}, localStorage:{getItem:() => null, setItem(){}}, setTimeout, location:{hash:""}};
+  ZC.window = ZC; let Q = null; try { load("js/zema.js", ZC); Q = ZC.ZEMA && ZC.ZEMA._api.quality; } catch(e) {}
+  if (Q) {
+    const mk = (n, f) => [...Array(n)].map((_, i) => f(i)), ids = r => r.issues.map(x => x[0]).sort().join(",");
+    t("quality: clean singing passes", () => assert.equal(ids(Q(mk(100, i => ({rms:i < 20 ? 0.001 : 0.1, clip:false, voiced:i >= 20})))), ""));
+    t("quality: clipping is caught", () => assert.equal(ids(Q(mk(100, i => ({rms:0.3, clip:i % 10 === 0, voiced:true})))), "loud"));
+    t("quality: continuous singing is not called noisy", () => assert.equal(ids(Q(mk(100, () => ({rms:0.1, clip:false, voiced:true})))), ""));
+    t("quality: too quiet", () => assert.equal(ids(Q(mk(100, () => ({rms:0.004, clip:false, voiced:true})))), "quiet"));
+    t("quality: noisy room", () => assert.equal(ids(Q(mk(100, i => ({rms:i < 30 ? 0.03 : 0.06, clip:false, voiced:i >= 30})))), "noisy"));
+  } else console.log("(zema.js needs a browser; quality checks run in the smoke test instead)");
+}
 console.log(n + " checks passed");

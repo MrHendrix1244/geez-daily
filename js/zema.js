@@ -74,6 +74,28 @@ var ZEMA = (function(){
     return await new Promise((res, rej) => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
   }
 
+  // ---------- recording quality ----------
+  // Per-frame level stats gathered while recording. Thresholds are common audio rules of thumb, not tuned on this
+  // app's users: samples at or above 99% of full scale count as clipped; the noise floor is the 10th-percentile frame
+  // level of frames with no pitched voice (median) and the singing level the 90th percentile of voiced frames; a gap under 12 dB between them means the room noise is close to the voice.
+  function quality(fr) { // fr: [{rms, clip, voiced}]
+    const n = fr.length; if (n < 10) return {issues:[]};
+    const pct = (a, p) => { a = a.slice().sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0; };
+    const un = fr.filter(f => !f.voiced).map(f => f.rms), vo = fr.filter(f => f.voiced).map(f => f.rms);
+    const sing = pct(vo.length ? vo : fr.map(f => f.rms), 0.9), noise = un.length >= 5 ? pct(un, 0.5) : null, snr = noise == null ? null : 20 * Math.log10((sing + 1e-6) / (noise + 1e-6)), clip = fr.filter(f => f.clip).length / n, voiced = fr.filter(f => f.voiced).length / n;
+    const issues = [];
+    if (clip > 0.02) issues.push(["loud", "Too loud: the sound distorted in " + Math.round(clip * 100) + "% of the recording. Hold the phone about 30 cm away or sing a little softer."]);
+    if (sing < 0.01) issues.push(["quiet", "Very quiet: bring the phone closer (about 30 cm) or sing louder."]);
+    else if (snr != null && snr < 12 && noise > 0.003) issues.push(["noisy", "Background noise is close to your voice (" + Math.round(snr) + " dB apart). A quieter room makes the comparison more reliable."]);
+    if (voiced < 0.15 && sing >= 0.01) issues.push(["unclear", "Little clear singing was heard. Sing a held vowel close to the phone."]);
+    return {issues, snr:snr == null ? null : Math.round(snr), clip:Math.round(clip * 1000) / 10, voiced:Math.round(voiced * 100), level:Math.round(sing * 1000) / 1000};
+  }
+  let lastQ = null;
+  const qualityHTML = q => q && q.issues && q.issues.length ? `<div class="card" role="status" style="border-left:4px solid var(--gold);margin:8px 0"><b>Recording check</b>${q.issues.map(i => `<p style="margin:4px 0 0">${esc(i[1])}</p>`).join("")}<p class="note" style="margin:4px 0 0">The estimate below is less reliable for this take.</p></div>` : "";
+  function qualityToast(q) { if (!q || !q.issues.length) return; const old = document.getElementById("zQHint"); if (old) old.remove(); const el = document.createElement("div"); el.id = "zQHint"; el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:90;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:14px;font-size:15px;max-width:520px;margin:0 auto";
+    el.textContent = "Recording check: " + q.issues.map(i => i[1]).join(" "); el.addEventListener("click", () => el.remove()); document.body.appendChild(el); setTimeout(() => el.remove(), 9000); }
+
   // ---------- live mic ----------
   async function recordLive(seconds, onFrame) {
     const A = audio();
@@ -85,7 +107,7 @@ var ZEMA = (function(){
     catch(e) { if (e && e.name === "OverconstrainedError") { try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch(e2) { restore(); throw e2; } } else { restore(); throw e; } }
     if (A.state !== "running") { try { await A.resume(); } catch(e) {} }
         const src = A.createMediaStreamSource(stream), an = A.createAnalyser(); an.fftSize = 2048; src.connect(an);
-    const buf = new Float32Array(an.fftSize), out = [], t0 = A.currentTime;
+    const buf = new Float32Array(an.fftSize), out = [], fr = [], t0 = A.currentTime;
     let rec = null, chunks = [];
     try { rec = new MediaRecorder(stream); rec.ondataavailable = e => chunks.push(e.data); rec.start(); } catch(e) { rec = null; }
     return new Promise(resolve => {
@@ -93,9 +115,11 @@ var ZEMA = (function(){
       const tick = () => {
         an.getFloatTimeDomainData(buf); const t = A.currentTime - t0;
         const f = yin(down2(buf), A.sampleRate / 2); const m = f > 60 && f < 1100 ? midi(f) : null; out.push([t, m]); onFrame && onFrame(t, m);
+        { let ss = 0, cl = false; for (let k = 0; k < buf.length; k++) { const v = buf[k]; ss += v * v; if (v >= 0.99 || v <= -0.99) cl = true; } fr.push({rms:Math.sqrt(ss / buf.length), clip:cl, voiced:m != null}); }
         if (t < seconds && !live.stop) requestAnimationFrame(tick);
         else { stream.getTracks().forEach(tr => tr.stop()); live = null; restore();
-          const done = () => resolve({contour:trim(smooth(out)), blob:chunks.length ? new Blob(chunks, {type:chunks[0].type}) : null});
+          lastQ = quality(fr); qualityToast(lastQ);
+          const done = () => resolve({contour:trim(smooth(out)), blob:chunks.length ? new Blob(chunks, {type:chunks[0].type}) : null, quality:lastQ});
           if (rec && rec.state !== "inactive") { rec.onstop = done; rec.stop(); } else done(); }
       };
       tick();
@@ -1113,6 +1137,6 @@ var ZEMA = (function(){
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
     _test: {yin, midi, compare, synthContour, EX, BASE},
-    _api: {curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
+    _api: {quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

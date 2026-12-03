@@ -54,7 +54,7 @@ Checkpoint of the last approved state: branch `checkpoint-before-v2`.
 | Teacher ratings for validation: priests rate received takes blind (long-press a voice message → ⭐ Rate) | done (update-13/14) |
 | Students may share the app's estimate for a sent take (separate opt-in box, numbers only) | done (update-14) |
 | Admin screen: priest–priest agreement, app–priest rank correlation, CSV export | done (Me → Checking the app's feedback) |
-| Signal-quality gate (too quiet/clipped/noisy → re-record) | partial (silence/too short checks exist); clipping and noise not started |
+| Signal-quality gate (too quiet/clipped/noisy → re-record) | done: clipping, quiet, room noise, little pitched voice; thresholds are rules of thumb, not tuned |
 | Multiple references per chant | partial (Mergeta library compares against several singers) |
 | Independent test: sing lines from memory, no reference; per-line estimates at the end, weakest lines, comparison with your last test, keep takes | done |
 | Practice test | existing line practice (Echo, Drill) serves this |

@@ -171,7 +171,7 @@ var ZKNOWN = (function(){
     const r = K.res; if (!r || r.zkey !== hkey(it)) return "";
     if (r.err) return `<div class="card" style="background:var(--bad);margin:12px 0 0">${esc(r.err)}</div>${K.blob ? `<button class="btn ghost" data-zk="me" style="margin-top:8px">${A().playing("zkme") ? "■ Stop" : "▶ Hear what was recorded"}</button>` : ""}`;
     const s = (hist()[hkey(it)] || []).slice(-8), prev = s.length > 1 ? Math.max(...s.slice(0, -1).map(x => x.s)) : null;
-    return `${A().observe(r, {who:"the recording", prev, part:i => r.qt ? `data-zk="part" data-a="${(r.lead || 0) + r.qt[i][0]}" data-b="${(r.lead || 0) + r.qt[i][1]}"` : ""})}
+    return `${A().qualityHTML ? A().qualityHTML(r.q) : ""}${A().observe(r, {who:"the recording", prev, part:i => r.qt ? `data-zk="part" data-a="${(r.lead || 0) + r.qt[i][0]}" data-b="${(r.lead || 0) + r.qt[i][1]}"` : ""})}
       ${s.length > 1 ? `<div class="note">Attempts on this line: ${s.length}. Your own ear and your teacher matter more than the app's estimate.</div>` : ""}
       ${K.blob ? `<button class="btn ghost" data-zk="keep" style="margin-top:8px" ${K.kept === K.blob ? "disabled" : ""}>${K.kept === K.blob ? "✓ Kept in My takes" : "💾 Keep this take"}</button>` : ""}
       ${rateBox(it)}
@@ -191,7 +191,7 @@ var ZKNOWN = (function(){
       const fv = octFix(att.map(p => p[1] == null ? -1 : Math.round(p[1] * 10))); att = att.map((p, k) => [p[0], fv[k] < 0 ? null : fv[k] / 10]);
       const ref = await phraseRef(it, K.ph), r = A().detailed(ref, att); r.zkey = key;
       if (!r.err) { const H = hist(); (H[key] = H[key] || []).push({t:Date.now(), s:r.overall}); H[key] = H[key].slice(-30); try { localStorage.setItem("geez-known-hist", JSON.stringify(H)); const TT = JSON.parse(localStorage.getItem("geez-known-titles") || "{}"); TT[key] = {t:it.title, l:K.ph + 1, c:K.cat, g:K.g, i:K.i}; localStorage.setItem("geez-known-titles", JSON.stringify(TT)); } catch(e) {} if (window.award) try { const prior = H[key].slice(0, -1).map(x => x.s), best = prior.length ? Math.max(...prior) : null; award(best == null ? 3 : r.overall >= best + 4 ? 6 : 1); } catch(e) {} }
-      K.res = r;
+      if (K.qnext) { r.q = K.qnext; K.qnext = null; } K.res = r;
     } catch(e) { K.res = {zkey:key, err:"Could not load this chant's melody (" + ((e && e.message) || "error") + ")."}; }
     K.busy = "";
     if (K.exam && K.exam.lines && K.exam.i < K.exam.lines.length) { const E = K.exam; E.res[E.i] = K.res; E.blobs[E.i] = K.blob; K.res = null; E.i++; if (E.i >= E.lines.length) examSaved(); else K.ph = E.lines[E.i]; }
@@ -204,7 +204,7 @@ var ZKNOWN = (function(){
     K.rec = true; K.res = null; redraw();
     try {
       const out = await A().recordLive(secs, (t, m) => { if (m != null) pts.push([t, m]); const pl = document.getElementById("zk_pl"), nt = document.getElementById("zk_live"); if (pl && pts.length > 1) { const v = pts.map(p => p[1]), lo = Math.min(...v) - 1, hi = Math.max(...v) + 1; pl.setAttribute("points", pts.map(p => (p[0] / secs * 600).toFixed(1) + "," + (115 - (p[1] - lo) / (hi - lo) * 110).toFixed(1)).join(" ")); } if (nt) nt.textContent = (m != null ? "Hearing " + A().nName(m) : "Listening…") + " · " + Math.max(0, Math.ceil(secs - t)) + " s"; });
-      K.rec = false; K.blob = out.blob || null; K.busy = "Comparing with the recording…"; redraw(); await score(out.contour);
+      K.rec = false; K.blob = out.blob || null; K.qnext = out.quality || null; K.busy = "Comparing with the recording…"; redraw(); await score(out.contour);
     } catch(e) { K.rec = false; A().micFail(e); K.busy = ""; redraw(); }
   }
   const abOn = it => !!(K.ab && K.ab.key === hkey(it) && K.ab.b > K.ab.a);
