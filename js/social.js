@@ -415,6 +415,7 @@ var SOCIAL = (function(){
     const l = S.lessons.find(x => x.id === a.lesson_id) || {}, f = S.t.fb || (S.t.fb = {}), on = S.t.rec === "feedback";
     return `<button class="btn ghost" data-sclose="1" style="min-height:40px">‹ Back</button><h2>${esc(P(a.student_id).display_name)} · ${esc(l.title || "")}</h2>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-splay="${esc(a.audio_url)}">▶ Student</button><button class="btn ghost" data-splay="${esc(l.audio_url || "")}">▶ Your recording</button></div>
+      ${a.score && a.score.phrases ? `<p class="note" style="margin:4px 0 0">Phrase practice before sending: ${Object.entries(a.score.phrases).map(([k, v]) => "phrase " + (+k + 1) + " best " + v.best + " (" + v.n + "×)").join(" · ")}</p>` : ""}
       ${a.score ? `<p class="note">App: match ${a.score.match}% · tone ${a.score.melody} · rhythm ${a.score.rhythm} · ornaments ${a.score.orn} · pitch ${a.score.key}${a.score.words ? " · words: " + esc(a.score.words) : ""}</p>` : ""}${a.note ? `<p class="mute">“${esc(a.note)}”</p>` : ""}
       ${attemptCard(a, false).replace('<b>Your try</b>', '<b>Earlier feedback</b>')}
       <div class="card"><h3 style="margin-top:0">Your feedback</h3>
@@ -537,7 +538,7 @@ var SOCIAL = (function(){
       }, "Sending lesson…"); }
     if (d.s === "attemptrec") { S.t.res = null; return record("attempt", async f => { S.t.file = f; const l = S.lessons.find(x => x.id === S.t.lesson); await guard(async () => { const url = await window.__mediaUrl(l.audio_url); S.t.res = await E().compareFiles(url, f, l.body); }, "Comparing with the priest…"); }); }
     if (d.s === "playmine" && S.t.file) return new Audio(URL.createObjectURL(S.t.file)).play().catch(() => {});
-    if (d.s === "sendattempt") { const inp = document.getElementById("s_anote"), note = inp ? inp.value.trim() : ""; return guard(async () => { const {error} = await S.sb.from("attempts").insert({lesson_id:S.t.lesson, audio_url:await up(S.t.file), score:E().summary(S.t.res), note:note.slice(0, 500)}); if (error) throw error; S.t.res = null; S.t.file = null; await load(); }, "Sending…"); }
+    if (d.s === "sendattempt") { const inp = document.getElementById("s_anote"), note = inp ? inp.value.trim() : ""; return guard(async () => { const {error} = await S.sb.from("attempts").insert({lesson_id:S.t.lesson, audio_url:await up(S.t.file), score:Object.assign(E().summary(S.t.res), (() => { const x = (lphr()[S.t.lesson] || {}).ph; return x && Object.keys(x).length ? {phrases:Object.fromEntries(Object.entries(x).slice(0, 60).map(([k, v]) => [k, {best:v.best, n:v.n}]))} : {}; })()), note:note.slice(0, 500)}); if (error) throw error; S.t.res = null; S.t.file = null; await load(); }, "Sending…"); }
     if (d.s === "fbrec") return record("feedback", f => { S.t.fb.file = f; drawT(); });
     if (d.s === "checkfb" && S.t.fb.file) return new Audio(URL.createObjectURL(S.t.fb.file)).play().catch(() => {});
     if (d.sstar) { S.t.fb.stars = +d.sstar; return drawT(); }

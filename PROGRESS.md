@@ -36,6 +36,7 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 - Featured videos (`js/home.js`): the admin taps ⋯ More on a video → feature for 1, 3 or 7 days. It shows first in For you, with a ⭐ Featured label, until each person has seen it. Stored in the admin-only config document (no new SQL).
 - Coach plan includes the soonest-due untried lesson from your priest (10 minutes or more), opening it directly.
 - Lesson phrase progress: each student's best estimate per phrase is kept (`geez-lphr`, synced) and shown on the phrase; the coach suggests the weakest or unsung phrases (skipping independent tests).
+- A sent try carries the student's phrase practice record (best and count per phrase); the priest sees it on the try.
 - Featured videos can start on a chosen date.
 - `supabase/update-18-texts-guard.sql`: only verified priests or the admin can edit published chant words (tested locally).
 - `FOR_YOU.md`: what needs the owner (SQL to run, phone checks).
