@@ -104,16 +104,40 @@ var ZEMA = (function(){
 
   // ---------- synth ----------
   const BASE = {low:45, mid:50, high:57}; // A2, D3, A3
+  // Tones are drawn sample by sample here and played as an ordinary WAV clip through one <audio> element.
+  // iPhones mute or stall Web Audio (silent switch, after using the mic), but play media clips reliably,
+  // the same way the Known zemas recordings play.
+  const SR = 22050, hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  let toneEl = null, toneUrl = null;
+  function wavUrl(f) {
+    const n = f.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b), w = (o, t) => { for (let k = 0; k < t.length; k++) v.setUint8(o + k, t.charCodeAt(k)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, SR, true); v.setUint32(28, SR * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+    for (let k = 0; k < n; k++) v.setInt16(44 + k * 2, Math.max(-1, Math.min(1, f[k])) * 32767, true);
+    return URL.createObjectURL(new Blob([b], {type:"audio/wav"}));
+  }
+  function playClip(f) {
+    try { if (navigator.audioSession && !live) navigator.audioSession.type = "playback"; } catch(e) {}
+    if (!toneEl) { toneEl = new Audio(); toneEl.setAttribute("playsinline", ""); toneEl.preload = "auto"; }
+    try { toneEl.pause(); } catch(e) {}
+    if (toneUrl) URL.revokeObjectURL(toneUrl);
+    toneUrl = wavUrl(f); toneEl.src = toneUrl; toneEl.currentTime = 0;
+    const p = toneEl.play(); return Promise.resolve(p).then(() => toneEl).catch(e => { soundHint(); throw e; });
+  }
+  const stopTone = () => { if (toneEl) try { toneEl.pause(); } catch(e) {} };
+  const tri = ph => { const x = ph - Math.floor(ph); return 4 * Math.abs(x - 0.5) - 1; };
   function playNotes(notes, base) {
-    const A = audio(), o = A.createOscillator(), g = A.createGain(), v = A.createOscillator(), vg = A.createGain();
-    o.type = "triangle"; v.frequency.value = 5; vg.gain.value = 3; v.connect(vg); vg.connect(o.frequency);
-    o.connect(g); g.connect(A.destination);
-    let t = A.currentTime + 0.05; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.06);
-    const hz = m => 440 * Math.pow(2, (m - 69) / 12);
-    notes.forEach(n => { if (n.glide) o.frequency.linearRampToValueAtTime(hz(base + n.st), t + n.d); else o.frequency.setValueAtTime(hz(base + n.st), t); t += n.d; });
-    g.gain.setValueAtTime(0.25, t - 0.06); g.gain.linearRampToValueAtTime(0, t);
-    o.start(); v.start(); o.stop(t + 0.05); v.stop(t + 0.05);
-    return t - A.currentTime;
+    const lead = 0.05, total = lead + notes.reduce((a, n) => a + n.d, 0), N = Math.ceil((total + 0.05) * SR), f = new Float32Array(N);
+    let t = lead, prev = base + notes[0].st, ph = 0;
+    for (let k = 0; k < Math.floor(lead * SR); k++) f[k] = 0;
+    notes.forEach(n => { const tgt = base + n.st, a = Math.floor(t * SR), e = Math.floor((t + n.d) * SR);
+      for (let k = a; k < e && k < N; k++) { const x = (k - a) / Math.max(1, e - a), m = n.glide ? prev + (tgt - prev) * x : tgt, tt = k / SR;
+        ph += (hz(m) + 3 * Math.sin(2 * Math.PI * 5 * tt)) / SR;
+        const env = Math.min(1, (tt - lead) / 0.06, (total - tt) / 0.06);
+        f[k] = 0.3 * Math.max(0, env) * tri(ph); }
+      t += n.d; prev = tgt; });
+    playClip(f).catch(() => {});
+    return total;
   }
   function synthContour(notes, base) { const c = []; let t = 0, prev = base + notes[0].st; notes.forEach(n => { const tgt = base + n.st; for (let k = 0; k < n.d; k += 0.02) c.push([t + k, n.glide ? prev + (tgt - prev) * (k / n.d) : tgt]); t += n.d; prev = tgt; }); return c; }
   const EX = [
@@ -328,12 +352,15 @@ var ZEMA = (function(){
   }
   let synthStop = null;
   function playContour(c) { // hear a melody line as a tone
-    const A = audio(); if (synthStop) synthStop();
-    const o = A.createOscillator(), g = A.createGain(); o.type = "triangle"; o.connect(g); g.connect(A.destination);
-    const t0 = A.currentTime + 0.05; g.gain.setValueAtTime(0, t0);
-    c.forEach(([t, m]) => { if (m == null) g.gain.setTargetAtTime(0, t0 + t, 0.02); else { o.frequency.setValueAtTime(440 * Math.pow(2, (m - 69) / 12), t0 + t); g.gain.setTargetAtTime(0.22, t0 + t, 0.02); } });
-    const end = t0 + (c.length ? c[c.length-1][0] : 0) + 0.1; g.gain.setTargetAtTime(0, end, 0.03); o.start(t0); o.stop(end + 0.2);
-    synthStop = () => { try { o.stop(); } catch(e) {} };
+    if (synthStop) synthStop(); if (!c.length) return;
+    const lead = 0.05, end = c[c.length - 1][0] + 0.25, N = Math.ceil((lead + end) * SR), f = new Float32Array(N);
+    let idx = 0, g = 0, ph = 0, freq = hz(c.find(x => x[1] != null) ? c.find(x => x[1] != null)[1] : 60);
+    const a = 1 - Math.exp(-1 / (0.02 * SR));
+    for (let k = Math.floor(lead * SR); k < N; k++) { const tt = k / SR - lead;
+      while (idx + 1 < c.length && c[idx + 1][0] <= tt) idx++;
+      const m = tt <= c[c.length - 1][0] ? c[idx][1] : null, tgt = m == null ? 0 : 0.26; if (m != null) freq = hz(m);
+      g += (tgt - g) * a; ph += freq / SR; f[k] = g * tri(ph); }
+    playClip(f).catch(() => {}); synthStop = stopTone;
   }
   async function addRef(file) {
     const rf = L2.rform;
@@ -875,23 +902,26 @@ var ZEMA = (function(){
   // ---------- rhythm ----------
   const STAGES = [{g:"ዝማሜ", n:"Zimame", bpm:56, d:"slow sway with staff and sistrum"}, {g:"መረግድ", n:"Meregd", bpm:84, d:"faster, steps on the beat"}, {g:"ጽፋት", n:"Tsifat", bpm:120, d:"fastest, with drum and clapping"}];
   const PATS = [{n:"Steady pulse", p:"DtDt"}, {n:"Accent on one", p:"Dttt"}, {n:"Long-short", p:"D.tt"}];
-  function hit(t, low, A) {
-    const o = A.createOscillator(), g = A.createGain();
-    o.frequency.setValueAtTime(low ? 110 : 320, t); o.frequency.exponentialRampToValueAtTime(low ? 50 : 180, t + 0.18);
-    g.gain.setValueAtTime(low ? 0.9 : 0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + (low ? 0.35 : 0.12));
-    o.connect(g); g.connect(A.destination); o.start(t); o.stop(t + 0.4);
+  function hit(f, t, low) { // a drum (low) or staff-tap (high) sound written into the clip at t seconds
+    const a = Math.floor(t * SR), len = Math.floor((low ? 0.35 : 0.12) * SR); let ph = 0;
+    for (let k = 0; k < len && a + k < f.length; k++) { const x = k / SR, fr = (low ? 110 : 320) * Math.pow((low ? 50 : 180) / (low ? 110 : 320), Math.min(1, x / 0.18));
+      ph += fr / SR; f[a + k] += (low ? 0.9 : 0.4) * Math.exp(-x / (low ? 0.07 : 0.025)) * Math.sin(2 * Math.PI * ph); }
   }
   function runRhythm() {
-    const A = audio(), st = STAGES[z.rhythm.stage], pat = PATS[z.rhythm.pat].p, beat = 60 / st.bpm, t0 = A.currentTime + 0.3, beats = [];
-    for (let k = 0; k < 4; k++) hit(t0 + k * beat, false, A); // count-in
-    const start = t0 + 4 * beat;
-    for (let k = 0; k < 16; k++) { const c = pat[k % 4]; const t = start + k * beat; if (c !== ".") hit(t, c === "D", A); beats.push(t); }
-    z.rhythm.run = {beats, taps:[], start, end:start + 16 * beat, beat};
+    const st = STAGES[z.rhythm.stage], pat = PATS[z.rhythm.pat].p, beat = 60 / st.bpm, t0 = 0.3, beats = [];
+    const start = t0 + 4 * beat, end = start + 16 * beat, f = new Float32Array(Math.ceil((end + 0.5) * SR));
+    for (let k = 0; k < 4; k++) hit(f, t0 + k * beat, false); // count-in
+    for (let k = 0; k < 16; k++) { const c = pat[k % 4], t = start + k * beat; if (c !== ".") hit(f, t, c === "D"); beats.push(t); }
+    const run = z.rhythm.run = {beats, taps:[], start, end, beat};
     const staff = root && root.querySelector("#staff");
-    for (let k = 0; k < 20; k++) setTimeout(() => { if (staff) staff.style.transform = `rotate(${k % 2 ? -14 : 14}deg)`; const c = root && root.querySelector("#rcount"); if (c) c.textContent = k < 4 ? "Count-in " + (k+1) : "Beat " + (k-3) + " / 16"; }, (t0 - A.currentTime + k * beat) * 1000);
-    setTimeout(() => finishRhythm(), (z.rhythm.run.end - A.currentTime + beat) * 1000);
+    playClip(f).then(el => { if (z.rhythm.run !== run) return;
+      // taps are timed on the clip's own clock, so the phone's audio delay does not count against you
+      run.el = el; const now = el.currentTime || 0;
+      for (let k = 0; k < 20; k++) setTimeout(() => { if (staff) staff.style.transform = `rotate(${k % 2 ? -14 : 14}deg)`; const c = root && root.querySelector("#rcount"); if (c) c.textContent = k < 4 ? "Count-in " + (k+1) : "Beat " + (k-3) + " / 16"; }, Math.max(0, (t0 + k * beat - now) * 1000));
+      setTimeout(() => finishRhythm(), (end + beat - now) * 1000);
+    }).catch(() => { z.rhythm.run = null; });
   }
-  function tap() { const r = z.rhythm.run; if (!r || !ac) return; r.taps.push(ac.currentTime); const b = root && root.querySelector("#tapbtn"); if (b) { b.style.transform = "scale(.94)"; setTimeout(() => b.style.transform = "", 90); } }
+  function tap() { const r = z.rhythm.run; if (!r || !r.el) return; r.taps.push(r.el.currentTime); const b = root && root.querySelector("#tapbtn"); if (b) { b.style.transform = "scale(.94)"; setTimeout(() => b.style.transform = "", 90); } }
   function finishRhythm() {
     const r = z.rhythm.run; if (!r) return; z.rhythm.run = null;
     const offs = []; r.beats.forEach(b => { let best = null; r.taps.forEach(t => { if (Math.abs(t - b) < r.beat / 2 && (best == null || Math.abs(t - b) < Math.abs(best))) best = t - b; }); if (best != null) offs.push(best * 1000); });
