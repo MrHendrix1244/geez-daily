@@ -123,6 +123,7 @@ var SING = (function(){
             ${S.mode === "along" && S.mic ? `<p class="note" style="margin:0">Singing along is scored only with headphones (otherwise the microphone hears the recording). Headphones: <b>${S.hp === "1" ? "yes" : "no"}</b> <button data-sing="hp" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">change</button></p>` : ""}
             ${S.approx ? `<p class="note" style="margin:0">The words were spread over the recording automatically, so a line may start a little early or late. A priest can set exact timings.</p>` : `<p class="note" style="margin:0">Line timings set by ${esc(S.who || "the priest")}. Inside a line the highlight moves at an even pace.</p>`}
             ${S.intro ? `<p class="note" style="margin:0">${S.withIntro ? "Line 1 includes the spoken opening." : `Line 1 starts where the chant starts: the first ${Math.round(S.intro.skip - S.intro.from)} s sounded like speech and are skipped.`} <button data-sing="intro" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">${S.withIntro ? "Skip it again" : "Include the opening"}</button></p>` : ""}
+            ${S.share ? (() => { let on = true; try { on = localStorage.getItem(S.share.key) !== "0"; } catch(e) {} return `<p class="note" style="margin:0">${on ? `Your line scores (numbers only, no recordings) are shared with ${esc(S.share.who)}.` : `Your line scores are not shared with ${esc(S.share.who)}.`} <button data-sing="share" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">${on ? "Stop sharing" : "Share again"}</button></p>`; })() : ""}
             ${S.source ? `<p class="note" style="margin:0">Words: ${esc(S.source)}</p>` : ""}</div></details></div>`;
     focusLine(false); lane(S.phase === "done" ? 1 : 0);
   }
@@ -272,6 +273,7 @@ var SING = (function(){
     if (a === "opts") { S.opts = !S.opts; return; }
     if (a === "mode") { stop(); S.mode = v; S.phase = "paused"; savePref(); S.opts = true; return draw(); }
     if (a === "intro" && S.intro) { stop(); S.withIntro = !S.withIntro; S.lines[0].a = S.withIntro ? S.intro.from : S.intro.skip; delete S.refC[0]; delete S.res[0]; delete S.best[0]; S.i = 0; S.phase = "paused"; S.opts = true; return draw(); }
+    if (a === "share" && S.share) { try { localStorage.setItem(S.share.key, localStorage.getItem(S.share.key) === "0" ? "1" : "0"); } catch(err) {} S.opts = true; return draw(); }
     if (a === "cue") { S.cue = v === "1"; savePref(); S.opts = true; return draw(); }
     if (a === "auto") { S.auto = v === "1"; savePref(); S.opts = true; return draw(); }
     if (a === "rate") { S.rate = +v; savePref(); S.opts = true; return draw(); }

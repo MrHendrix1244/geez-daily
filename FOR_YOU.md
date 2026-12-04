@@ -3,6 +3,9 @@
 Work continues without waiting for these. When you're back, ask "what do I need to do?" and go through this list.
 
 ## Open
+0. **Run database update 20 (laptop, 2 minutes).** Supabase → your project → SQL Editor → New query → paste all of
+   `supabase/update-20-sing-scores.sql` (open it on GitHub: https://github.com/MrHendrix1244/geez-daily/blob/main/supabase/update-20-sing-scores.sql → Copy raw file) → Run.
+   "Success. No rows returned" is right. Until then, the priest's lesson page says "Needs database update 20" and nothing is shared.
 1. **Try on your phone** (nothing below has been tried on a real phone yet):
    - Zema → My takes → 〰 Waveform: drag across, play the part, keep it.
    - Known zemas: drag across the melody line to mark a part.

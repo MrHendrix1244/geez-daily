@@ -18,6 +18,7 @@ var ABOUT = (function(){
           "Your birth year: seen only by you and the app admin. Under 18s can message only their classmates and priests.",
           "Messages, voice notes, photos and practice videos: seen only by the people in that chat.",
           "Lessons, tries you send and your priest's feedback: seen by you and your priest.",
+          "Your Sing-screen scores on a priest's lesson (numbers per line, no recordings): seen by you and the priest who made the lesson. Turn it off on the Sing screen → Options → Stop sharing.",
           "Your learning progress, for use on your other devices: seen only by you.",
           "Posts and comments: seen by members."])}
         <p><b>Microphone and camera</b> are used only while you record or are in a call. Pitch is analysed on this phone. A recording leaves the phone only when you send it. Recordings are never used to train AI.</p>

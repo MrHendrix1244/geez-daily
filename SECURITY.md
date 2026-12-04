@@ -55,3 +55,12 @@
 ## Open items
 - No independent penetration test.
 - Rate limiting exists only where implemented in SQL functions; table inserts done directly by clients rely on RLS and size checks.
+
+## Sing scores shared with the lesson's priest (update-20)
+- Table `sing_scores`: student, lesson, line, best, last (0–100), tries, first 80 characters of the line's words, time. No audio.
+- Row-level security: insert/update only as yourself and only for lessons `can_see_lesson()` allows; read only by the
+  student and `lesson_priest()`; the priest cannot change scores; anon has no access. `record_sing()` is security invoker,
+  so the same rules apply to it. Rows go with the lesson or the student's account (on delete cascade).
+- Tested on the local Postgres copy: student writes and reads own rows; lesson priest reads; another user reads 0 rows and
+  cannot write; a student cannot write as someone else; the priest's update changes 0 rows; anon is refused; scores clamp to 0–100.
+- The student can stop sharing (Sing screen → Options); the app then sends nothing. The About page lists it.

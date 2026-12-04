@@ -131,3 +131,12 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - Recording problems (too loud, too quiet, noisy) show as one line under the score on the Sing screen instead of a pop-up
   that covered the buttons.
 - Tested in Chromium with a stub scorer (cue step, per-line history, in-place update, card, reopening at the line). Not on phones.
+
+## Priest sees students' Sing scores (v71, needs update-20)
+- When a student sings a priest's lesson on the Sing screen, each scored line is saved to `sing_scores` (best, last, tries).
+- Priest → lesson page: "Students' singing" card, weakest student first, best score per line as chips.
+- Priest → Progress tab: "🎤 Sing: N% over K lines · when" per student. The CSV export has three more columns.
+- Student → Sing screen → Options shows who sees the scores, with Stop sharing / Share again.
+- Before update-20 is run nothing breaks: the priest's card says it needs update 20 and nothing is sent.
+- Tested: SQL on the local Postgres copy (run twice, access rules); priest card, Progress and the missing-table message
+  in Chromium with stubbed data; the student's score call and the sharing switch with a stubbed server.

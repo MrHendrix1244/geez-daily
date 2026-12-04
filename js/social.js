@@ -36,6 +36,7 @@ var SOCIAL = (function(){
       S.people = {}; people.forEach(p => S.people[p.id] = p); S.me = S.people[S.uid] || null;
       Object.assign(S, {convs, members, msgs:msgs.reverse(), reacts, blocks, teach, classes, cmembers, lessons, targets, attempts, feedback, ready:true, failed:""});
       const [ages, creqs] = await Promise.all([S.sb.from("user_age").select("birth_year").eq("user_id", S.uid), S.sb.from("contact_requests").select("*")]);
+      { const ss = await S.sb.from("sing_scores").select("*").order("updated_at", {ascending:false}).limit(5000); S.sing = ss.error ? [] : ss.data || []; S.singMissing = !!(ss.error && /sing_scores|relation|schema cache|does not exist/i.test(ss.error.message)); }
       S.safety = !ages.error; S.age = !ages.error && ages.data && ages.data[0] ? ages.data[0].birth_year : null; S.creq = creqs.error ? [] : creqs.data || [];
       people.filter(p => p.avatar_url).forEach(p => window.__mediaUrl && window.__mediaUrl(p.avatar_url).catch(() => {}));
     } catch(e) { S.failed = /relation|does not exist|schema cache/i.test((e && e.message) || "") ? "setup" : "error"; S.failedMsg = (e && e.message) || ""; }
@@ -400,6 +401,24 @@ var SOCIAL = (function(){
     return {lines:SING.distribute(text, ph.map(p => [p.a, p.b])), approx:text.length !== ph.length};
   }
   let lesBuf = {}, lesStart = {};
+  // ---- Sing scores shared with the lesson's priest (update-20). Numbers only; the student can switch it off. ----
+  const SHARE = "geez-share-sing", sharing = () => { try { return localStorage.getItem(SHARE) !== "0"; } catch(e) { return true; } };
+  function recordSing(l, i, score, words) {
+    if (!S.sb || !S.uid || l.priest_id === S.uid || S.singMissing || !sharing() || score == null) return;
+    S.sb.rpc("record_sing", {p_lesson:l.id, p_line:i, p_score:Math.round(score), p_words:String(words || "").slice(0, 80)}).then(({error}) => { if (error && /record_sing|function|schema cache/i.test(error.message)) S.singMissing = true; }, () => {});
+  }
+  const singOf = (sid, lid) => (S.sing || []).filter(x => x.student_id === sid && (!lid || x.lesson_id === lid));
+  function singSum(rows) { if (!rows.length) return null; const avg = Math.round(rows.reduce((a, x) => a + x.best, 0) / rows.length); return {avg, lines:rows.length, tries:rows.reduce((a, x) => a + x.tries, 0), last:rows.map(x => x.updated_at).sort().pop()}; }
+  const tone = v => v >= 75 ? "var(--green)" : v >= 50 ? "var(--gold-ink)" : "var(--red)";
+  function singCardPriest(l) { // on the priest's own lesson: each student's best score per line
+    if (S.singMissing) return `<div class="card"><b>Students' singing</b><p class="note" style="margin:4px 0 0">Needs database update 20 (ask the admin to run it). Then students' line scores from the Sing screen appear here.</p></div>`;
+    const sids = [...new Set((S.sing || []).filter(x => x.lesson_id === l.id).map(x => x.student_id))];
+    if (!sids.length) return `<div class="card"><b>Students' singing</b><p class="note" style="margin:4px 0 0">No student has sung this lesson on the Sing screen yet. Their best score per line will appear here (numbers only, no recordings).</p></div>`;
+    const rows = sids.map(sid => { const r = singOf(sid, l.id).sort((a, b) => a.line - b.line); return {sid, r, sum:singSum(r)}; }).sort((a, b) => a.sum.avg - b.sum.avg);
+    return `<div class="card"><b>Students' singing</b><p class="note" style="margin:2px 0 8px">Best score per line from the app's estimate (rough, see About). Weakest students first.</p>
+      ${rows.map(({sid, r, sum}) => `<div style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0">${avatar(sid, 34)}<span style="flex:1;min-width:0"><b>${esc(P(sid).display_name)}</b> <span style="font-weight:800;color:${tone(sum.avg)}">${sum.avg}%</span><br><span class="note">${sum.tries} tr${sum.tries === 1 ? "y" : "ies"} · ${ago(sum.last)}</span>
+        <span style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${r.map(x => `<span title="${esc(x.words)}" style="min-width:34px;text-align:center;padding:2px 6px;border-radius:8px;border:1px solid var(--line);font-weight:700;font-size:14px;color:${tone(x.best)}">${x.line + 1}: ${x.best}</span>`).join("")}</span></span></div>`).join("")}</div>`;
+  }
   async function openLessonSing(l, line) {
     const D0 = lessonSing(l); if (!D0) return;
     let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
@@ -409,12 +428,13 @@ var SOCIAL = (function(){
     if (!lesStart[l.id]) { S.t.busy = "Getting the lesson ready…"; drawT(); try { const buf = await getBuf(); lesStart[l.id] = {st:ZEMA._api.chantStart(await ZEMA._api.contourFromBuffer(buf, true))}; } catch(e) { lesStart[l.id] = {st:0}; } S.t.busy = ""; drawT(); }
     const D = lessonSing(l, lesStart[l.id].st) || D0;
     const st = lesStart[l.id].st, D0a = D0.lines[0] ? D0.lines[0].a : 0;
-    SING.open({title:l.title, who:P(l.priest_id).display_name, src, startLine:line, reopen:{k:"l", id:l.id}, lines:D.lines, approx:D.approx, intro:st > 0 && D.lines[0] && D.lines[0].a > D0a ? {skip:D.lines[0].a, from:D0a} : null,
+    SING.open({title:l.title, who:P(l.priest_id).display_name, src, startLine:line, share:l.priest_id !== S.uid && !S.singMissing ? {who:P(l.priest_id).display_name, key:SHARE} : null, reopen:{k:"l", id:l.id}, lines:D.lines, approx:D.approx, intro:st > 0 && D.lines[0] && D.lines[0].a > D0a ? {skip:D.lines[0].a, from:D0a} : null,
       score:async (i, take) => {
         const ln = D.lines[i];
         await getBuf();
         const r = await E().compareFiles(WAVE._wavOf(lesBuf[l.id], ln.a, ln.b), take, "");
         const pi = (l.phrases || []).findIndex(p => Math.abs(p.b - ln.b) < 0.05); if (pi >= 0 && r && r.overall != null) lphrSave(l, pi, r.overall);
+        recordSing(l, i, r.overall, ln.g);
         return {overall:r.overall, tip:ZEMA._api.tip(r), html:E().resultHTML(r)};
       },
       ref:async i => { const ln = D.lines[i], Z = ZEMA._api;
@@ -445,6 +465,7 @@ var SOCIAL = (function(){
         if (mine) return window.SING ? `<div class="card"><b>Words that move with your recording</b><p class="note" style="margin:4px 0 10px">${D && !D.approx ? "✓ Timed. Students see each line light up as you sing it, then sing it back." : "Type the words one line per row, then tap as each line starts while your recording plays. Takes about as long as the recording. This replaces the phrases marked below."}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-stime="${esc(l.id)}">⏱ ${D && !D.approx ? "Time again" : "Time the words"}</button>${D ? `<button class="btn ghost" data-ssing="${esc(l.id)}">🎤 Preview</button>` : ""}</div></div>` : "";
         return D ? `<button class="btn wide" data-ssing="${esc(l.id)}" style="min-height:60px;font-size:19px;margin-bottom:12px">🎤 Sing line by line<span class="note" style="display:block;color:inherit;opacity:.85;font-size:13px">Hear ${esc(P(l.priest_id).display_name)}, then sing each line back as the words move</span></button>` : "";
       })()}
+      ${mine ? singCardPriest(l) : ""}
       ${hideRef ? "" : phraseCard(l, mine)}
       ${!mine && window.OFFL ? `<div class="card" style="display:flex;gap:10px;align-items:center"><span style="flex:1"><b>${OFFL.has(l.id) ? "✓ Saved on this phone" : "Practise without internet"}</b><br><span class="note">${OFFL.has(l.id) ? "Find it in Zema → Saved lessons. Save again to get the priest's latest phrases." : "Saves the recording, words and phrases on this phone."}</span></span><button class="btn ghost" data-soffsave="${esc(l.id)}" style="min-height:44px">${OFFL.has(l.id) ? "Update" : "⬇ Save"}</button></div>` : ""}
       ${examBanner(l, mine)}
@@ -523,19 +544,19 @@ var SOCIAL = (function(){
     const st = myStudents(); if (!st.length) return `<p class="mute">No students yet.</p>`;
     const rows = st.map(t => { const sid = t.student_id, ls = assignedTo(sid), done = ls.filter(l => tried(l, sid)).length, over = ls.filter(l => !tried(l, sid) && dueOf(l, sid) && new Date(dueOf(l, sid)) < Date.now()).length;
       const at = S.attempts.filter(a => a.student_id === sid && ls.includes(a.lesson_id)), last = at.length ? at.map(a => a.created_at).sort().pop() : null, wait = inboxAttempts().filter(a => a.student_id === sid && !a.fb.length).length;
-      return {sid, n:ls.length, done, over, last, wait, tries:at.length}; }).sort((a, b) => b.over - a.over || b.wait - a.wait || (a.last || "").localeCompare(b.last || ""));
-    return `<p class="note">Lessons tried, overdue lessons and when each student last sent a try. Students who need attention come first.</p><button class="btn ghost" data-s="csv" style="min-height:40px;margin:0 0 8px">⬇ Download all as a spreadsheet (CSV)</button>` + rows.map(r => `<button class="ig-row" data-sstudent="${esc(r.sid)}">${avatar(r.sid, 42)}<span style="flex:1;min-width:0;text-align:left"><b>${esc(P(r.sid).display_name)}</b><br><span class="note">${r.done}/${r.n} lessons tried · ${r.tries} tr${r.tries === 1 ? "y" : "ies"} · ${r.last ? "last " + ago(r.last) : "no tries yet"}</span></span><span class="note" style="text-align:right">${r.over ? `<b style="color:var(--red)">${r.over} overdue</b><br>` : ""}${r.wait ? `<b>${r.wait} to review</b>` : ""}</span></button>`).join("");
+      return {sid, n:ls.length, done, over, last, wait, tries:at.length, sing:singSum(singOf(sid).filter(x => ls.includes(x.lesson_id)))}; }).sort((a, b) => b.over - a.over || b.wait - a.wait || (a.last || "").localeCompare(b.last || ""));
+    return `<p class="note">Lessons tried, overdue lessons and when each student last sent a try. Students who need attention come first.</p><button class="btn ghost" data-s="csv" style="min-height:40px;margin:0 0 8px">⬇ Download all as a spreadsheet (CSV)</button>` + rows.map(r => `<button class="ig-row" data-sstudent="${esc(r.sid)}">${avatar(r.sid, 42)}<span style="flex:1;min-width:0;text-align:left"><b>${esc(P(r.sid).display_name)}</b><br><span class="note">${r.done}/${r.n} lessons tried · ${r.tries} tr${r.tries === 1 ? "y" : "ies"} · ${r.last ? "last " + ago(r.last) : "no tries yet"}${r.sing ? `<br>🎤 Sing: <b style="color:${tone(r.sing.avg)}">${r.sing.avg}%</b> over ${r.sing.lines} line${r.sing.lines === 1 ? "" : "s"} · ${ago(r.sing.last)}` : ""}</span></span><span class="note" style="text-align:right">${r.over ? `<b style="color:var(--red)">${r.over} overdue</b><br>` : ""}${r.wait ? `<b>${r.wait} to review</b>` : ""}</span></button>`).join("");
   }
 
   // one row per student × assigned lesson; opens in Excel, Numbers or Google Sheets. Made on the phone; nothing is uploaded.
   function progressCSV() {
     const q = v => { let x = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(x) && isNaN(+x)) x = "'" + x; return '"' + x.replace(/"/g, '""') + '"'; }, day = d => d ? String(d).slice(0, 10) : "";
-    const rows = [["student", "username", "lesson", "test", "due", "tries", "first try", "last try", "app match (last try)", "decision", "marks", "stars", "phrase practice (last try)", "waiting for feedback"]];
+    const rows = [["student", "username", "lesson", "test", "due", "tries", "first try", "last try", "app match (last try)", "decision", "marks", "stars", "phrase practice (last try)", "waiting for feedback", "sing: average best per line", "sing: lines", "sing: last"]];
     myStudents().forEach(t => { const sid = t.student_id, p = P(sid);
       assignedTo(sid).forEach(lid => { const l = S.lessons.find(x => x.id === lid) || {}, at = S.attempts.filter(a => a.student_id === sid && a.lesson_id === lid).sort((a, b) => a.created_at.localeCompare(b.created_at)), last = at[at.length - 1];
         const fb = at.flatMap(a => fbFor(a.id)).sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "")), lf = fb.filter(f => f.decision || f.rubric).pop() || fb[fb.length - 1] || {};
         const ph = last && last.score && last.score.phrases ? Object.entries(last.score.phrases).map(([k, v]) => (+k + 1) + ":" + v.best + "/" + v.n + "x").join(" ") : "";
-        rows.push([p.display_name, p.username, l.title || "", examOf(l) ? examOf(l).mode : "", day(dueOf(lid, sid)), at.length, day(at[0] && at[0].created_at), day(last && last.created_at), last && last.score ? last.score.match : "", lf.decision || "", lf.rubric ? Object.entries(lf.rubric).map(([k, v]) => k + " " + v).join("; ") : "", lf.stars || "", ph, at.filter(a => !fbFor(a.id).length).length]); }); });
+        rows.push([p.display_name, p.username, l.title || "", examOf(l) ? examOf(l).mode : "", day(dueOf(lid, sid)), at.length, day(at[0] && at[0].created_at), day(last && last.created_at), last && last.score ? last.score.match : "", lf.decision || "", lf.rubric ? Object.entries(lf.rubric).map(([k, v]) => k + " " + v).join("; ") : "", lf.stars || "", ph, at.filter(a => !fbFor(a.id).length).length].concat((sg => sg ? [sg.avg, sg.lines, day(sg.last)] : ["", "", ""])(singSum(singOf(sid, lid))))); }); });
     return "\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n");
   }
 
