@@ -4,7 +4,7 @@ var ZEMA = (function(){
   document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zweak]"); if (!t) return; const w = zWeak[+t.dataset.zweak]; if (!w || !w.re) return; zStartMsg = "";
     try { t.disabled = true; let ok = false;
       if (w.re.k === "k") ok = window.ZKNOWN && await ZKNOWN.singAt(w.re.cat, w.re.g, w.re.i, w.i);
-      else if (w.re.k === "l") ok = window.SOCIAL && SOCIAL.singLesson && SOCIAL.singLesson(w.re.id, w.i);
+      else if (w.re.k === "l") ok = !!(window.SOCIAL && SOCIAL.singLesson && await SOCIAL.singLesson(w.re.id, w.i));
       if (!ok) zStartMsg = w.re.k === "l" ? "That lesson isn't available. Sign in, or it may have been removed." : "Couldn't open that chant."; }
     catch(err) { zStartMsg = "Couldn't open that chant (" + ((err && err.message) || "no connection") + ")."; }
     t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });

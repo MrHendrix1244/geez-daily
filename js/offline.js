@@ -50,6 +50,7 @@ var OFFL = (function(){
     else {
       h += `<div class="card"><b>The priest's recording</b>${window.WAVE ? WAVE.html(wid()) : ""}</div>`;
       if (x.phrases.length) h += `<div class="card"><b>Phrases</b>${x.phrases.map((p, i) => `<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0;margin-top:${i ? 0 : 6}px"><button class="btn ghost" data-offloop="${i}" style="min-height:40px;padding:0 10px" aria-label="Loop phrase ${i + 1}">🔁</button><span style="flex:1;min-width:0"><b>${i + 1}.</b> <span class="note">${mmss(p.a)}–${mmss(p.b)}</span>${p.note ? `<br>${esc(p.note)}` : ""}</span>${E ? `<button class="btn ghost" data-offsing="${i}" style="min-height:40px;padding:0 10px">${recOn === i ? "■ Stop" : "🎙 Sing"}</button>` : ""}</div>${res && res.i === i ? `<div style="padding:0 0 8px">${res.r ? E.resultHTML(res.r) : ""}${res.err ? `<p class="note" style="color:var(--red)">${esc(res.err)}</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-off="me" style="min-height:40px">▶ You</button>${window.STUDIO ? `<button class="btn ghost" data-off="keep" style="min-height:40px">💾 Keep to send later</button>` : ""}</div></div>` : ""}`).join("")}</div>`;
+      if (E && window.SING && window.SOCIAL && SOCIAL.singSaved && x.phrases.some(p => p.b > p.a)) h += `<div class="card"><b>🎤 Sing line by line</b><p class="note" style="margin:4px 0 8px">Hear a line, sing it back, get a score. Works without internet.${navigator.onLine === false ? " Scores stay on this phone." : ""}</p><button class="btn" data-off="lines" style="min-height:44px">▶ Start</button></div>`;
       if (E) h += `<div class="card"><b>Sing the whole lesson</b><p class="note" style="margin:4px 0 8px">Practice only. To send a try to your priest, open the lesson when you're online.</p><button class="btn" data-offsing="all" style="min-height:44px">${recOn === "all" ? "■ Stop" : "🎙 Record and compare"}</button>${res && res.i === "all" ? `<div style="margin-top:8px">${res.r ? E.resultHTML(res.r) : ""}${res.err ? `<p class="note" style="color:var(--red)">${esc(res.err)}</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-off="me" style="min-height:40px">▶ You</button>${window.STUDIO ? `<button class="btn ghost" data-off="keep" style="min-height:40px">💾 Keep to send later</button>` : ""}</div></div>` : ""}</div>`;
     }
     if (busy) h += `<p class="note" role="status">${esc(busy)}</p>`;
@@ -67,12 +68,20 @@ var OFFL = (function(){
     } catch(err) { recOn = false; msg = "The microphone didn't start (" + ((err && (err.name || err.message)) || "error") + ")."; }
     busy = ""; draw();
   }
+  // the Sing screen (js/singalong.js) on the copy saved on this phone; returns true if it opened
+  async function singLines(id, line) {
+    if (!list) await refresh(); const x = list.find(y => y.id === id); if (!x || !window.SOCIAL || !SOCIAL.singSaved) return false;
+    if (window.WAVE) WAVE.stopAll();
+    const say = (m, bad) => { if (cur && cur.id === id) { if (bad) msg = m; else busy = m; draw(); } };
+    return SOCIAL.singSaved({id:x.id, title:x.title, body:x.body, phrases:x.phrases, priest_id:null}, line, {blob:x.blob, who:x.priest || "Your priest", say});
+  }
   async function click(e) {
     const t = e.target.closest("[data-off],[data-offloop],[data-offsing]"); if (!t || !cur) return; const d = t.dataset;
     if (d.off !== "del") cur.confirm = false;
     if (d.off === "close") return close();
     if (d.offloop != null) { const p = cur.phrases[+d.offloop]; if (window.WAVE && WAVE.ready(wid())) WAVE.playPart(wid(), p.a, p.b, true); return; }
     if (d.offsing != null) return sing(d.offsing);
+    if (d.off === "lines") return singLines(cur.id);
     if (d.off === "me" && res && res.file) return new Audio(URL.createObjectURL(res.file)).play().catch(() => {});
     if (d.off === "keep" && res && res.file && window.STUDIO) { try { await STUDIO.save({blob:res.file, key:"les:" + cur.id, title:cur.title, line:typeof res.i === "number" ? res.i + 1 : 0, cat:"lesson", est:res.r && res.r.overall != null ? {overall:Math.round(res.r.overall), v:1} : null}); msg = "Kept in My takes (Zema → My takes). Send it to your priest from there when you're online."; } catch(err) { msg = "Couldn't keep it: " + ((err && err.message) || err); } return draw(); }
     if (d.off === "del") { if (!cur.confirm) { cur.confirm = true; return draw(); } return remove(cur.id); }
@@ -80,5 +89,5 @@ var OFFL = (function(){
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-offopen]"); if (t) open(t.dataset.offopen); });
   window.addEventListener("online", () => { if (document.getElementById("offOv")) draw(); });
   window.addEventListener("offline", () => { if (document.getElementById("offOv")) draw(); });
-  return {save, remove, has, card, open, blobFor, refresh, list:() => list || []};
+  return {save, remove, has, card, open, blobFor, refresh, singLines, list:() => list || []};
 })();

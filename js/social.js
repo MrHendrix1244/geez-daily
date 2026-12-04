@@ -404,7 +404,7 @@ var SOCIAL = (function(){
   // ---- Sing scores shared with the lesson's priest (update-20). Numbers only; the student can switch it off. ----
   const SHARE = "geez-share-sing", sharing = () => { try { return localStorage.getItem(SHARE) !== "0"; } catch(e) { return true; } };
   function recordSing(l, i, score, words) {
-    if (!S.sb || !S.uid || l.priest_id === S.uid || S.singMissing || !sharing() || score == null) return;
+    if (!S.sb || !S.uid || !l.priest_id || l.priest_id === S.uid || S.singMissing || !sharing() || score == null) return;
     S.sb.rpc("record_sing", {p_lesson:l.id, p_line:i, p_score:Math.round(score), p_words:String(words || "").slice(0, 80)}).then(({error}) => { if (error && /record_sing|function|schema cache/i.test(error.message)) S.singMissing = true; }, () => {});
   }
   const singOf = (sid, lid) => (S.sing || []).filter(x => x.student_id === sid && (!lid || x.lesson_id === lid));
@@ -419,16 +419,22 @@ var SOCIAL = (function(){
       ${rows.map(({sid, r, sum}) => `<div style="display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0">${avatar(sid, 34)}<span style="flex:1;min-width:0"><b>${esc(P(sid).display_name)}</b> <span style="font-weight:800;color:${tone(sum.avg)}">${sum.avg}%</span><br><span class="note">${sum.tries} tr${sum.tries === 1 ? "y" : "ies"} · ${ago(sum.last)}</span>
         <span style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">${r.map(x => `<span title="${esc(x.words)}" style="min-width:34px;text-align:center;padding:2px 6px;border-radius:8px;border:1px solid var(--line);font-weight:700;font-size:14px;color:${tone(x.best)}">${x.line + 1}: ${x.best}</span>`).join("")}</span></span></div>`).join("")}</div>`;
   }
-  async function openLessonSing(l, line) {
-    const D0 = lessonSing(l); if (!D0) return;
-    let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
+  // o (optional): {blob, who, say(msg|"", isError)} — used by saved lessons (js/offline.js) so they work without internet
+  async function openLessonSing(l, line, o) {
+    o = o || {}; const say = o.say || ((m, bad) => { if (bad) S.t.note = m; else S.t.busy = m; drawT(); });
+    const D0 = lessonSing(l); if (!D0) return false;
+    // a copy saved on this phone is used first: no download, works offline
+    let blob = o.blob || null; if (!blob && window.OFFL && OFFL.has(l.id)) { try { blob = await OFFL.blobFor(l.id); } catch(e) {} }
+    let src = blob; if (!src) { try { src = await window.__mediaUrl(l.audio_url); } catch(e) { say("Couldn't load the recording.", true); return false; } }
+    const who = o.who || P(l.priest_id).display_name;
     let bufP = null; // decode the lesson once, shared by scoring and the melody lane
-    const getBuf = () => lesBuf[l.id] ? Promise.resolve(lesBuf[l.id]) : bufP || (bufP = (async () => { const b = await (await fetch(src)).arrayBuffer(), ctx = new (window.AudioContext || window.webkitAudioContext)(); try { lesBuf[l.id] = await ctx.decodeAudioData(b); } finally { try { ctx.close(); } catch(e) {} bufP = null; } return lesBuf[l.id]; })());
+    const getBuf = () => lesBuf[l.id] ? Promise.resolve(lesBuf[l.id]) : bufP || (bufP = (async () => { const b = blob ? await blob.arrayBuffer() : await (await fetch(src)).arrayBuffer(), ctx = new (window.AudioContext || window.webkitAudioContext)(); try { lesBuf[l.id] = await ctx.decodeAudioData(b); } finally { try { ctx.close(); } catch(e) {} bufP = null; } return lesBuf[l.id]; })());
     // skip spoken words before the chant (the priest introducing the lesson): find where the singing starts
-    if (!lesStart[l.id]) { S.t.busy = "Getting the lesson ready…"; drawT(); try { const buf = await getBuf(); lesStart[l.id] = {st:ZEMA._api.chantStart(await ZEMA._api.contourFromBuffer(buf, true))}; } catch(e) { lesStart[l.id] = {st:0}; } S.t.busy = ""; drawT(); }
+    if (!lesStart[l.id]) { say("Getting the lesson ready…"); try { const buf = await getBuf(); lesStart[l.id] = {st:ZEMA._api.chantStart(await ZEMA._api.contourFromBuffer(buf, true))}; } catch(e) { lesStart[l.id] = {st:0}; } say(""); }
     const D = lessonSing(l, lesStart[l.id].st) || D0;
     const st = lesStart[l.id].st, D0a = D0.lines[0] ? D0.lines[0].a : 0;
-    SING.open({title:l.title, who:P(l.priest_id).display_name, src, startLine:line, share:l.priest_id !== S.uid && !S.singMissing ? {who:P(l.priest_id).display_name, key:SHARE} : null, reopen:{k:"l", id:l.id}, lines:D.lines, approx:D.approx, intro:st > 0 && D.lines[0] && D.lines[0].a > D0a ? {skip:D.lines[0].a, from:D0a} : null,
+    const canShare = S.sb && S.uid && l.priest_id && l.priest_id !== S.uid && !S.singMissing;
+    SING.open({title:l.title, who, src, startLine:line, share:canShare ? {who, key:SHARE} : null, reopen:{k:"l", id:l.id}, lines:D.lines, approx:D.approx, intro:st > 0 && D.lines[0] && D.lines[0].a > D0a ? {skip:D.lines[0].a, from:D0a} : null,
       score:async (i, take) => {
         const ln = D.lines[i];
         await getBuf();
@@ -441,6 +447,7 @@ var SOCIAL = (function(){
         await getBuf();
         return Z.contourFromBuffer(await Z.decodeFile(WAVE._wavOf(lesBuf[l.id], ln.a, ln.b))); },
       key:"l:" + l.id});
+    return true;
   }
   async function openTimer(l) {
     let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
@@ -725,7 +732,9 @@ var SOCIAL = (function(){
     singLessons() { // for the Zema tab: my priest's lessons that can be sung line by line, newest first
       if (!S.ready || S.failed || !S.me || isPriest()) return [];
       return visibleLessons().filter(l => !(examOf(l) && examOf(l).mode === "independent") && lessonSing(l)).slice(0, 5).map(l => ({id:l.id, title:l.title, who:P(l.priest_id).display_name, timed:!lessonSing(l).approx})); },
-    singLesson(id, line) { const l = (S.lessons || []).find(x => x.id === id); if (l) { openLessonSing(l, line); return true; } return false; },
+    async singLesson(id, line) { const l = (S.lessons || []).find(x => x.id === id); if (l) return openLessonSing(l, line);
+      return !!(window.OFFL && OFFL.has(id) && await OFFL.singLines(id, line)); },
+    singSaved: (l, line, o) => openLessonSing(l, line, o),
     isPriest, ready:() => S.ready && !S.failed && !!S.me, me:() => S.me, uid:() => S.uid, person:P, teachCount:() => S.tcount || 0, _S:S
   };
 })();
