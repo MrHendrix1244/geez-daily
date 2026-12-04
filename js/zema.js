@@ -532,6 +532,19 @@ var ZEMA = (function(){
     else if (r.ornRatio > 1.4) out.push("Ornaments: your voice moved around more than his. Hold the notes steadier where he does.");
     return out;
   }
+  // One short, specific thing to work on for a sung line (the largest problem the app measured), or praise if none.
+  function tip(r) {
+    if (!r || r.err) return "";
+    const part = ["start", "second quarter", "third quarter", "end"], st = x => Math.abs(x).toFixed(1) + " semitone" + (Math.abs(x).toFixed(1) === "1.0" ? "" : "s");
+    const c = [], q = r.quarters || [];
+    q.forEach((v, i) => { if (Math.abs(v) >= 0.6) c.push([Math.abs(v), `Tip: the ${part[i]} of the line was ${st(v)} ${v > 0 ? "high" : "low"}. Listen to that part again.`]); });
+    if (r.tempo > 1.35) c.push([(r.tempo - 1) * 2, "Tip: you took longer than the recording. Keep moving where it moves on."]);
+    else if (r.tempo < 0.7) c.push([(1 / r.tempo - 1) * 2, "Tip: you finished sooner than the recording. Hold the long notes longer."]);
+    if (r.rhythm != null && r.rhythm < 70) c.push([(80 - r.rhythm) / 20, "Tip: some notes were held longer or shorter than in the recording."]);
+    if (r.ornRatio != null && r.ornRatio < 0.6) c.push([0.7, "Tip: add the small turns inside the notes; your voice stayed flatter."]);
+    if (!c.length) return (r.overall || 0) >= 70 ? "Good: your melody followed the recording's shape." : "";
+    return c.sort((x, y) => y[0] - x[0])[0][1];
+  }
   // Honest feedback: specific things the app heard, each part replayable, no headline percentage.
   // The numbers come from a pitch tracker and have not been checked against teachers' judgements, so they sit
   // in a closed "Measurements" box as a rough guide. o.part(i) → attributes for a "hear this part" button.
@@ -816,10 +829,11 @@ var ZEMA = (function(){
     const S = window.SOCIAL, priest = S && S.isPriest(), tc = S ? S.teachCount() : 0;
     const teachCard = `<button class="card qcard" data-goteach="1" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--green);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--green);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">${priest ? "✣" : "♪"}</span><span style="flex:1"><b style="font-size:18px">${priest ? "Priest dashboard" : "Learn with a priest"}</b><br><span class="note">${priest ? "Students, requests, classes, lessons and feedback" : "Find a priest, get lessons and voice feedback"}</span></span><span class="tcount" ${tc ? "" : "hidden"} style="background:var(--red);color:#fff;border-radius:99px;padding:2px 9px;font-weight:800">${tc}</span><span style="color:var(--mute);font-size:22px">›</span></button>`;
     const knownCard = `<button class="card qcard" data-zt="known" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--gold);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--gold);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">♫</span><span style="flex:1"><b style="font-size:18px">Known zemas</b><br><span class="note">Practise against recorded Misbak, Kidan, Se'atat, Holy Week and Aquaquam</span></span><span style="color:var(--mute);font-size:22px">›</span></button>`;
-    const singList = window.SOCIAL && SOCIAL.singLessons ? SOCIAL.singLessons() : [], first = singList.find(x => x.timed);
+    const hist = window.SING && SING.summary ? SING.summary() : null, singList = window.SOCIAL && SOCIAL.singLessons ? SOCIAL.singLessons() : [], first = singList.find(x => x.timed);
     const row = (attr, icon, t, sub) => `<button ${attr} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${icon}</span><span style="flex:1"><b>${esc(t)}</b><br><span class="note">${esc(sub)}</span></span><span aria-hidden="true">›</span></button>`;
     const singCard = `<div class="card" style="border:2px solid var(--red);margin-bottom:14px;text-align:center">
-      <h2 style="margin:4px 0 2px">Hear it. Sing it back.</h2><p class="note" style="margin:0 0 14px">Line by line, with a score for each line and at the end.</p>
+      <h2 style="margin:4px 0 2px">Hear it. Sing it back.</h2><p class="note" style="margin:0 0 ${hist ? 8 : 14}px">Line by line, with a score for each line and at the end.</p>
+      ${hist ? `<p style="margin:0 0 12px;font-size:15px">${hist.streak > 1 ? `🔥 <b>${hist.streak} days in a row</b> · ` : hist.today ? "✓ Practised today · " : ""}Last score <b>${hist.last.s}%</b> <span class="note">(${esc(hist.last.t)})</span></p>` : ""}
       <button data-zstart="${first ? "lesson:" + esc(first.id) : "today"}" style="width:100%;min-height:84px;border:0;border-radius:20px;background:var(--red);color:light-dark(#fff,#2a0006);font:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)"><span style="display:block;font-size:24px;font-weight:800">▶ Start</span><span style="display:block;font-size:14px">${first ? esc(first.title) + " · " + esc(first.who) : "Today's Misbak"}</span></button>
       ${zStartMsg ? `<p class="note" role="alert" style="color:var(--red);margin:8px 0 0">${esc(zStartMsg)}</p>` : ""}
       <details style="margin-top:12px;text-align:left"><summary class="note" style="cursor:pointer;text-align:center">Choose something else</summary>
@@ -1153,6 +1167,6 @@ var ZEMA = (function(){
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
     _test: {yin, midi, compare, synthContour, EX, BASE},
-    _api: {quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
+    _api: {tip, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

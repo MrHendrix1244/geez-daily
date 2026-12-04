@@ -21,12 +21,27 @@ var SING = (function(){
     return out.filter(l => l.w.length).map(l => ({a:l.a, b:l.b, g:l.w.join(" ")}));
   }
 
-  // o: {title, who, src (URL or Blob), offset, lines:[{a,b,g,en}], approx, score:async(i, take) -> {overall, html} | null, source}
+  // ---- score history (this phone only): per chant, newest last ----
+  const HK = "geez-sing-hist";
+  const hist = () => { try { return JSON.parse(localStorage.getItem(HK) || "{}"); } catch(e) { return {}; } };
+  function histAdd(key, title, s, n, of) { const h = hist(); (h[key] = h[key] || []).push({d:Date.now(), s, n, of, t:String(title || "").slice(0, 120)}); h[key] = h[key].slice(-20); try { localStorage.setItem(HK, JSON.stringify(h)); } catch(e) {} }
+  const dayN = d => Math.floor((d - new Date(d).getTimezoneOffset() * 60000) / 864e5);
+  function summary() { // for the Zema tab card: last session anywhere, days in a row with a scored session
+    const all = Object.values(hist()).flat().sort((a, b) => a.d - b.d); if (!all.length) return null;
+    const days = [...new Set(all.map(x => dayN(x.d)))].sort((a, b) => b - a), today = dayN(Date.now()); let run = 0;
+    if (days[0] >= today - 1) { run = 1; for (let k = 1; k < days.length && days[k] === days[k - 1] - 1; k++) run++; }
+    return {last:all[all.length - 1], streak:run, today:days[0] === today, sessions:all.length};
+  }
+  const tone = v => v >= 75 ? "var(--green)" : v >= 50 ? "var(--gold-ink)" : "var(--red)";
+  const avgBest = () => { const v = Object.values(S.best); return v.length ? Math.round(v.reduce((a, x) => a + x, 0) / v.length) : null; };
+
+  // o: {title, who, src (URL or Blob), offset, lines:[{a,b,g,en}], approx, score:async(i, take) -> {overall, html, tip} | null, source,
+  //     ref:async i -> pitch contour [[t, midi|null]] of line i (draws the melody lane), key: history key}
   async function open(o) {
     close();
     let hp = null; try { hp = localStorage.getItem("geez-along-hp"); } catch(e) {}
     let pref = {}; try { pref = JSON.parse(localStorage.getItem("geez-sing") || "{}"); } catch(e) {}
-    S = Object.assign({i:0, phase:"ready", mode:pref.mode || "repeat", rate:pref.rate || 1, mic:pref.mic !== false, hp, res:{}, msg:"", tok:0}, o);
+    S = Object.assign({i:0, phase:"ready", mode:pref.mode || "repeat", rate:pref.rate || 1, mic:pref.mic !== false, hp, res:{}, best:{}, refC:{}, live:[], msg:"", tok:0}, o);
     S.lines = (o.lines || []).filter(l => l.b > l.a).map(l => Object.assign({}, l, {w:splitWords(l.g)}));
     const el = document.createElement("div"); el.id = "singOv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Sing");
     el.style.cssText = "position:fixed;inset:0;z-index:88;background:var(--bg);color:var(--ink);display:flex;flex-direction:column";
@@ -41,7 +56,7 @@ var SING = (function(){
     if (!S) { const el = document.getElementById("singOv"); if (el) el.remove(); return; }
     S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording();
     if (S.src instanceof Blob && S.url) URL.revokeObjectURL(S.url);
-    const el = document.getElementById("singOv"); if (el) el.remove(); const done = S.onExit; S = null; if (done) done();
+    const el = document.getElementById("singOv"); if (el) el.remove(); const done = S.onExit; S = null; if (done) done(); else if (window.ZEMA && ZEMA._api && ZEMA._api.draw) ZEMA._api.draw();
   }
   const savePref = () => { try { localStorage.setItem("geez-sing", JSON.stringify({mode:S.mode, rate:S.rate, mic:S.mic})); } catch(e) {} };
   const canScore = () => S.mic && E() && E().mic() && S.score && (S.mode === "repeat" || S.hp === "1");
@@ -60,9 +75,14 @@ var SING = (function(){
     if (S.phase === "turn") return `<b style="color:var(--red)">🎤 Your turn: sing ${L}</b>${canScore() ? "" : " (not recorded)"}`;
     if (S.phase === "along") return `<b style="color:var(--red)">🎤 Sing along</b> · ${L}`;
     if (S.phase === "scoring") return `<span class="qspin"></span> Comparing…`;
-    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<b>Line ${S.i + 1}: about ${Math.round(r.overall)}% like ${esc(S.who || "the priest")}</b> <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button>`;
-    if (S.phase === "done") { const ok = Object.values(S.res).filter(x => !x.err && x.overall != null), avg = ok.length ? Math.round(ok.reduce((a, x) => a + x.overall, 0) / ok.length) : null;
-      return avg == null ? `<b>✓ Finished.</b> ${S.mic ? "No line could be scored. Sing a little louder, closer to the phone." : "Turn on 🎤 Score me in Options to get a score."}` : `<span style="display:block;font-size:34px;font-weight:800;line-height:1.1">${avg}%</span><b>Your score</b> · ${ok.length} of ${S.lines.length} lines scored · <button data-sing="main" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">sing again</button>`; }
+    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<b>Line ${S.i + 1}: <span style="color:${tone(r.overall)}">about ${Math.round(r.overall)}%</span> like ${esc(S.who || "the priest")}</b>${S.best[S.i] > r.overall ? ` <span class="note">(best ${S.best[S.i]}%)</span>` : ""} <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}`;
+    if (S.phase === "done") { const avg = avgBest(), nb = Object.keys(S.best).length;
+      if (avg == null) return `<b>✓ Finished.</b> ${S.mic ? "No line could be scored. Sing a little louder, closer to the phone." : "Turn on 🎤 Score me in Options to get a score."}`;
+      const prev = S.prev, weak = Object.entries(S.best).filter(([, v]) => v < 75).sort((a, b) => a[1] - b[1])[0], link = (k, t) => `<button data-sing="${k}" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">${t}</button>`;
+      return `<span style="display:block;font-size:38px;font-weight:800;line-height:1.1;color:${tone(avg)}">${avg}%</span><b>Your score</b> · ${nb} of ${S.lines.length} lines scored${Object.values(S.tries || {}).some(n => n > 1) ? " (best try per line)" : ""}
+        ${prev ? `<br><span class="note">Last time ${prev.s}%${prev.best > prev.s ? ` · your best ${prev.best}%` : ""}${avg > prev.best ? " · <b>new best</b>" : avg > prev.s ? ` · up ${avg - prev.s}` : ""}</span>` : ""}
+        <span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0 4px">${S.lines.map((l, i) => `<button data-singline="${i}" aria-label="Line ${i + 1}: ${S.best[i] != null ? S.best[i] + "%" : "not scored"}" style="min-width:44px;min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:${S.best[i] != null ? tone(S.best[i]) : "var(--mute)"};font:inherit;font-weight:700;cursor:pointer">${S.best[i] != null ? S.best[i] : "–"}</button>`).join("")}</span>
+        ${weak ? link("weak", "Practise line " + (+weak[0] + 1) + " again") + " · " : ""}${link("main", "sing it all again")}`; }
     if (S.phase === "paused") return `Paused at ${L}`;
     return `${n} line${n === 1 ? "" : "s"}. ${S.mode === "repeat" ? "You'll hear each line, then sing it back." : "Sing with the recording."}`;
   }
@@ -74,6 +94,7 @@ var SING = (function(){
       ${S.msg ? `<div class="card" role="alert" style="margin:10px 14px 0;background:var(--bad)">${esc(S.msg)}</div>` : ""}
       <div id="singWords" tabindex="0" aria-label="Words" style="flex:1;overflow-y:auto;padding:24vh 14px 30vh;max-width:680px;width:100%;margin:0 auto">${S.lines.map(lineHTML).join("")}</div>
       <div style="border-top:1px solid var(--line);padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 12px);max-width:680px;width:100%;margin:0 auto">
+        ${(S.ref || canScore()) && S.phase !== "done" ? `<canvas id="singLane" aria-hidden="true" style="display:block;width:100%;height:64px;margin-bottom:6px;border-radius:10px;background:var(--card)"></canvas>` : ""}
         <div id="singBar" style="height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:8px"><div id="singFill" style="height:100%;width:0;background:${S.phase === "turn" || S.phase === "along" ? "var(--red)" : "var(--green)"}"></div></div>
         <p id="singMsg" role="status" style="margin:0 0 10px;min-height:22px;text-align:center">${banner()}</p>
         ${S.showDetails && S.res[S.i] && S.res[S.i].html ? `<div class="card" style="max-height:30vh;overflow:auto">${S.res[S.i].html}</div>` : ""}
@@ -90,7 +111,7 @@ var SING = (function(){
             ${S.mode === "along" && S.mic ? `<p class="note" style="margin:0">Singing along is scored only with headphones (otherwise the microphone hears the recording). Headphones: <b>${S.hp === "1" ? "yes" : "no"}</b> <button data-sing="hp" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">change</button></p>` : ""}
             ${S.approx ? `<p class="note" style="margin:0">The words were spread over the recording automatically, so a line may start a little early or late. A priest can set exact timings.</p>` : `<p class="note" style="margin:0">Line timings set by ${esc(S.who || "the priest")}. Inside a line the highlight moves at an even pace.</p>`}
             ${S.source ? `<p class="note" style="margin:0">Words: ${esc(S.source)}</p>` : ""}</div></details></div>`;
-    focusLine(false);
+    focusLine(false); lane(S.phase === "done" ? 1 : 0);
   }
   function focusLine(smooth) { const l = document.getElementById("sl" + S.i), box = document.getElementById("singWords"); if (l && box) box.scrollTo({top:l.offsetTop - box.clientHeight * 0.38, behavior:smooth ? "smooth" : "auto"}); }
   // light up words up to fraction p of the line
@@ -100,7 +121,28 @@ var SING = (function(){
     row.querySelectorAll("[data-w]").forEach((sp, k) => { const a0 = acc / tot; acc += syl(l.w[k]); const a1 = acc / tot;
       sp.style.color = p >= a1 ? "var(--red)" : p > a0 ? "var(--red)" : ""; sp.style.textDecoration = p > a0 && p < a1 ? "underline" : ""; sp.style.textUnderlineOffset = "6px"; });
     const f = document.getElementById("singFill"); if (f) f.style.width = Math.round(Math.min(1, p) * 100) + "%";
+    lane(p);
   }
+  // melody lane: the line's melody shape in grey, your voice in red while you sing (both centred on their own middle
+  // note, so singing in another key or octave still lines up)
+  const med = v => { const a = v.slice().sort((x, y) => x - y); return a[a.length >> 1]; };
+  function lane(p) {
+    const cv = document.getElementById("singLane"); if (!cv || !S) return;
+    const dpr = window.devicePixelRatio || 1, W = Math.round(cv.clientWidth * dpr), H = Math.round(64 * dpr); if (!W) return;
+    if (cv.width !== W) { cv.width = W; cv.height = H; }
+    const g = cv.getContext("2d"), cs = getComputedStyle(cv), col = n => cs.getPropertyValue(n).trim() || "#888"; g.clearRect(0, 0, W, H);
+    const y = (m, c) => H / 2 - (m - c) * H / 18, ref = S.refC[S.i], singing = S.phase === "turn" || S.phase === "along";
+    if (ref && ref.length > 1) { const pts = ref.filter(q => q[1] != null), t0 = ref[0][0], T = (ref[ref.length - 1][0] - t0) || 1, c = pts.length ? med(pts.map(q => q[1])) : 0;
+      g.strokeStyle = col("--mute"); g.globalAlpha = .55; g.lineWidth = 5 * dpr; g.lineCap = "round"; g.beginPath(); let on = false;
+      ref.forEach(q => { if (q[1] == null) { on = false; return; } const X = (q[0] - t0) / T * W, Y = y(q[1], c); on ? g.lineTo(X, Y) : g.moveTo(X, Y); on = true; }); g.stroke(); g.globalAlpha = 1; }
+    else if (!singing) { g.fillStyle = col("--mute"); g.font = 13 * dpr + "px system-ui,sans-serif"; g.textAlign = "center"; g.fillText(ref === null ? "Loading the melody…" : S.ref ? "" : "Your voice will show here", W / 2, H / 2 + 4 * dpr); }
+    if (singing) { const L = S.live, T = S.liveT || 1;
+      if (L.length) { const c = med(L.map(q => q[1])); g.strokeStyle = col("--red"); g.lineWidth = 3 * dpr; g.lineCap = "round"; g.beginPath(); let last = -1;
+        L.forEach(q => { const X = q[0] / T * W, Y = Math.max(3, Math.min(H - 3, y(q[1], c))); q[0] - last > 0.15 ? g.moveTo(X, Y) : g.lineTo(X, Y); last = q[0]; }); g.stroke(); }
+      else { g.fillStyle = col("--mute"); g.font = 13 * dpr + "px system-ui,sans-serif"; g.textAlign = "center"; g.fillText(canScore() ? "Listening for your voice…" : "", W / 2, H - 8 * dpr); } }
+    g.fillStyle = col("--ink"); g.globalAlpha = .5; g.fillRect(Math.min(1, Math.max(0, p)) * W - dpr, 0, 2 * dpr, H); g.globalAlpha = 1;
+  }
+  const onVoice = (t, m) => { if (S && m != null && m > 30 && m < 100) S.live.push([t, m]); };
   const setMsg = () => { const m = document.getElementById("singMsg"); if (m) m.innerHTML = banner();
     const run = ["listen", "turn", "along", "scoring", "result"].includes(S.phase), mb = document.querySelector('#singOv [data-sing="main"]'); if (mb) { mb.textContent = run ? "❚❚" : "▶"; mb.setAttribute("aria-label", run ? "Pause" : "Start"); } const f = document.getElementById("singFill"); if (f) f.style.background = S.phase === "turn" || S.phase === "along" ? "var(--red)" : "var(--green)"; };
 
@@ -116,38 +158,48 @@ var SING = (function(){
   }
   function sweep(secs, tok) { const t0 = performance.now(); return new Promise(res => { const tick = () => { if (dead(tok)) return res(false); const p = (performance.now() - t0) / 1000 / secs; paint(p); if (p >= 1) return res(true); S.raf = requestAnimationFrame(tick); }; S.raf = requestAnimationFrame(tick); }); }
   async function runLine() {
-    const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; S.msg = ""; S.showDetails = false;
+    const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate, li = S.i; S.msg = ""; S.showDetails = false; S.live = [];
+    if (S.ref && !(li in S.refC)) { S.refC[li] = null; Promise.resolve().then(() => S.ref(li)).then(c => { if (S) { S.refC[li] = c && c.length ? c : undefined; if (S.i === li && S.phase !== "turn") lane(0); } }, () => { if (S) S.refC[li] = undefined; }); }
     draw(); focusLine(true);
     if (S.mode === "repeat") {
       S.phase = "listen"; setMsg(); if (!await playLine(tok)) return;
       await wait(350); if (dead(tok)) return;
       S.phase = "turn"; paint(0); setMsg();
       if (canScore()) {
-        const recP = E().recordFile(dur + 1.2); const sw = sweep(dur, tok);
+        S.liveT = dur + 1.2; const recP = E().recordFile(dur + 1.2, onVoice); const sw = sweep(dur, tok);
         let take = null; try { take = await recP; } catch(e) { S.msg = "The microphone didn't start. Allow the microphone, or turn off 'Score me' in Options."; S.phase = "paused"; return draw(); }
         await sw; if (dead(tok)) return; await scoreTake(take, tok);
       } else { if (!await sweep(dur + 0.6, tok)) return; }
     } else {
       S.phase = "along"; setMsg();
-      if (canScore()) { const recP = E().recordFile(dur + 0.8); const ok = await playLine(tok); let take = null; try { take = await recP; } catch(e) {} if (!ok) return; if (take) await scoreTake(take, tok); }
+      if (canScore()) { S.liveT = dur + 0.8; const recP = E().recordFile(dur + 0.8, onVoice); const ok = await playLine(tok); let take = null; try { take = await recP; } catch(e) {} if (!ok) return; if (take) await scoreTake(take, tok); }
       else if (!await playLine(tok)) return;
     }
     if (dead(tok)) return;
-    await wait(S.phase === "result" ? 1800 : 500); if (dead(tok)) return;
-    if (S.i < S.lines.length - 1) { S.i++; runLine(); } else { S.phase = "done"; draw(); }
+    await wait(S.phase === "result" ? (S.res[S.i] && S.res[S.i].tip ? 3200 : 2200) : 500); if (dead(tok)) return;
+    if (S.only) { S.only = false; return finishRun(); }
+    if (S.i < S.lines.length - 1) { S.i++; runLine(); } else finishRun();
+  }
+  function finishRun() {
+    S.phase = "done";
+    const avg = avgBest(), key = S.key || S.title;
+    if (avg != null && !S.saved) { const h = (hist()[key] || []); S.prev = h.length ? {s:h[h.length - 1].s, best:Math.max(...h.map(x => x.s))} : null; histAdd(key, S.title, avg, Object.keys(S.best).length, S.lines.length); S.saved = true; }
+    draw();
   }
   async function scoreTake(take, tok) {
     S.phase = "scoring"; setMsg();
-    try { const r = await S.score(S.i, take); if (dead(tok)) return; S.res[S.i] = r || {err:"No score for this line."}; }
+    try { const r = await S.score(S.i, take); if (dead(tok)) return; S.res[S.i] = r || {err:"No score for this line."}; S.tries = S.tries || {}; S.tries[S.i] = (S.tries[S.i] || 0) + 1;
+      if (r && r.overall != null) S.best[S.i] = Math.max(S.best[S.i] || 0, Math.round(r.overall)); }
     catch(e) { S.res[S.i] = {err:(e && e.message) || "Couldn't compare this take."}; }
     S.last = take; S.phase = "result"; setMsg();
   }
   function stop() { S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
   function click(e) {
     const t = e.target.closest("[data-sing],[data-singline]"); if (!t || !S) return; const a = t.dataset.sing, v = t.dataset.v;
-    if (t.dataset.singline != null && a == null) { stop(); S.i = +t.dataset.singline; S.phase = "paused"; draw(); focusLine(true); return; }
+    if (t.dataset.singline != null && a == null) { const wasDone = S.phase === "done"; stop(); S.i = +t.dataset.singline; if (wasDone && S.saved) { S.only = true; return runLine(); } S.phase = "paused"; draw(); focusLine(true); return; }
     if (a === "close") return close();
-    if (a === "main") { if (["listen", "turn", "along", "scoring", "result"].includes(S.phase)) { stop(); S.phase = "paused"; return draw(); } if (S.phase === "done") S.i = 0; return runLine(); }
+    if (a === "main") { if (["listen", "turn", "along", "scoring", "result"].includes(S.phase)) { stop(); S.phase = "paused"; return draw(); } if (S.phase === "done") { S.i = 0; S.best = {}; S.res = {}; S.tries = {}; S.saved = false; S.prev = null; } return runLine(); }
+    if (a === "weak") { const w = Object.entries(S.best).filter(([, v]) => v < 75).sort((x, y) => x[1] - y[1])[0]; if (w) { stop(); S.i = +w[0]; S.only = true; return runLine(); } return; }
     if (a === "again") { stop(); return runLine(); }
     if (a === "prev" && S.i) { stop(); S.i--; return runLine(); }
     if (a === "next" && S.i < S.lines.length - 1) { stop(); S.i++; return runLine(); }
@@ -214,5 +266,5 @@ var SING = (function(){
     T.lines = L.map((g, i) => ({a:Math.round(m[i] * 100) / 100, b:Math.round((m[i + 1] != null ? m[i + 1] : m[i] + 4) * 100) / 100, g:g.slice(0, 300)})).filter(l => l.b > l.a + 0.2);
     T.phase = "check"; tdraw();
   }
-  return {open, close, distribute, timeWords, _state:() => S, _timer:() => T};
+  return {open, close, distribute, timeWords, summary, history:k => hist()[k] || [], _state:() => S, _timer:() => T};
 })();

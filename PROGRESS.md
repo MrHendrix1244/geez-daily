@@ -96,3 +96,11 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - Each line: hear it, sing it back, get a score per line; a large average score at the end, with "sing again".
 - Chants without words still work (lines shown as "♪ Line N"). Other lessons and all chants sit under "Choose something else".
 - Tested in Chromium (fake mic, no network): Start opens today's Misbak with 3 Psalter lines; offline shows the "couldn't load" message. Not yet tested on real phones.
+
+## Sing screen: melody lane, tips, best-of, history (v68)
+- Melody lane under the words: the line's melody shape in grey, your voice drawn in red as you sing (both centred on their own middle note, so another key or octave still lines up). Known zemas and priest lessons both supply the shape.
+- After each line: score coloured green/amber/red plus one tip on the largest measured problem (which quarter was high/low, too slow/fast, rhythm, ornaments), or "Good" when none.
+- Repeating a line keeps your best score for that line; the final score is the average of the best tries.
+- Results: score per line as tappable chips (tap = practise that line), "Practise line N again" for the weakest line under 75 %, "sing it all again", comparison with last time and your best.
+- History stays on this phone (localStorage `geez-sing-hist`, last 20 per chant). Zema tab card shows days in a row and the last score.
+- Tested in Chromium with a generated recording, fake mic and a stub scorer: full run, weakest-line retry (best updated), history and Zema card. Tips checked on synthetic results. Not tested on real phones.

@@ -91,8 +91,10 @@ var ZKNOWN = (function(){
         const l = D.lines[i], p = it.ph.findIndex(x => Math.abs(x[0] - l.a) < 0.05); if (p < 0 || !take.contour) return null;
         const fv = octFix(take.contour.map(q => q[1] == null ? -1 : Math.round(q[1] * 10))), att = take.contour.map((q, k) => [q[0], fv[k] < 0 ? null : fv[k] / 10]);
         const ref = await phraseRef(it, p), res = A().detailed(ref, att); if (res.err) return {err:res.err};
-        return {overall:res.overall, html:A().observe(res, {who:"the recording"})};
-      }});
+        return {overall:res.overall, tip:A().tip(res), html:A().observe(res, {who:"the recording"})};
+      },
+      ref:async i => { const l = D.lines[i], p = it.ph.findIndex(x => Math.abs(x[0] - l.a) < 0.05); return p < 0 ? null : phraseRef(it, p); },
+      key:"k:" + it.url});
   }
   const me = () => (window.SOCIAL && SOCIAL.me && SOCIAL.me()) || {};
   const isAdmin = () => !!(window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().admin);

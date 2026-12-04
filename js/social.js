@@ -401,14 +401,20 @@ var SOCIAL = (function(){
   async function openLessonSing(l) {
     const D = lessonSing(l); if (!D) return;
     let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
+    let bufP = null; // decode the lesson once, shared by scoring and the melody lane
+    const getBuf = () => lesBuf[l.id] ? Promise.resolve(lesBuf[l.id]) : bufP || (bufP = (async () => { const b = await (await fetch(src)).arrayBuffer(), ctx = new (window.AudioContext || window.webkitAudioContext)(); try { lesBuf[l.id] = await ctx.decodeAudioData(b); } finally { try { ctx.close(); } catch(e) {} bufP = null; } return lesBuf[l.id]; })());
     SING.open({title:l.title, who:P(l.priest_id).display_name, src, lines:D.lines, approx:D.approx,
       score:async (i, take) => {
         const ln = D.lines[i];
-        if (!lesBuf[l.id]) { const b = await (await fetch(src)).arrayBuffer(), ctx = new (window.AudioContext || window.webkitAudioContext)(); lesBuf[l.id] = await ctx.decodeAudioData(b); try { ctx.close(); } catch(e) {} }
+        await getBuf();
         const r = await E().compareFiles(WAVE._wavOf(lesBuf[l.id], ln.a, ln.b), take, "");
         const pi = (l.phrases || []).findIndex(p => Math.abs(p.a - ln.a) < 0.05); if (pi >= 0 && r && r.overall != null) lphrSave(l, pi, r.overall);
-        return {overall:r.overall, html:E().resultHTML(r)};
-      }});
+        return {overall:r.overall, tip:ZEMA._api.tip(r), html:E().resultHTML(r)};
+      },
+      ref:async i => { const ln = D.lines[i], Z = ZEMA._api;
+        await getBuf();
+        return Z.contourFromBuffer(await Z.decodeFile(WAVE._wavOf(lesBuf[l.id], ln.a, ln.b))); },
+      key:"l:" + l.id});
   }
   async function openTimer(l) {
     let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
