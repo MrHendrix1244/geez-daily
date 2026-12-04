@@ -120,3 +120,14 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - Melody lane: lines cleaned the same way; colours fixed (the voice line was drawn black). Priest-timed Known-zema lines
   now get a score too (before, lines not matching an automatic line boundary got "No score").
 - Not tested on real phones; not compared with priests' ratings.
+
+## Starting note, lines to work on, synced history (v70)
+- Starting note: before your turn a 0.7 s tone plays the line's first steady note (median of the first voiced frames of the
+  reference). Options → "No starting note" turns it off.
+- Each finished session stores the score of every line. The Zema tab shows "Lines to work on": up to 3 lines whose most
+  recent score is under 70 %, weakest first. Tapping one opens that chant (Known zema or priest lesson) at that line, alone.
+  Practising a line again in the same session updates that session instead of adding a new one.
+- Score history (`geez-sing-hist`) now syncs to the account with the rest of the progress (sessions keyed by time).
+- Recording problems (too loud, too quiet, noisy) show as one line under the score on the Sing screen instead of a pop-up
+  that covered the buttons.
+- Tested in Chromium with a stub scorer (cue step, per-line history, in-place update, card, reopening at the line). Not on phones.

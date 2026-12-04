@@ -1,6 +1,13 @@
 // Zema & Aquaquam: content, pitch lab (YIN pitch detection + DTW contour comparison), ear quiz, rhythm trainer, reference library.
 var ZEMA = (function(){
-  let zStartMsg = "";
+  let zStartMsg = "", zWeak = [];
+  document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zweak]"); if (!t) return; const w = zWeak[+t.dataset.zweak]; if (!w || !w.re) return; zStartMsg = "";
+    try { t.disabled = true; let ok = false;
+      if (w.re.k === "k") ok = window.ZKNOWN && await ZKNOWN.singAt(w.re.cat, w.re.g, w.re.i, w.i);
+      else if (w.re.k === "l") ok = window.SOCIAL && SOCIAL.singLesson && SOCIAL.singLesson(w.re.id, w.i);
+      if (!ok) zStartMsg = w.re.k === "l" ? "That lesson isn't available. Sign in, or it may have been removed." : "Couldn't open that chant."; }
+    catch(err) { zStartMsg = "Couldn't open that chant (" + ((err && err.message) || "no connection") + ")."; }
+    t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
   document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zstart]"); if (!t) return; const v = t.dataset.zstart; zStartMsg = "";
     if (v.indexOf("lesson:") === 0) { if (window.SOCIAL && SOCIAL.singLesson) SOCIAL.singLesson(v.slice(7)); return; }
     try { t.disabled = true; const ok = window.ZKNOWN && await ZKNOWN.singToday(); if (!ok) zStartMsg = "Couldn't open today's chant."; } catch(err) { zStartMsg = "Couldn't load today's chant (" + ((err && err.message) || "no connection") + ")."; }
@@ -97,7 +104,7 @@ var ZEMA = (function(){
   }
   let lastQ = null;
   const qualityHTML = q => q && q.issues && q.issues.length ? `<div class="card" role="status" style="border-left:4px solid var(--gold);margin:8px 0"><b>Recording check</b>${q.issues.map(i => `<p style="margin:4px 0 0">${esc(i[1])}</p>`).join("")}<p class="note" style="margin:4px 0 0">The estimate below is less reliable for this take.</p></div>` : "";
-  function qualityToast(q) { if (!q || !q.issues.length) return; const old = document.getElementById("zQHint"); if (old) old.remove(); const el = document.createElement("div"); el.id = "zQHint"; el.setAttribute("role", "status");
+  function qualityToast(q) { if (!q || !q.issues.length || document.getElementById("singOv")) return; // the Sing screen shows it under the score const old = document.getElementById("zQHint"); if (old) old.remove(); const el = document.createElement("div"); el.id = "zQHint"; el.setAttribute("role", "status");
     el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:90;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:14px;font-size:15px;max-width:520px;margin:0 auto";
     el.textContent = "Recording check: " + q.issues.map(i => i[1]).join(" "); el.addEventListener("click", () => el.remove()); document.body.appendChild(el); setTimeout(() => el.remove(), 9000); }
 
@@ -911,7 +918,10 @@ var ZEMA = (function(){
         ${first ? row('data-zstart="today"', "♫", "Today's Misbak", "From ethiopianorthodox.org") : ""}
         ${row('data-zt="known"', "☰", "All chants", "Misbak for any day, Kidan, Se'atat, Holy Week, Aquaquam")}
         ${!singList.length ? `<p class="note" style="margin:8px 0 0">${window.SOCIAL && SOCIAL.ready && SOCIAL.ready() ? "Lessons from your priest appear here once they time the words." : "Sign in and join your priest's class to sing their lessons too."}</p>` : ""}</details></div>`;
-    return singCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+    zWeak = window.SING && SING.weakLines ? SING.weakLines(3) : [];
+    const weakCard = zWeak.length ? `<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 2px">Lines to work on</h3><p class="note" style="margin:0 0 4px">Your lowest recent scores. Tap one to practise just that line.</p>
+      ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
+    return singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   function qClick(t) {
     const d = t.dataset;
@@ -1229,7 +1239,7 @@ var ZEMA = (function(){
     const out = await recordLive(seconds, (t, m) => { if (m != null) pts.push([t, m]); onTick && onTick(t, m); });
     if (!out.blob) throw new Error("This phone could not save the recording");
     const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : "m4a";
-    const f = new File([out.blob], "recording." + ext, {type:out.blob.type || "audio/mp4"}); f.contour = out.contour; f.dur = out.contour.length ? out.contour[out.contour.length - 1][0] : 0; return f;
+    const f = new File([out.blob], "recording." + ext, {type:out.blob.type || "audio/mp4"}); f.contour = out.contour; f.quality = out.quality; f.dur = out.contour.length ? out.contour[out.contour.length - 1][0] : 0; return f;
   }
   return {
     engine:{compareFiles, summary, resultHTML, recordFile, stopRecording:() => { if (live) live.stop = true; }, recording:() => !!live, noteName:nName, mic:() => hasMic(), micFail:e => { micFail(e); return micHelp(); }},
@@ -1237,6 +1247,6 @@ var ZEMA = (function(){
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
     _test: {yin, midi, compare, melodyMatch, chantStart, synthContour, EX, BASE},
-    _api: {tip, chantStart, cleanLine:c => { if (!c || !c.length) return []; const t0 = c[0][0]; return clean(grid(c.map(q => [q[0] - t0, q[1]]))).map((m, i) => [t0 + i * 0.05, m]); }, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
+    _api: {tone:(m, d) => playNotes([{st:0, d:d || 0.7}], m), tip, chantStart, cleanLine:c => { if (!c || !c.length) return []; const t0 = c[0][0]; return clean(grid(c.map(q => [q[0] - t0, q[1]]))).map((m, i) => [t0 + i * 0.05, m]); }, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

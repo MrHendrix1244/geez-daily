@@ -400,7 +400,7 @@ var SOCIAL = (function(){
     return {lines:SING.distribute(text, ph.map(p => [p.a, p.b])), approx:text.length !== ph.length};
   }
   let lesBuf = {}, lesStart = {};
-  async function openLessonSing(l) {
+  async function openLessonSing(l, line) {
     const D0 = lessonSing(l); if (!D0) return;
     let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
     let bufP = null; // decode the lesson once, shared by scoring and the melody lane
@@ -409,7 +409,7 @@ var SOCIAL = (function(){
     if (!lesStart[l.id]) { S.t.busy = "Getting the lesson ready…"; drawT(); try { const buf = await getBuf(); lesStart[l.id] = {st:ZEMA._api.chantStart(await ZEMA._api.contourFromBuffer(buf, true))}; } catch(e) { lesStart[l.id] = {st:0}; } S.t.busy = ""; drawT(); }
     const D = lessonSing(l, lesStart[l.id].st) || D0;
     const st = lesStart[l.id].st, D0a = D0.lines[0] ? D0.lines[0].a : 0;
-    SING.open({title:l.title, who:P(l.priest_id).display_name, src, lines:D.lines, approx:D.approx, intro:st > 0 && D.lines[0] && D.lines[0].a > D0a ? {skip:D.lines[0].a, from:D0a} : null,
+    SING.open({title:l.title, who:P(l.priest_id).display_name, src, startLine:line, reopen:{k:"l", id:l.id}, lines:D.lines, approx:D.approx, intro:st > 0 && D.lines[0] && D.lines[0].a > D0a ? {skip:D.lines[0].a, from:D0a} : null,
       score:async (i, take) => {
         const ln = D.lines[i];
         await getBuf();
@@ -704,7 +704,7 @@ var SOCIAL = (function(){
     singLessons() { // for the Zema tab: my priest's lessons that can be sung line by line, newest first
       if (!S.ready || S.failed || !S.me || isPriest()) return [];
       return visibleLessons().filter(l => !(examOf(l) && examOf(l).mode === "independent") && lessonSing(l)).slice(0, 5).map(l => ({id:l.id, title:l.title, who:P(l.priest_id).display_name, timed:!lessonSing(l).approx})); },
-    singLesson(id) { const l = S.lessons.find(x => x.id === id); if (l) openLessonSing(l); },
+    singLesson(id, line) { const l = (S.lessons || []).find(x => x.id === id); if (l) { openLessonSing(l, line); return true; } return false; },
     isPriest, ready:() => S.ready && !S.failed && !!S.me, me:() => S.me, uid:() => S.uid, person:P, teachCount:() => S.tcount || 0, _S:S
   };
 })();

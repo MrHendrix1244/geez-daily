@@ -24,13 +24,21 @@ var SING = (function(){
   // ---- score history (this phone only): per chant, newest last ----
   const HK = "geez-sing-hist";
   const hist = () => { try { return JSON.parse(localStorage.getItem(HK) || "{}"); } catch(e) { return {}; } };
-  function histAdd(key, title, s, n, of) { const h = hist(); (h[key] = h[key] || []).push({d:Date.now(), s, n, of, t:String(title || "").slice(0, 120)}); h[key] = h[key].slice(-20); try { localStorage.setItem(HK, JSON.stringify(h)); } catch(e) {} }
+  const when = x => x.at || x.d || 0;
+  function histAdd(key, title, s, n, of, lines, re, replace) { const h = hist(), L = h[key] = h[key] || []; const old = replace && L.length ? L.pop() : null; L.push({at:old && old.at ? old.at : Date.now(), s, n, of, t:String(title || "").slice(0, 120), lines, re}); h[key] = h[key].slice(-20); try { localStorage.setItem(HK, JSON.stringify(h)); } catch(e) {} }
   const dayN = d => Math.floor((d - new Date(d).getTimezoneOffset() * 60000) / 864e5);
   function summary() { // for the Zema tab card: last session anywhere, days in a row with a scored session
-    const all = Object.values(hist()).flat().sort((a, b) => a.d - b.d); if (!all.length) return null;
-    const days = [...new Set(all.map(x => dayN(x.d)))].sort((a, b) => b - a), today = dayN(Date.now()); let run = 0;
+    const all = Object.values(hist()).flat().sort((a, b) => when(a) - when(b)); if (!all.length) return null;
+    const days = [...new Set(all.map(x => dayN(when(x))))].sort((a, b) => b - a), today = dayN(Date.now()); let run = 0;
     if (days[0] >= today - 1) { run = 1; for (let k = 1; k < days.length && days[k] === days[k - 1] - 1; k++) run++; }
     return {last:all[all.length - 1], streak:run, today:days[0] === today, sessions:all.length};
+  }
+  // lines to work on: per chant, each line's most recent score; lines under 70 %, weakest first
+  function weakLines(max) {
+    const out = [], h = hist();
+    Object.entries(h).forEach(([key, list]) => { const last = {}; list.slice().sort((a, b) => when(a) - when(b)).forEach(e => { (e.lines || []).forEach(([i, v, txt]) => { last[i] = {v, at:when(e), txt, title:e.t, re:e.re || list[list.length - 1].re}; }); });
+      Object.entries(last).forEach(([i, x]) => { if (x.v < 70 && x.re) out.push(Object.assign({key, i:+i}, x)); }); });
+    return out.sort((a, b) => a.v - b.v || b.at - a.at).slice(0, max || 3);
   }
   const tone = v => v >= 75 ? "var(--green)" : v >= 50 ? "var(--gold-ink)" : "var(--red)";
   const avgBest = () => { const v = Object.values(S.best); return v.length ? Math.round(v.reduce((a, x) => a + x, 0) / v.length) : null; };
@@ -41,9 +49,10 @@ var SING = (function(){
     close();
     let hp = null; try { hp = localStorage.getItem("geez-along-hp"); } catch(e) {}
     let pref = {}; try { pref = JSON.parse(localStorage.getItem("geez-sing") || "{}"); } catch(e) {}
-    S = Object.assign({i:0, phase:"ready", mode:pref.mode || "repeat", rate:pref.rate || 1, mic:pref.mic !== false, auto:!!pref.auto, hp, res:{}, best:{}, refC:{}, live:[], msg:"", tok:0}, o);
+    S = Object.assign({i:0, phase:"ready", mode:pref.mode || "repeat", rate:pref.rate || 1, mic:pref.mic !== false, auto:!!pref.auto, cue:pref.cue !== false, hp, res:{}, best:{}, refC:{}, live:[], msg:"", tok:0}, o);
     S.lines = (o.lines || []).filter(l => l.b > l.a).map(l => Object.assign({}, l, {w:splitWords(l.g)}));
     // o.intro = {skip: seconds where the chant starts, from: where line 1 would start with the opening included}
+    if (o.startLine != null && o.startLine < S.lines.length) { S.i = o.startLine; S.only = true; }
     S.intro = o.intro && o.intro.skip > o.intro.from && S.lines.length && Math.abs(S.lines[0].a - o.intro.skip) < 0.05 ? o.intro : null; S.withIntro = false;
     const el = document.createElement("div"); el.id = "singOv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Sing");
     el.style.cssText = "position:fixed;inset:0;z-index:88;background:var(--bg);color:var(--ink);display:flex;flex-direction:column";
@@ -60,7 +69,7 @@ var SING = (function(){
     if (S.src instanceof Blob && S.url) URL.revokeObjectURL(S.url);
     const el = document.getElementById("singOv"); if (el) el.remove(); const done = S.onExit; S = null; if (done) done(); else if (window.ZEMA && ZEMA._api && ZEMA._api.draw) ZEMA._api.draw();
   }
-  const savePref = () => { try { localStorage.setItem("geez-sing", JSON.stringify({mode:S.mode, rate:S.rate, mic:S.mic, auto:S.auto})); } catch(e) {} };
+  const savePref = () => { try { localStorage.setItem("geez-sing", JSON.stringify({mode:S.mode, rate:S.rate, mic:S.mic, auto:S.auto, cue:S.cue})); } catch(e) {} };
   const canScore = () => S.mic && E() && E().mic() && S.score && (S.mode === "repeat" || S.hp === "1");
 
   // ---- drawing ----
@@ -74,12 +83,13 @@ var SING = (function(){
     const n = S.lines.length, L = `line ${S.i + 1} of ${n}`;
     const r = S.res[S.i];
     if (S.phase === "listen") return `<b style="color:var(--green)">🎧 Listen to ${esc(S.who || "the priest")}</b> · ${L}`;
+    if (S.phase === "cue") return `♪ Your starting note…`;
     if (S.phase === "wait") return `<b>Your turn.</b> Say ${L} back when you're ready.`;
     if (S.phase === "turn") return `<b style="color:var(--red)">🎤 Recording: sing ${L}</b>${canScore() ? " · tap Done when you finish" : " (not recorded)"}`;
     if (S.phase === "along") return `<b style="color:var(--red)">🎤 Sing along</b> · ${L}`;
     if (S.phase === "scoring") return `<span class="qspin"></span> Comparing…`;
     if (S.phase === "result" && !r) return `Line ${S.i + 1} done.`;
-    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<b>Line ${S.i + 1}: <span style="color:${tone(r.overall)}">about ${Math.round(r.overall)}%</span> like ${esc(S.who || "the priest")}</b>${S.best[S.i] > r.overall ? ` <span class="note">(best ${S.best[S.i]}%)</span>` : ""} <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}`;
+    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<b>Line ${S.i + 1}: <span style="color:${tone(r.overall)}">about ${Math.round(r.overall)}%</span> like ${esc(S.who || "the priest")}</b>${S.best[S.i] > r.overall ? ` <span class="note">(best ${S.best[S.i]}%)</span>` : ""} <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}${r.q ? `<br><span class="note">🎙 ${esc(r.q)}</span>` : ""}`;
     if (S.phase === "done") { const avg = avgBest(), nb = Object.keys(S.best).length;
       if (avg == null) return `<b>✓ Finished.</b> ${S.mic ? "No line could be scored. Sing a little louder, closer to the phone." : "Turn on 🎤 Score me in Options to get a score."}`;
       const prev = S.prev, weak = Object.entries(S.best).filter(([, v]) => v < 75).sort((a, b) => a[1] - b[1])[0], link = (k, t) => `<button data-sing="${k}" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">${t}</button>`;
@@ -106,7 +116,8 @@ var SING = (function(){
         <details style="margin-top:10px"${S.opts ? " open" : ""}><summary class="note" data-sing="opts" style="cursor:pointer;text-align:center">Options: ${S.mode === "repeat" ? (S.auto ? "hands-free" : "listen, then say it back") : "sing along"} · ${S.rate}× · ${S.mic ? "score me" : "no recording"}</summary>
           <div style="display:grid;gap:8px;margin-top:8px">
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("mode", "repeat", "Listen → say it back", S.mode === "repeat")}${seg("mode", "along", "Sing along", S.mode === "along")}</div>
-            ${S.mode === "repeat" ? `<div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("auto", "0", "I tap to start my turn", !S.auto)}${seg("auto", "1", "Hands-free", S.auto)}</div>` : ""}
+            ${S.mode === "repeat" ? `<div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("auto", "0", "I tap to start my turn", !S.auto)}${seg("auto", "1", "Hands-free", S.auto)}</div>
+            <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("cue", "1", "♪ Starting note first", S.cue)}${seg("cue", "0", "No starting note", !S.cue)}</div>` : ""}
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${[1, 0.75, 0.5].map(r => seg("rate", r, r + "×", S.rate === r)).join("")}</div>
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("mic", "1", "🎤 Score me", S.mic)}${seg("mic", "0", "Just practise", !S.mic)}</div>
             ${S.mode === "along" && S.mic ? `<p class="note" style="margin:0">Singing along is scored only with headphones (otherwise the microphone hears the recording). Headphones: <b>${S.hp === "1" ? "yes" : "no"}</b> <button data-sing="hp" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">change</button></p>` : ""}
@@ -145,7 +156,7 @@ var SING = (function(){
       else { g.fillStyle = col("--mute"); g.font = 13 * dpr + "px system-ui,sans-serif"; g.textAlign = "center"; g.fillText(canScore() ? "Listening for your voice…" : "", W / 2, H - 8 * dpr); } }
     g.fillStyle = col("--ink"); g.globalAlpha = .5; g.fillRect(Math.min(1, Math.max(0, p)) * W - dpr, 0, 2 * dpr, H); g.globalAlpha = 1;
   }
-  const RUN = ["listen", "turn", "along", "scoring"];
+  const RUN = ["listen", "cue", "turn", "along", "scoring"];
   function controls() {
     const pill = (k, label, aria, red) => `<button data-sing="${k}" aria-label="${aria}" style="flex:1;max-width:320px;min-height:64px;border-radius:32px;border:0;background:${red ? "var(--red)" : "var(--card)"};color:${red ? "light-dark(#fff,#2a0006)" : "var(--ink)"};font:inherit;font-size:20px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)">${label}</button>`;
     const small = (k, label, dis) => `<button class="btn ghost" data-sing="${k}" style="min-height:48px;flex:1;max-width:160px" ${dis ? "disabled" : ""}>${label}</button>`;
@@ -196,6 +207,8 @@ var SING = (function(){
   async function sayBack() {
     const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; prepLine();
     try { S.audio.pause(); } catch(e) {}
+    const first = S.cue ? firstNote(S.refC[S.i]) : null;
+    if (first != null && A() && A().tone) { S.phase = "cue"; draw(); paint(0); A().tone(first, 0.7); await wait(900); if (dead(tok)) return; }
     S.phase = "turn"; draw(); paint(0);
     if (!canScore()) { await sweep(dur + 0.6, tok); if (dead(tok)) return; S.phase = "result"; setMsg(); if (S.auto) { await wait(600); if (!dead(tok)) advance(); } return; }
     const max = dur * 1.8 + 3; S.liveT = Math.max(dur + 1.5, 2); S.vFirst = null; S.vLast = null; S.recT0 = performance.now(); S.ended = false;
@@ -206,6 +219,8 @@ var SING = (function(){
     await scoreTake(take, tok); if (dead(tok)) return;
     if (S.auto) { await wait(S.res[S.i] && S.res[S.i].tip ? 3200 : 2200); if (!dead(tok)) advance(); }
   }
+  // the line's first steady note (median of its first 6 voiced frames), for the starting-note cue
+  function firstNote(c) { if (!c) return null; const v = []; for (const q of c) { if (q[1] != null) v.push(q[1]); else if (v.length && v.length < 4) v.length = 0; if (v.length >= 6) break; } return v.length >= 4 ? med(v) : null; }
   function advance() {
     if (S.only) { S.only = false; return finishRun(); }
     if (S.i < S.lines.length - 1) { S.i++; listenLine(); } else finishRun();
@@ -223,12 +238,14 @@ var SING = (function(){
   function finishRun() {
     S.phase = "done";
     const avg = avgBest(), key = S.key || S.title;
-    if (avg != null && !S.saved) { const h = (hist()[key] || []); S.prev = h.length ? {s:h[h.length - 1].s, best:Math.max(...h.map(x => x.s))} : null; histAdd(key, S.title, avg, Object.keys(S.best).length, S.lines.length); S.saved = true; }
+    if (avg != null) { // first finish adds a session; finishing again (a line practised again) updates that session
+      if (!S.saved) { const h = (hist()[key] || []); S.prev = h.length ? {s:h[h.length - 1].s, best:Math.max(...h.map(x => x.s))} : null; }
+      histAdd(key, S.title, avg, Object.keys(S.best).length, S.lines.length, Object.entries(S.best).map(([i, v]) => [+i, v, (S.lines[i] && S.lines[i].g || "").slice(0, 60)]), S.reopen || null, S.saved); S.saved = true; }
     draw();
   }
   async function scoreTake(take, tok) {
     S.phase = "scoring"; setMsg();
-    try { const r = await S.score(S.i, take); if (dead(tok)) return; S.res[S.i] = r || {err:"No score for this line."}; S.tries = S.tries || {}; S.tries[S.i] = (S.tries[S.i] || 0) + 1;
+    try { const r = await S.score(S.i, take); if (dead(tok)) return; S.res[S.i] = r || {err:"No score for this line."}; const qi = take && take.quality && take.quality.issues && take.quality.issues[0]; if (qi) S.res[S.i] = Object.assign({}, S.res[S.i], {q:qi[1]}); S.tries = S.tries || {}; S.tries[S.i] = (S.tries[S.i] || 0) + 1;
       if (r && r.overall != null) S.best[S.i] = Math.max(S.best[S.i] || 0, Math.round(r.overall)); }
     catch(e) { if (dead(tok)) return; S.res[S.i] = {err:(e && e.message) || "Couldn't compare this take."}; }
     S.last = take; S.phase = "result"; setMsg();
@@ -255,6 +272,7 @@ var SING = (function(){
     if (a === "opts") { S.opts = !S.opts; return; }
     if (a === "mode") { stop(); S.mode = v; S.phase = "paused"; savePref(); S.opts = true; return draw(); }
     if (a === "intro" && S.intro) { stop(); S.withIntro = !S.withIntro; S.lines[0].a = S.withIntro ? S.intro.from : S.intro.skip; delete S.refC[0]; delete S.res[0]; delete S.best[0]; S.i = 0; S.phase = "paused"; S.opts = true; return draw(); }
+    if (a === "cue") { S.cue = v === "1"; savePref(); S.opts = true; return draw(); }
     if (a === "auto") { S.auto = v === "1"; savePref(); S.opts = true; return draw(); }
     if (a === "rate") { S.rate = +v; savePref(); S.opts = true; return draw(); }
     if (a === "mic") { S.mic = v === "1"; savePref(); S.opts = true; return draw(); }
@@ -316,5 +334,5 @@ var SING = (function(){
     T.lines = L.map((g, i) => ({a:Math.round(m[i] * 100) / 100, b:Math.round((m[i + 1] != null ? m[i + 1] : m[i] + 4) * 100) / 100, g:g.slice(0, 300)})).filter(l => l.b > l.a + 0.2);
     T.phase = "check"; tdraw();
   }
-  return {open, close, distribute, timeWords, summary, history:k => hist()[k] || [], _state:() => S, _timer:() => T};
+  return {open, close, distribute, timeWords, summary, weakLines, history:k => hist()[k] || [], _state:() => S, _timer:() => T};
 })();

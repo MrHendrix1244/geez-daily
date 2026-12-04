@@ -84,9 +84,9 @@ var ZKNOWN = (function(){
     if (W.src === "priest") return {lines:W.row.lines.filter(l => (l.g || "").trim()).map(l => ({a:l.t0, b:l.t1, g:l.g, en:l.en || ""})), approx:false, source:W.row.source || "", who:"reviewed by " + (W.who || "a priest")};
     return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:"Psalm " + W.ps + ":" + W.v + ", Ge'ez Psalter (found automatically)"};
   }
-  function openSing(it) {
+  function openSing(it, line) {
     let D = singLines(it); if (!D || !D.lines.length) D = {lines:it.ph.map(p => ({a:p[0], b:p[1], g:""})), approx:false, source:""};
-    SING.open({title:it.title, who:"the recording", src:it.url, offset:it.o, lines:D.lines, approx:D.approx, source:D.source, intro:it.st > 0 ? {skip:it.st, from:0} : null,
+    SING.open({title:it.title, who:"the recording", src:it.url, offset:it.o, lines:D.lines, approx:D.approx, source:D.source, intro:it.st > 0 ? {skip:it.st, from:0} : null, startLine:line, reopen:{k:"k", cat:K.cat, g:K.g, i:K.i},
       score:async (i, take) => {
         const l = D.lines[i]; if (!take.contour) return null;
         const fv = octFix(take.contour.map(q => q[1] == null ? -1 : Math.round(q[1] * 10))), att = take.contour.map((q, k) => [q[0], fv[k] < 0 ? null : fv[k] / 10]);
@@ -392,16 +392,25 @@ var ZKNOWN = (function(){
     const out = []; metas.forEach((C, ci) => C.groups.forEach((g, gi) => g[1].forEach((x, ii) => out.push([ix.cats[ci].cat, gi, ii, x[0], g[0], ix.cats[ci].name])))); return out;
   }
   // one tap from the Zema tab: today's Misbak in the Sing screen (prefers today's chant whose words are known)
+  async function loadFor(cat) {
+    if (!K.idx) K.idx = await getJSON("data/zema/index.json");
+    if (!K.cats[cat]) K.cats[cat] = await getJSON("data/zema/" + cat + ".json");
+    if (!PSW) { try { PSW = await getJSON("data/zema/misbak-words.json"); } catch(e) { PSW = {}; } }
+  }
+  // reopen a chant on the Sing screen at one line (from "Lines to work on")
+  async function singAt(cat, g, i, line) {
+    if (!window.SING) return false; await loadFor(cat);
+    K.cat = cat; K.g = +g || 0; K.i = +i || 0; K.ph = 0; K.res = null; save();
+    const it = item(); if (!it) return false; openSing(it, line); return true;
+  }
   async function singToday() {
     if (!window.SING) return false;
-    if (!K.idx) K.idx = await getJSON("data/zema/index.json");
-    if (!K.cats.misbak) K.cats.misbak = await getJSON("data/zema/misbak.json");
-    if (!PSW) { try { PSW = await getJSON("data/zema/misbak-words.json"); } catch(e) { PSW = {}; } }
+    await loadFor("misbak");
     const C = K.cats.misbak, t = todayIdx(C); K.cat = "misbak";
     if (t) { const e = ethToday(), pre = MONTHS[e.month - 1] + " " + e.day + " ", its = C.groups[t[0]][1], cands = its.map((x, k) => [x, k]).filter(([x]) => x[0].startsWith(pre)), best = cands.find(([x]) => PSW[x[1]]) || cands[0]; K.g = t[0]; K.i = best ? best[1] : t[1]; }
     K.ph = 0; K.res = null; save();
     const it = item(); if (!it) return false; openSing(it); return true;
   }
   const todayTitle = () => { const C = K.cats.misbak; if (!C) return ""; const t = todayIdx(C); return t ? C.groups[t[0]][1][t[1]][0] : ""; };
-  return {singToday, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
+  return {singToday, singAt, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
 })();
