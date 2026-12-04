@@ -389,6 +389,32 @@ var SOCIAL = (function(){
   const lphr = () => { try { return JSON.parse(localStorage.getItem("geez-lphr") || "{}"); } catch(e) { return {}; } };
   function lphrSave(l, i, s) { const o = lphr(), L = o[l.id] = o[l.id] || {title:l.title, ph:{}}, p = l.phrases[i], x = L.ph[i] || {best:0, n:0};
     L.title = l.title; L.at = Date.now(); L.ph[i] = {best:Math.max(x.best, Math.round(s)), n:x.n + 1, t:Date.now(), a:p.a, b:p.b}; try { localStorage.setItem("geez-lphr", JSON.stringify(o)); } catch(e) {} if (window.SYNC) SYNC.soon(); }
+  // lines for the Sing screen: the priest's timed words, or the lesson text spread over the marked phrases
+  function lessonSing(l) {
+    const ph = Array.isArray(l.phrases) ? l.phrases.filter(p => p.b > p.a) : [];
+    if (!ph.length || !window.SING) return null;
+    if (ph.every(p => (p.g || "").trim())) return {lines:ph.map(p => ({a:p.a, b:p.b, g:p.g, en:p.note || ""})), approx:false};
+    const text = String(l.body || "").split(/\n+/).map(x => x.trim()).filter(Boolean); if (!text.length) return null;
+    return {lines:SING.distribute(text, ph.map(p => [p.a, p.b])), approx:text.length !== ph.length};
+  }
+  let lesBuf = {};
+  async function openLessonSing(l) {
+    const D = lessonSing(l); if (!D) return;
+    let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
+    SING.open({title:l.title, who:P(l.priest_id).display_name, src, lines:D.lines, approx:D.approx,
+      score:async (i, take) => {
+        const ln = D.lines[i];
+        if (!lesBuf[l.id]) { const b = await (await fetch(src)).arrayBuffer(), ctx = new (window.AudioContext || window.webkitAudioContext)(); lesBuf[l.id] = await ctx.decodeAudioData(b); try { ctx.close(); } catch(e) {} }
+        const r = await E().compareFiles(WAVE._wavOf(lesBuf[l.id], ln.a, ln.b), take, "");
+        const pi = (l.phrases || []).findIndex(p => Math.abs(p.a - ln.a) < 0.05); if (pi >= 0 && r && r.overall != null) lphrSave(l, pi, r.overall);
+        return {overall:r.overall, html:E().resultHTML(r)};
+      }});
+  }
+  async function openTimer(l) {
+    let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
+    const ph = Array.isArray(l.phrases) ? l.phrases : [], text = ph.length && ph.every(p => (p.g || "").trim()) ? ph.map(p => p.g).join("\n") : (l.body || "");
+    SING.timeWords({title:l.title, src, text, onSave:async lines => { const {error} = await S.sb.from("lessons").update({phrases:lines.map(x => ({a:x.a, b:x.b, g:x.g, note:""}))}).eq("id", l.id); if (error) throw new Error(/phrases/.test(error.message) ? "Needs database update 17." : error.message); l.phrases = lines.map(x => ({a:x.a, b:x.b, g:x.g, note:""})); drawT(); }});
+  }
   async function savePhrases(l, ph) {
     const {error} = await S.sb.from("lessons").update({phrases:ph}).eq("id", l.id);
     if (error) { S.t.note = /phrases/.test(error.message) ? "Phrases need database update 17. Ask the admin to run it." : error.message; return drawT(); }
@@ -403,6 +429,10 @@ var SOCIAL = (function(){
     return `<button class="btn ghost" data-sclose="1" style="min-height:40px">‹ Back</button>
       <div class="card"><div style="display:flex;gap:10px;align-items:center">${avatar(l.priest_id, 40)}<span style="flex:1"><b style="font-size:18px">${esc(l.title)}</b><br><span class="note">${esc(P(l.priest_id).display_name)} · ${ago(l.created_at)}${mine ? " · to " + esc(targetsOf(l.id)) : ""}</span></span></div>
       ${l.body ? `<div class="gz" style="font-size:22px;line-height:1.5;margin-top:10px;white-space:pre-line">${esc(l.body)}</div>` : ""}${hideRef ? `<p class="note" style="margin:12px 0 0">🔒 The priest's recording is hidden during this test.</p>` : `<button class="btn" data-splay="${esc(l.audio_url)}" style="margin-top:12px">▶ Listen to the priest</button>`}</div>
+      ${hideRef ? "" : (() => { const D = lessonSing(l);
+        if (mine) return window.SING ? `<div class="card"><b>Words that move with your recording</b><p class="note" style="margin:4px 0 10px">${D && !D.approx ? "✓ Timed. Students see each line light up as you sing it, then sing it back." : "Type the words one line per row, then tap as each line starts while your recording plays. Takes about as long as the recording. This replaces the phrases marked below."}</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-stime="${esc(l.id)}">⏱ ${D && !D.approx ? "Time again" : "Time the words"}</button>${D ? `<button class="btn ghost" data-ssing="${esc(l.id)}">🎤 Preview</button>` : ""}</div></div>` : "";
+        return D ? `<button class="btn wide" data-ssing="${esc(l.id)}" style="min-height:60px;font-size:19px;margin-bottom:12px">🎤 Sing line by line<span class="note" style="display:block;color:inherit;opacity:.85;font-size:13px">Hear ${esc(P(l.priest_id).display_name)}, then sing each line back as the words move</span></button>` : "";
+      })()}
       ${hideRef ? "" : phraseCard(l, mine)}
       ${!mine && window.OFFL ? `<div class="card" style="display:flex;gap:10px;align-items:center"><span style="flex:1"><b>${OFFL.has(l.id) ? "✓ Saved on this phone" : "Practise without internet"}</b><br><span class="note">${OFFL.has(l.id) ? "Find it in Zema → Saved lessons. Save again to get the priest's latest phrases." : "Saves the recording, words and phrases on this phone."}</span></span><button class="btn ghost" data-soffsave="${esc(l.id)}" style="min-height:44px">${OFFL.has(l.id) ? "Update" : "⬇ Save"}</button></div>` : ""}
       ${examBanner(l, mine)}
@@ -499,7 +529,7 @@ var SOCIAL = (function(){
 
   // ---------- events ----------
   async function onClick(e) {
-    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-sphr],[data-soffsave],[data-sphsing],[data-sphme],[data-sphplay],[data-sphadd],[data-sphdel],[data-srub],[data-sdec],[data-sexmode],[data-sexatt],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport],[data-scode],[data-scopy],[data-svid]"); if (!t) return;
+    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-sphr],[data-soffsave],[data-sphsing],[data-sphme],[data-sphplay],[data-sphadd],[data-sphdel],[data-srub],[data-sdec],[data-sexmode],[data-sexatt],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport],[data-scode],[data-scopy],[data-svid],[data-ssing],[data-stime]"); if (!t) return;
     const d = t.dataset;
     if (d.srole) { saveForm(); S.form.role = d.srole; return redraw(); }
     if (d.s === "saveprofile") return saveProfile();
@@ -521,6 +551,8 @@ var SOCIAL = (function(){
     if (d.sinvite && window.INVITE) return INVITE.open();
     if (d.sinvdm) { if (window.INVITE) INVITE.done(); return openDM(d.sinvdm); }
     if (d.scall && window.CALLS) return CALLS.start(S.m.conv, d.scall);
+    if (d.ssing) { const l = S.lessons.find(x => x.id === d.ssing); if (l) openLessonSing(l); return; }
+    if (d.stime) { const l = S.lessons.find(x => x.id === d.stime); if (l) openTimer(l); return; }
     if (d.s === "video" && window.VMSG) { const c = S.m.conv; return VMSG.record(async (blob, dur, meta, ext) => {
       const url = (await window.GEEZ_ASSETS.uploadPrivate(blob, {ext})).url;
       try { await send({conversation_id:c, kind:"video", media_url:url, dur:dur || null, meta}); }
@@ -641,6 +673,7 @@ var SOCIAL = (function(){
     el.addEventListener("touchstart", e => { const b = e.target.closest("[data-msg]"); if (!b) return; pressT = setTimeout(() => { pressT = null; menu(b.dataset.msg, !!b.dataset.mine); }, 480); }, {passive:true});
     ["touchend","touchmove","touchcancel"].forEach(ev => el.addEventListener(ev, () => { if (pressT) { clearTimeout(pressT); pressT = null; } }, {passive:true}));
   }
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zsing]"); if (t) { const l = S.lessons.find(x => x.id === t.dataset.zsing); if (l) openLessonSing(l); } });
   return {
     start, counts, redraw:() => redraw(), onBadge(fn) { badgeFn = fn; },
     mountMessages(el) { mRoot = el; bind(el); drawM(); },
@@ -656,6 +689,10 @@ var SOCIAL = (function(){
     openLessons() { // for the Today plan: lessons from my priest I haven't tried yet, soonest due first
       if (!S.ready || S.failed || !S.me || isPriest()) return [];
       return visibleLessons().filter(l => !tried(l.id, S.uid)).map(l => ({id:l.id, title:l.title, due:dueOf(l.id, S.uid)})).sort((a, b) => (a.due || "9").localeCompare(b.due || "9")); },
+    singLessons() { // for the Zema tab: my priest's lessons that can be sung line by line, newest first
+      if (!S.ready || S.failed || !S.me || isPriest()) return [];
+      return visibleLessons().filter(l => !(examOf(l) && examOf(l).mode === "independent") && lessonSing(l)).slice(0, 5).map(l => ({id:l.id, title:l.title, who:P(l.priest_id).display_name, timed:!lessonSing(l).approx})); },
+    singLesson(id) { const l = S.lessons.find(x => x.id === id); if (l) openLessonSing(l); },
     isPriest, ready:() => S.ready && !S.failed && !!S.me, me:() => S.me, uid:() => S.uid, person:P, teachCount:() => S.tcount || 0, _S:S
   };
 })();

@@ -1,0 +1,217 @@
+// Sing screen: the words move with the chant. Line by line, the student hears the priest (the words light up as it plays),
+// then it's their turn (the same words light up at the same pace while they sing), then the next line.
+// Line timings come from the priest (lesson timings, or timed chant words). Within a line the highlight moves at an even
+// pace through the syllables (one Ge'ez letter = one syllable); chant stretches syllables, so this is close, not exact.
+// When lines were spread over the recording automatically, the screen says the timing is approximate.
+var SING = (function(){
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const syl = w => Math.max(1, (w.match(/[ሀ-፟]/g) || []).length || Math.ceil(w.length / 3));
+  const splitWords = g => String(g || "").split(/[\s፡]+/).filter(Boolean);
+  const E = () => window.ZEMA && ZEMA.engine, A = () => window.ZEMA && ZEMA._api;
+  let S = null;
+  const dead = tok => !S || tok !== S.tok;
+
+  // spread text lines over the recording's phrases by syllable count (used when the counts don't match)
+  function distribute(textLines, phrases) {
+    const words = textLines.flatMap(l => splitWords(l)); if (!words.length || !phrases.length) return [];
+    if (textLines.length === phrases.length) return phrases.map((p, i) => ({a:p[0], b:p[1], g:textLines[i]}));
+    const tot = words.reduce((s, w) => s + syl(w), 0), durs = phrases.map(p => p[1] - p[0]), D = durs.reduce((s, d) => s + d, 0);
+    const out = phrases.map(p => ({a:p[0], b:p[1], w:[]})); let acc = 0, k = 0, edge = durs[0] / D;
+    words.forEach(w => { const mid = (acc + syl(w) / 2) / tot; while (k < phrases.length - 1 && mid > edge) { k++; edge += durs[k] / D; } out[k].w.push(w); acc += syl(w); });
+    return out.filter(l => l.w.length).map(l => ({a:l.a, b:l.b, g:l.w.join(" ")}));
+  }
+
+  // o: {title, who, src (URL or Blob), offset, lines:[{a,b,g,en}], approx, score:async(i, take) -> {overall, html} | null, source}
+  async function open(o) {
+    close();
+    let hp = null; try { hp = localStorage.getItem("geez-along-hp"); } catch(e) {}
+    let pref = {}; try { pref = JSON.parse(localStorage.getItem("geez-sing") || "{}"); } catch(e) {}
+    S = Object.assign({i:0, phase:"ready", mode:pref.mode || "repeat", rate:pref.rate || 1, mic:pref.mic !== false, hp, res:{}, msg:"", tok:0}, o);
+    S.lines = (o.lines || []).filter(l => l.b > l.a && (l.g || "").trim()).map(l => Object.assign({}, l, {w:splitWords(l.g)}));
+    const el = document.createElement("div"); el.id = "singOv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Sing");
+    el.style.cssText = "position:fixed;inset:0;z-index:88;background:var(--bg);color:var(--ink);display:flex;flex-direction:column";
+    document.body.appendChild(el); el.addEventListener("click", click);
+    const url = o.src instanceof Blob ? URL.createObjectURL(o.src) : o.src;
+    S.audio = new Audio(); S.audio.preload = "auto"; S.audio.src = url; S.audio.setAttribute("playsinline", ""); S.url = url;
+    try { S.audio.preservesPitch = true; } catch(e) {}
+    S.audio.addEventListener("error", () => { if (S) { S.msg = "The recording couldn't be loaded. Check your internet connection."; S.phase = "ready"; draw(); } });
+    draw();
+  }
+  function close() {
+    if (!S) { const el = document.getElementById("singOv"); if (el) el.remove(); return; }
+    S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording();
+    if (S.src instanceof Blob && S.url) URL.revokeObjectURL(S.url);
+    const el = document.getElementById("singOv"); if (el) el.remove(); const done = S.onExit; S = null; if (done) done();
+  }
+  const savePref = () => { try { localStorage.setItem("geez-sing", JSON.stringify({mode:S.mode, rate:S.rate, mic:S.mic})); } catch(e) {} };
+  const canScore = () => S.mic && E() && E().mic() && S.score && (S.mode === "repeat" || S.hp === "1");
+
+  // ---- drawing ----
+  function lineHTML(l, i) {
+    const cur = i === S.i, past = i < S.i;
+    const words = l.w.map((w, k) => `<span data-w="${k}" style="transition:color .12s">${esc(w)}</span>`).join(" ");
+    return `<button id="sl${i}" data-singline="${i}" aria-label="Line ${i + 1}${cur ? ", current" : ""}" aria-current="${cur ? "true" : "false"}" style="display:block;width:100%;text-align:left;border:0;font:inherit;color:inherit;background:transparent;cursor:pointer;padding:${cur ? "14px 12px" : "6px 12px"};border-radius:16px;margin:4px 0;${cur ? "background:var(--card) !important;box-shadow:0 2px 10px rgba(0,0,0,.06)" : ""};opacity:${cur ? 1 : past ? .45 : .7}">
+      <div class="gz" lang="gez" style="font-size:${cur ? 30 : 21}px;line-height:1.45;font-weight:${cur ? 700 : 500}">${words}</div>${l.en ? `<div class="note" style="font-size:${cur ? 15 : 13}px">${esc(l.en)}</div>` : ""}</button>`;
+  }
+  function banner() {
+    const n = S.lines.length, L = `line ${S.i + 1} of ${n}`;
+    const r = S.res[S.i];
+    if (S.phase === "listen") return `<b style="color:var(--green)">🎧 Listen to ${esc(S.who || "the priest")}</b> · ${L}`;
+    if (S.phase === "turn") return `<b style="color:var(--red)">🎤 Your turn: sing ${L}</b>${canScore() ? "" : " (not recorded)"}`;
+    if (S.phase === "along") return `<b style="color:var(--red)">🎤 Sing along</b> · ${L}`;
+    if (S.phase === "scoring") return `<span class="qspin"></span> Comparing…`;
+    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<b>Line ${S.i + 1}: about ${Math.round(r.overall)}% like ${esc(S.who || "the priest")}</b> <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button>`;
+    if (S.phase === "done") return `<b>✓ Finished.</b> ${Object.keys(S.res).length ? "Average about " + Math.round(Object.values(S.res).filter(x => !x.err).reduce((a, x, _, A2) => a + x.overall / A2.length, 0)) + "%." : ""}`;
+    if (S.phase === "paused") return `Paused at ${L}`;
+    return `${n} line${n === 1 ? "" : "s"}. ${S.mode === "repeat" ? "You'll hear each line, then sing it back." : "Sing with the recording."}`;
+  }
+  function draw() {
+    const el = document.getElementById("singOv"); if (!el || !S) return;
+    const running = ["listen", "turn", "along", "scoring", "result"].includes(S.phase);
+    const seg = (k, v, lab, cur) => `<button data-sing="${k}" data-v="${v}" aria-pressed="${cur}" style="flex:1;min-height:40px;border:0;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:${cur ? "var(--ink)" : "transparent"};color:${cur ? "var(--bg)" : "var(--ink)"}">${lab}</button>`;
+    el.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)"><button class="btn ghost" data-sing="close" style="min-height:40px">‹ Back</button><div style="flex:1;min-width:0;text-align:center"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.title || "Sing")}</b><span class="note">${esc(S.who || "")}${S.approx ? " · timing approximate" : ""}</span></div><span style="width:70px"></span></div>
+      ${S.msg ? `<div class="card" role="alert" style="margin:10px 14px 0;background:var(--bad)">${esc(S.msg)}</div>` : ""}
+      <div id="singWords" tabindex="0" aria-label="Words" style="flex:1;overflow-y:auto;padding:24vh 14px 30vh;max-width:680px;width:100%;margin:0 auto">${S.lines.map(lineHTML).join("")}</div>
+      <div style="border-top:1px solid var(--line);padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 12px);max-width:680px;width:100%;margin:0 auto">
+        <div id="singBar" style="height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:8px"><div id="singFill" style="height:100%;width:0;background:${S.phase === "turn" || S.phase === "along" ? "var(--red)" : "var(--green)"}"></div></div>
+        <p id="singMsg" role="status" style="margin:0 0 10px;min-height:22px;text-align:center">${banner()}</p>
+        ${S.showDetails && S.res[S.i] && S.res[S.i].html ? `<div class="card" style="max-height:30vh;overflow:auto">${S.res[S.i].html}</div>` : ""}
+        <div style="display:flex;align-items:center;justify-content:center;gap:14px">
+          <button class="btn ghost" data-sing="prev" aria-label="Previous line" style="min-width:52px;min-height:52px" ${S.i ? "" : "disabled"}>‹</button>
+          <button data-sing="main" aria-label="${running ? "Pause" : "Start"}" style="width:76px;height:76px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:30px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18)">${running ? "❚❚" : "▶"}</button>
+          <button class="btn ghost" data-sing="again" aria-label="Repeat this line" style="min-width:52px;min-height:52px">↻</button>
+          <button class="btn ghost" data-sing="next" aria-label="Next line" style="min-width:52px;min-height:52px" ${S.i < S.lines.length - 1 ? "" : "disabled"}>›</button></div>
+        <details style="margin-top:10px"${S.opts ? " open" : ""}><summary class="note" data-sing="opts" style="cursor:pointer;text-align:center">Options: ${S.mode === "repeat" ? "listen, then your turn" : "sing along"} · ${S.rate}× · ${S.mic ? "score me" : "no recording"}</summary>
+          <div style="display:grid;gap:8px;margin-top:8px">
+            <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("mode", "repeat", "Listen → your turn", S.mode === "repeat")}${seg("mode", "along", "Sing along", S.mode === "along")}</div>
+            <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${[1, 0.75, 0.5].map(r => seg("rate", r, r + "×", S.rate === r)).join("")}</div>
+            <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("mic", "1", "🎤 Score me", S.mic)}${seg("mic", "0", "Just practise", !S.mic)}</div>
+            ${S.mode === "along" && S.mic ? `<p class="note" style="margin:0">Singing along is scored only with headphones (otherwise the microphone hears the recording). Headphones: <b>${S.hp === "1" ? "yes" : "no"}</b> <button data-sing="hp" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">change</button></p>` : ""}
+            ${S.approx ? `<p class="note" style="margin:0">The words were spread over the recording automatically, so a line may start a little early or late. A priest can set exact timings.</p>` : `<p class="note" style="margin:0">Line timings set by ${esc(S.who || "the priest")}. Inside a line the highlight moves at an even pace.</p>`}
+            ${S.source ? `<p class="note" style="margin:0">Words: ${esc(S.source)}</p>` : ""}</div></details></div>`;
+    focusLine(false);
+  }
+  function focusLine(smooth) { const l = document.getElementById("sl" + S.i), box = document.getElementById("singWords"); if (l && box) box.scrollTo({top:l.offsetTop - box.clientHeight * 0.38, behavior:smooth ? "smooth" : "auto"}); }
+  // light up words up to fraction p of the line
+  function paint(p) {
+    const l = S.lines[S.i], row = document.getElementById("sl" + S.i); if (!l || !row) return;
+    const tot = l.w.reduce((s, w) => s + syl(w), 0); let acc = 0;
+    row.querySelectorAll("[data-w]").forEach((sp, k) => { const a0 = acc / tot; acc += syl(l.w[k]); const a1 = acc / tot;
+      sp.style.color = p >= a1 ? "var(--red)" : p > a0 ? "var(--red)" : ""; sp.style.textDecoration = p > a0 && p < a1 ? "underline" : ""; sp.style.textUnderlineOffset = "6px"; });
+    const f = document.getElementById("singFill"); if (f) f.style.width = Math.round(Math.min(1, p) * 100) + "%";
+  }
+  const setMsg = () => { const m = document.getElementById("singMsg"); if (m) m.innerHTML = banner();
+    const run = ["listen", "turn", "along", "scoring", "result"].includes(S.phase), mb = document.querySelector('#singOv [data-sing="main"]'); if (mb) { mb.textContent = run ? "❚❚" : "▶"; mb.setAttribute("aria-label", run ? "Pause" : "Start"); } const f = document.getElementById("singFill"); if (f) f.style.background = S.phase === "turn" || S.phase === "along" ? "var(--red)" : "var(--green)"; };
+
+  // ---- running a line ----
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  function playLine(tok) {
+    const l = S.lines[S.i], a = (S.offset || 0) + l.a, b = (S.offset || 0) + l.b, au = S.audio;
+    return new Promise(res => {
+      au.playbackRate = S.rate; au.currentTime = a;
+      const tick = () => { if (dead(tok)) return res(false); const t = au.currentTime; paint((t - a) / (b - a)); if (t >= b || au.ended) { au.pause(); paint(1); return res(true); } S.raf = requestAnimationFrame(tick); };
+      au.play().then(() => { S.raf = requestAnimationFrame(tick); }).catch(e => { if (S) { S.msg = "Tap ▶ to start (the browser needs a tap before playing sound)."; S.phase = "paused"; draw(); } res(false); });
+    });
+  }
+  function sweep(secs, tok) { const t0 = performance.now(); return new Promise(res => { const tick = () => { if (dead(tok)) return res(false); const p = (performance.now() - t0) / 1000 / secs; paint(p); if (p >= 1) return res(true); S.raf = requestAnimationFrame(tick); }; S.raf = requestAnimationFrame(tick); }); }
+  async function runLine() {
+    const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; S.msg = ""; S.showDetails = false;
+    draw(); focusLine(true);
+    if (S.mode === "repeat") {
+      S.phase = "listen"; setMsg(); if (!await playLine(tok)) return;
+      await wait(350); if (dead(tok)) return;
+      S.phase = "turn"; paint(0); setMsg();
+      if (canScore()) {
+        const recP = E().recordFile(dur + 1.2); const sw = sweep(dur, tok);
+        let take = null; try { take = await recP; } catch(e) { S.msg = "The microphone didn't start. Allow the microphone, or turn off 'Score me' in Options."; S.phase = "paused"; return draw(); }
+        await sw; if (dead(tok)) return; await scoreTake(take, tok);
+      } else { if (!await sweep(dur + 0.6, tok)) return; }
+    } else {
+      S.phase = "along"; setMsg();
+      if (canScore()) { const recP = E().recordFile(dur + 0.8); const ok = await playLine(tok); let take = null; try { take = await recP; } catch(e) {} if (!ok) return; if (take) await scoreTake(take, tok); }
+      else if (!await playLine(tok)) return;
+    }
+    if (dead(tok)) return;
+    await wait(S.phase === "result" ? 1800 : 500); if (dead(tok)) return;
+    if (S.i < S.lines.length - 1) { S.i++; runLine(); } else { S.phase = "done"; draw(); }
+  }
+  async function scoreTake(take, tok) {
+    S.phase = "scoring"; setMsg();
+    try { const r = await S.score(S.i, take); if (dead(tok)) return; S.res[S.i] = r || {err:"No score for this line."}; }
+    catch(e) { S.res[S.i] = {err:(e && e.message) || "Couldn't compare this take."}; }
+    S.last = take; S.phase = "result"; setMsg();
+  }
+  function stop() { S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
+  function click(e) {
+    const t = e.target.closest("[data-sing],[data-singline]"); if (!t || !S) return; const a = t.dataset.sing, v = t.dataset.v;
+    if (t.dataset.singline != null && a == null) { stop(); S.i = +t.dataset.singline; S.phase = "paused"; draw(); focusLine(true); return; }
+    if (a === "close") return close();
+    if (a === "main") { if (["listen", "turn", "along", "scoring", "result"].includes(S.phase)) { stop(); S.phase = "paused"; return draw(); } if (S.phase === "done") S.i = 0; return runLine(); }
+    if (a === "again") { stop(); return runLine(); }
+    if (a === "prev" && S.i) { stop(); S.i--; return runLine(); }
+    if (a === "next" && S.i < S.lines.length - 1) { stop(); S.i++; return runLine(); }
+    if (a === "details") { S.showDetails = !S.showDetails; return draw(); }
+    if (a === "opts") { S.opts = !S.opts; return; }
+    if (a === "mode") { stop(); S.mode = v; S.phase = "paused"; savePref(); S.opts = true; return draw(); }
+    if (a === "rate") { S.rate = +v; savePref(); S.opts = true; return draw(); }
+    if (a === "mic") { S.mic = v === "1"; savePref(); S.opts = true; return draw(); }
+    if (a === "hp") { S.hp = S.hp === "1" ? "0" : "1"; try { localStorage.setItem("geez-along-hp", S.hp); } catch(err) {} S.opts = true; return draw(); }
+  }
+  document.addEventListener("keydown", e => { if (!S || /INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) return; if (e.key === "Escape") close(); else if (e.key === " ") { e.preventDefault(); const b = document.querySelector('#singOv [data-sing="main"]'); if (b) b.click(); } });
+
+  // ---- priest: time the words by tapping as each line starts ----
+  let T = null;
+  async function timeWords(o) { // o: {title, src, text, onSave(lines)}
+    closeTimer();
+    T = Object.assign({phase:"text", marks:[], rate:1}, o);
+    const el = document.createElement("div"); el.id = "timeOv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Time the words");
+    el.style.cssText = "position:fixed;inset:0;z-index:88;background:var(--bg);color:var(--ink);overflow:auto";
+    document.body.appendChild(el); el.addEventListener("click", tclick);
+    T.url = o.src instanceof Blob ? URL.createObjectURL(o.src) : o.src; T.audio = new Audio(T.url); T.audio.preload = "auto";
+    tdraw();
+  }
+  function closeTimer() { if (!T) return; try { T.audio.pause(); } catch(e) {} cancelAnimationFrame(T.raf); if (T.src instanceof Blob) URL.revokeObjectURL(T.url); const el = document.getElementById("timeOv"); if (el) el.remove(); T = null; }
+  const tlines = () => (T.text || "").split(/\n+/).map(s => s.trim()).filter(Boolean);
+  function tdraw() {
+    const el = document.getElementById("timeOv"); if (!el || !T) return; const L = tlines(), k = T.marks.length;
+    let h = `<div style="max-width:640px;margin:0 auto;padding:14px 16px 40px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><button class="btn ghost" data-tw="close" style="min-height:40px">‹ Back</button><b style="flex:1;text-align:center">Time the words</b><span style="width:70px"></span></div>`;
+    if (T.msg) h += `<div class="card" role="alert" style="background:var(--bad)">${esc(T.msg)}</div>`;
+    if (T.phase === "text") {
+      h += `<p class="note">Step 1 of 2. Type or paste the words, <b>one sung line per row</b>, exactly as you sing them. Students will see these lines move with your recording.</p>
+        <textarea id="tw_text" class="gz" rows="10" style="width:100%;font-size:20px;line-height:1.5;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${esc(T.text || "")}</textarea>
+        <button class="btn wide" data-tw="go" style="margin-top:10px">Next: tap along with the recording</button>`;
+    } else if (T.phase === "tap" || T.phase === "ready") {
+      const next = k < L.length ? `Line ${k + 1} starts now` : "The last line has ended";
+      h += `<p class="note">Step 2 of 2. Press ▶ Play, then tap the big button <b>the moment each line starts</b>. After the last line, tap once more when it ends. ${T.rate !== 1 ? "Playing at " + T.rate + "× so you can keep up; times are saved for normal speed." : ""}</p>
+        <div style="display:grid;gap:4px;margin:10px 0">${L.map((l, i) => `<div class="gz" style="padding:8px 10px;border-radius:10px;font-size:${i === k ? 22 : 17}px;font-weight:${i === k ? 700 : 400};background:${i === k ? "var(--card)" : "transparent"};opacity:${i < k ? .5 : 1}">${i < k ? "✓ " : ""}${esc(l)}${T.marks[i] != null ? ` <span class="note">${T.marks[i].toFixed(1)} s</span>` : ""}</div>`).join("")}</div>
+        <div style="display:flex;gap:8px;margin-bottom:10px">${T.phase === "ready" ? `<button class="btn" data-tw="play" style="flex:1">▶ Play</button>` : `<button class="btn ghost" data-tw="restart" style="flex:1">↺ Start again</button>`}${[1, 0.75].map(r => `<button class="chip ${T.rate === r ? "on" : ""}" data-tw="rate" data-v="${r}">${r}×</button>`).join("")}</div>
+        <button data-tw="mark" ${T.phase === "tap" ? "" : "disabled"} style="width:100%;min-height:110px;border-radius:20px;border:0;background:${T.phase === "tap" ? "var(--red)" : "var(--line)"};color:#fff;font:inherit;font-size:22px;font-weight:800;cursor:pointer">${esc(next)}</button>
+        <button class="btn ghost wide" data-tw="undo" style="margin-top:8px" ${k ? "" : "disabled"}>Undo last tap</button>
+        <button class="btn ghost wide" data-tw="back" style="margin-top:8px">‹ Edit the words</button>`;
+    } else if (T.phase === "check") {
+      h += `<p class="note">Check: play the lines one by one. If one starts too early or late, start again.</p>
+        ${T.lines.map((l, i) => `<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0"><button class="btn ghost" data-tw="hear" data-v="${i}" style="min-height:40px">▶</button><span class="gz" style="flex:1;font-size:18px">${esc(l.g)}</span><span class="note">${l.a.toFixed(1)}–${l.b.toFixed(1)} s</span></div>`).join("")}
+        <button class="btn wide" data-tw="save" style="margin-top:12px" ${T.saving ? "disabled" : ""}>${T.saving ? "Saving…" : "Save for students"}</button>
+        <button class="btn ghost wide" data-tw="restart" style="margin-top:8px">↺ Tap again</button>`;
+    }
+    el.innerHTML = h + `</div>`;
+  }
+  async function tclick(e) {
+    const t = e.target.closest("[data-tw]"); if (!t || !T) return; const a = t.dataset.tw; T.msg = "";
+    if (a === "close") return closeTimer();
+    if (a === "go") { T.text = (document.getElementById("tw_text") || {}).value || ""; const L = tlines(); if (!L.length) { T.msg = "Type at least one line."; return tdraw(); } if (L.length > 60) { T.msg = "Up to 60 lines."; return tdraw(); } T.phase = "ready"; T.marks = []; return tdraw(); }
+    if (a === "back") { T.audio.pause(); T.phase = "text"; return tdraw(); }
+    if (a === "rate") { T.rate = +t.dataset.v; T.audio.playbackRate = T.rate; return tdraw(); }
+    if (a === "play" || a === "restart") { T.marks = []; T.audio.currentTime = 0; T.audio.playbackRate = T.rate; T.phase = "tap"; T.audio.play().catch(() => { T.msg = "The recording didn't play."; T.phase = "ready"; tdraw(); }); T.audio.onended = () => { if (T && T.phase === "tap" && T.marks.length === tlines().length) { T.marks.push(T.audio.duration); finish(); } }; return tdraw(); }
+    if (a === "mark" && T.phase === "tap") { T.marks.push(T.audio.currentTime); if (T.marks.length > tlines().length) { T.audio.pause(); return finish(); } return tdraw(); }
+    if (a === "undo") { T.marks.pop(); return tdraw(); }
+    if (a === "hear") { const l = T.lines[+t.dataset.v]; T.audio.playbackRate = 1; T.audio.currentTime = l.a; T.audio.play().catch(() => {}); clearTimeout(T.stopT); T.stopT = setTimeout(() => T && T.audio.pause(), (l.b - l.a) * 1000); return; }
+    if (a === "save") { T.saving = true; tdraw(); try { await T.onSave(T.lines); closeTimer(); } catch(err) { T.saving = false; T.msg = "Not saved: " + ((err && err.message) || "error"); tdraw(); } }
+  }
+  function finish() {
+    const L = tlines(), m = T.marks.slice(0, L.length + 1);
+    T.lines = L.map((g, i) => ({a:Math.round(m[i] * 100) / 100, b:Math.round((m[i + 1] != null ? m[i + 1] : m[i] + 4) * 100) / 100, g:g.slice(0, 300)})).filter(l => l.b > l.a + 0.2);
+    T.phase = "check"; tdraw();
+  }
+  return {open, close, distribute, timeWords, _state:() => S, _timer:() => T};
+})();

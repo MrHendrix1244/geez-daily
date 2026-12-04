@@ -453,7 +453,7 @@ function act(e) {
   if (d.libseg) { libTab = d.libseg; return render(); }
   if (d.cal !== undefined) { const k = +d.cal; if (k === 0) { calY = 0; } else { calM += k; if (calM < 1) { calM = 13; calY--; } if (calM > 13) { calM = 1; calY++; } } return render(true); }
   if (d.zema) return go("zema");
-  if (d.zematoday) { if (window.ZEMA) ZEMA.open("known"); if (window.ZKNOWN) ZKNOWN.today(); return go("zema"); }
+  if (d.zematoday) { if (window.ZEMA) ZEMA.open("known"); if (window.ZKNOWN) { ZKNOWN.today(); if (d.zsingtoday && ZKNOWN.autoSing) ZKNOWN.autoSing(); } return go("zema"); }
   if (d.gomsg) return go("msg");
   if (d.day) return openDay(+d.day);
   if (d.saint) return openSaint(d.saint);

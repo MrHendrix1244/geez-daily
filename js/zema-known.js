@@ -78,6 +78,22 @@ var ZKNOWN = (function(){
     const cur = W.lines.filter(l => l.ph === K.ph), show = cur.length ? cur : W.lines;
     return `<div style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line)"><div class="note" style="margin-bottom:4px">${cur.length ? "Words of line " + (K.ph + 1) : "Words to sing"}${W.src === "psalter" ? ` · Psalm ${W.ps}:${W.v}` : ""}</div>${show.map(l => `<div class="gz" lang="gez" style="font-size:24px;line-height:1.55;font-weight:600">${esc(l.g)}</div>${l.en ? `<div class="note">${esc(l.en)}</div>` : ""}`).join("")}</div>`;
   }
+  // lines for the Sing screen: a priest's timed words (exact line timings) or the Psalter words spread over the recording's lines
+  function singLines(it) {
+    const W = words(it); if (!W || !window.SING) return null;
+    if (W.src === "priest") return {lines:W.row.lines.filter(l => (l.g || "").trim()).map(l => ({a:l.t0, b:l.t1, g:l.g, en:l.en || ""})), approx:false, source:W.row.source || "", who:"reviewed by " + (W.who || "a priest")};
+    return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:"Psalm " + W.ps + ":" + W.v + ", Ge'ez Psalter (found automatically)"};
+  }
+  function openSing(it) {
+    const D = singLines(it); if (!D || !D.lines.length) return;
+    SING.open({title:it.title, who:"the recording", src:it.url, offset:it.o, lines:D.lines, approx:D.approx, source:D.source,
+      score:async (i, take) => {
+        const l = D.lines[i], p = it.ph.findIndex(x => Math.abs(x[0] - l.a) < 0.05); if (p < 0 || !take.contour) return null;
+        const fv = octFix(take.contour.map(q => q[1] == null ? -1 : Math.round(q[1] * 10))), att = take.contour.map((q, k) => [q[0], fv[k] < 0 ? null : fv[k] / 10]);
+        const ref = await phraseRef(it, p), res = A().detailed(ref, att); if (res.err) return {err:res.err};
+        return {overall:res.overall, html:A().observe(res, {who:"the recording"})};
+      }});
+  }
   const me = () => (window.SOCIAL && SOCIAL.me && SOCIAL.me()) || {};
   const isAdmin = () => !!(window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().admin);
   const canEdit = () => isAdmin() || me().role === "priest", canPublish = () => isAdmin() || (me().role === "priest" && me().verified);
@@ -151,7 +167,11 @@ var ZKNOWN = (function(){
       <select id="zk_i" aria-label="Chant" style="${sel}" class="gz">${(C.groups[K.g] || ["", []])[1].map((x, k) => `<option value="${k}" ${k === K.i ? "selected" : ""}>${esc(x[0])}</option>`).join("")}</select></div>`;
     const it = item(); if (!it) return h;
     const H = hist();
-    h += `<div class="card qcard"><div class="gz" style="font-size:19px;font-weight:700;line-height:1.4">${esc(it.title)}</div><div class="note">${esc(it.g)} · ${it.dur >= 299 ? "over 5 min · lines from the first 5 min" : mmss(it.dur)} · ${it.ph.length} line${it.ph.length === 1 ? "" : "s"}</div>
+    const SL = singLines(it);
+    h += `<div class="card qcard"><div class="gz" style="font-size:19px;font-weight:700;line-height:1.4">${esc(it.title)}</div>`;
+    if (K.autoSing && SL && SL.lines.length) { K.autoSing = false; setTimeout(() => openSing(it), 0); } else if (K.autoSing && SL === null && PSW) K.autoSing = false;
+    if (SL && SL.lines.length) h += `<button class="btn wide" data-zk="sing" style="margin:10px 0 2px;min-height:56px;font-size:18px">🎤 Sing it: the words move with the chant</button>`;
+    h += `<div class="note">${esc(it.g)} · ${it.dur >= 299 ? "over 5 min · lines from the first 5 min" : mmss(it.dur)} · ${it.ph.length} line${it.ph.length === 1 ? "" : "s"}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px">${it.ph.map((p, k) => { const s = (H[it.url + "#" + k] || []); const n = s.length; return `<button data-zk="ph" data-v="${k}" style="padding:8px 10px;border-radius:10px;border:2px solid ${k === K.ph ? "var(--red)" : "var(--line)"};background:${k === K.ph ? "var(--bg)" : "var(--card)"};color:var(--ink);cursor:pointer;font-weight:700;min-width:58px">Line ${k + 1}<br><span class="note" style="font-weight:500">${n ? "✓ " + n + "×" : mmss(p[0])}</span></button>`; }).join("")}</div>
       ${textBox(it)}
       <div id="zk_ref">${K.refHtml && K.refFor === hkey(it) ? K.refHtml : ""}</div>
@@ -334,6 +354,7 @@ var ZKNOWN = (function(){
     }
     else if (a === "hp") { try { localStorage.setItem("geez-along-hp", d.v); } catch(e) {} K.askHp = false; redraw(); return click({dataset:{zk:"along"}}); }
     else if (a === "hpreset") { try { localStorage.removeItem("geez-along-hp"); } catch(e) {} K.askHp = true; redraw(); }
+    else if (a === "sing" && it) { A().stopPlay(); openSing(it); }
     else if (a === "rec") { K.lastMode = "rec"; K.tok++; if (!A().isLive()) record(); }
     else if (a === "stop") A().stopLive();
     return true;
@@ -367,5 +388,5 @@ var ZKNOWN = (function(){
     const metas = await Promise.all(ix.cats.map(c => K.cats[c.cat] ? Promise.resolve(K.cats[c.cat]) : getJSON("data/zema/" + c.cat + ".json").then(j => (K.cats[c.cat] = j))));
     const out = []; metas.forEach((C, ci) => C.groups.forEach((g, gi) => g[1].forEach((x, ii) => out.push([ix.cats[ci].cat, gi, ii, x[0], g[0], ix.cats[ci].name])))); return out;
   }
-  return {view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
+  return {autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
 })();

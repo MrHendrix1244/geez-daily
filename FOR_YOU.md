@@ -12,6 +12,7 @@ Work continues without waiting for these. When you're back, ask "what do I need 
    - Save a lesson (⬇ Save on the lesson), switch on airplane mode, open Zema → Saved lessons, loop a phrase and sing it.
    - Open the app in Safari on iPhone (my tests ran only in Chrome; Safari isn't available in my test setup).
    - Sing very close and loud, then normally, in Known zemas: the "Recording check" notice should appear only for the first.
+   - Sing screen: as the priest, open a lesson → ⏱ Time the words → type the lines → tap along → Save. As the student, Zema tab → 🎤 Sing with your priest → the lesson → ▶. Also Zema → Today's Misbak.
    - As a student, open the chat with your priest → 🎬 → record 10 s → Send. As the priest, open it, try 0.25×, frame steps, Mirror, A–B loop, and send a comment; tap the 🎬 time chip in the chat. On iPhone this is the riskiest part (Safari records MP4, Chrome records WebM; both should play on both).
    - Me → Account → Delete my account, on a spare test account (not yours). It should end with the message that your account, files and this phone's app data were deleted.
 2. **Choose a contact email for the privacy page** (Me → About, privacy & help). It will be public, so a separate address
