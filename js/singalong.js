@@ -65,7 +65,7 @@ var SING = (function(){
   }
   function close() {
     if (!S) { const el = document.getElementById("singOv"); if (el) el.remove(); return; }
-    S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording();
+    S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); dropMe();
     if (S.src instanceof Blob && S.url) URL.revokeObjectURL(S.url);
     const el = document.getElementById("singOv"); if (el) el.remove(); const done = S.onExit; S = null; if (done) done(); else if (window.ZEMA && ZEMA._api && ZEMA._api.draw) ZEMA._api.draw();
   }
@@ -164,7 +164,7 @@ var SING = (function(){
     const last = S.i >= S.lines.length - 1;
     if (S.phase === "wait") return `<div style="display:flex;justify-content:center">${pill("main", "🎤 Say it back", "Say it back", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("hear", "🎧 Hear again")}${small("next", last ? "Finish ›" : "Skip ›")}</div>`;
     if (S.phase === "turn") return `<div style="display:flex;justify-content:center">${pill("main", "■ Done", "Done singing", true)}</div>`;
-    if (S.phase === "result") return `<div style="display:flex;justify-content:center">${pill("main", last || S.only ? "See my score ›" : "Next line ›", last ? "See my score" : "Next line", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("say", "🎤 Try again")}${small("hear", "🎧 Hear again")}</div>`;
+    if (S.phase === "result") return `<div style="display:flex;justify-content:center">${pill("main", last || S.only ? "See my score ›" : "Next line ›", last ? "See my score" : "Next line", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("say", "🎤 Try again")}${small("hear", "🎧 Hear again")}</div>${S.last && !(S.res[S.i] || {}).err ? `<div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("me", "▶ Me")}${small("both", "⇄ Compare")}</div>` : ""}`;
     const running = RUN.includes(S.phase);
     return `<div style="display:flex;align-items:center;justify-content:center;gap:14px">
           <button class="btn ghost" data-sing="prev" aria-label="Previous line" style="min-width:52px;min-height:52px" ${S.i ? "" : "disabled"}>‹</button>
@@ -249,9 +249,20 @@ var SING = (function(){
     try { const r = await S.score(S.i, take); if (dead(tok)) return; S.res[S.i] = r || {err:"No score for this line."}; const qi = take && take.quality && take.quality.issues && take.quality.issues[0]; if (qi) S.res[S.i] = Object.assign({}, S.res[S.i], {q:qi[1]}); S.tries = S.tries || {}; S.tries[S.i] = (S.tries[S.i] || 0) + 1;
       if (r && r.overall != null) S.best[S.i] = Math.max(S.best[S.i] || 0, Math.round(r.overall)); }
     catch(e) { if (dead(tok)) return; S.res[S.i] = {err:(e && e.message) || "Couldn't compare this take."}; }
-    S.last = take; S.phase = "result"; setMsg();
+    dropMe(); if (take) take.voiceAt = S.mode === "repeat" && S.vFirst != null ? S.vFirst : 0; S.last = take; S.phase = "result"; setMsg();
   }
-  function stop() { S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
+  // play the student's own take for this line (kept in memory only, never uploaded)
+  function playMe(tok) {
+    if (!S.last) return Promise.resolve(false);
+    if (!S.meA) { S.meU = URL.createObjectURL(S.last); S.meA = new Audio(S.meU); }
+    const au = S.meA, t0 = Math.max(0, (S.last.voiceAt || 0) - 0.3);
+    return new Promise(res => { let done = false; const end = ok => { if (done) return; done = true; au.onended = null; cancelAnimationFrame(S.raf); paint(1); res(ok && !dead(tok)); };
+      au.onended = () => end(true); au.currentTime = t0;
+      const tick = () => { if (dead(tok)) { au.pause(); return end(false); } const D = isFinite(au.duration) && au.duration > 0 ? au.duration : S.last.dur || 0; if (D) paint((au.currentTime - t0) / Math.max(0.1, D - t0)); S.raf = requestAnimationFrame(tick); };
+      au.play().then(() => { S.raf = requestAnimationFrame(tick); }).catch(() => end(false)); });
+  }
+  function dropMe() { if (!S) return; try { if (S.meA) S.meA.pause(); } catch(e) {} if (S.meU) URL.revokeObjectURL(S.meU); S.meA = S.meU = null; }
+  function stop() { S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} try { if (S.meA) S.meA.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
   function click(e) {
     const t = e.target.closest("[data-sing],[data-singline]"); if (!t || !S) return; const a = t.dataset.sing, v = t.dataset.v;
     if (t.dataset.singline != null && a == null) { const wasDone = S.phase === "done"; stop(); S.i = +t.dataset.singline; if (wasDone && S.saved) { S.only = true; return listenLine(); } S.phase = "paused"; draw(); focusLine(true); return; }
@@ -265,6 +276,7 @@ var SING = (function(){
       return listenLine();
     }
     if (a === "say") { stop(); return sayBack(); }
+    if ((a === "me" || a === "both") && S.phase === "result" && S.last) { stop(); const tok = S.tok; (async () => { if (a === "both") { if (!await playLine(tok)) return; await wait(450); if (dead(tok)) return; } await playMe(tok); })(); return; }
     if (a === "weak") { const w = Object.entries(S.best).filter(([, v]) => v < 75).sort((x, y) => x[1] - y[1])[0]; if (w) { stop(); S.i = +w[0]; S.only = true; return listenLine(); } return; }
     if (a === "hear" || a === "again") { stop(); return listenLine(); }
     if (a === "prev" && S.i) { stop(); S.i--; return listenLine(); }

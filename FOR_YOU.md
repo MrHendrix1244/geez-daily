@@ -3,16 +3,14 @@
 Work continues without waiting for these. When you're back, ask "what do I need to do?" and go through this list.
 
 ## Open
-0. **Run database update 20 (laptop, 2 minutes).** Supabase → your project → SQL Editor → New query → paste all of
-   `supabase/update-20-sing-scores.sql` (open it on GitHub: https://github.com/MrHendrix1244/geez-daily/blob/main/supabase/update-20-sing-scores.sql → Copy raw file) → Run.
-   "Success. No rows returned" is right. Until then, the priest's lesson page says "Needs database update 20" and nothing is shared.
 1. **Try on your phone** (nothing below has been tried on a real phone yet):
    - Zema → My takes → 〰 Waveform: drag across, play the part, keep it.
    - Known zemas: drag across the melody line to mark a part.
    - Feed → ⋯ More → Add to playlist; More ▾ → Playlists → Play.
    - Learn (Ge'ez course) → "Already know some Ge'ez?" placement test.
    - Watch a feed video longer than 1 minute for 30 s, scroll away and back: it should resume ("Resuming at …").
-   - Save a lesson (⬇ Save on the lesson), switch on airplane mode, open Zema → Saved lessons, loop a phrase and sing it.
+   - Save a lesson (⬇ Save on the lesson), switch on airplane mode, open Zema → Saved lessons, loop a phrase and sing it; then 🎤 Sing line by line → ▶ Start.
+   - After a scored line on the Sing screen: ▶ Me and ⇄ Compare (priest's line, then yours). Check your voice is loud enough to hear.
    - Open the app in Safari on iPhone (my tests ran only in Chrome; Safari isn't available in my test setup).
    - Sing very close and loud, then normally, in Known zemas: the "Recording check" notice should appear only for the first.
    - **Zema → ▶ Start (most important):** hear line 1 → 🎤 Say it back → sing → stop singing (it stops by itself about 1.5 s later, or tap ■ Done) → read the score and tip → Next line. Check that the red line moves while you sing. Tell me the scores you get when you sing well and when you deliberately sing it wrong.
@@ -29,5 +27,6 @@ Work continues without waiting for these. When you're back, ask "what do I need 
 7. **Spoken openings: tell me if one is cut wrongly.** The app now starts line 1 where the chant starts (659 of 1,610 recordings had a few spoken seconds first). This was found automatically from the pitch, with no one listening to check. If a chant still starts with speech, or its first sung words are missing, tell me which day/chant; there is also Options → "Include the opening" on the Sing screen.
 
 ## Done
+- Update 20 run (4 December 2026); confirmed on the live database.
 - Update 13, 14, 15 run (3 December 2026).
 - Update 16, 17, 18, 19 run (3 December 2026); 16, 17 and 19 confirmed present on the live database.
