@@ -36,7 +36,7 @@ var ZEMA = (function(){
     el.textContent = "No sound? Turn off silent mode (the switch or Action button on the side of the iPhone), turn the volume up, then tap Play again.";
     document.body.appendChild(el); setTimeout(() => el.remove(), 7000); }
   const micAllowed = (() => { try { const p = document.permissionsPolicy || document.featurePolicy; return p && p.allowsFeature ? p.allowsFeature("microphone") : true; } catch(e) { return true; } })();
-  const hasMic = () => micAllowed && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !z.micBlocked;
+  const hasMic = () => micAllowed && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia); // a refusal is shown with help, but every tap tries again
 
   // ---------- content ----------
   const TERMS = [["ዜማ","chant, melody"],["ዐቋቋም","aquaquam: chant with movement"],["መቋሚያ","prayer staff"],["ጸናጽል","sistrum"],["ከበሮ","drum"],["ማኅሌት","night hymnody (mahlet)"],["ደብተራ","debtera, trained cantor"],["መሪጌታ","mergeta, master of chant"],["ድጓ","Deggwa, hymnary"],["ምልክት","sign; notation mark"],["ግዕዝ","Ge'ez mode"],["ዕዝል","Ezel mode"],["አራራይ","Araray mode"],["ቅኔ","qene, sacred poetry"],["ወረብ","wereb, short antiphon with movement"]];
@@ -81,10 +81,16 @@ var ZEMA = (function(){
     return raw ? smooth(out) : trim(smooth(out));
   }
   function trim(c) { let a = c.findIndex(p => p[1] != null), b = c.length - 1; while (b > a && c[b][1] == null) b--; if (a < 0) return []; const t0 = c[a][0]; return c.slice(a, b + 1).map(p => [p[0] - t0, p[1]]); }
-  async function decodeFile(file) {
-    const ab = await file.arrayBuffer(), A = audio();
-    return await new Promise((res, rej) => { const p = A.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+  // Decode audio without depending on the shared playback context (iPhones can leave it stalled after the mic,
+  // and decoding on a stalled context can wait forever). An offline context first, then the shared one; never hangs.
+  async function decodeAB(ab) {
+    const run = C => new Promise((res, rej) => { try { const p = C.decodeAudioData(ab.slice(0), res, rej); if (p && p.then) p.then(res, rej); } catch(e) { rej(e); } });
+    const limit = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("This phone took too long to read the recording. Try again.")), ms))]);
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (OAC) { try { return await limit(run(new OAC(1, 44100, 44100)), 15000); } catch(e) {} }
+    return await limit(run(audio()), 15000);
   }
+  async function decodeFile(file) { return decodeAB(await file.arrayBuffer()); }
 
   // ---------- recording quality ----------
   // Per-frame level stats gathered while recording. Thresholds are common audio rules of thumb, not tuned on this
@@ -109,34 +115,114 @@ var ZEMA = (function(){
     el.textContent = "Recording check: " + q.issues.map(i => i[1]).join(" "); el.addEventListener("click", () => el.remove()); document.body.appendChild(el); setTimeout(() => el.remove(), 9000); }
 
   // ---------- live mic ----------
+  // Live recording: microphone → MediaRecorder (the take) + a pitch meter (live feedback, auto-stop).
+  // iPhone home-screen apps: the playback context stalls when the mic switches on, so the meter gets its own context,
+  // made after the mic is granted, and time comes from the page clock. If the meter still gets no samples, the
+  // recording carries on and the pitch line is read from the recorded file afterwards (meter:false).
+  let lastMic = null;
+  async function getMic() {
+    const md = navigator.mediaDevices; if (!md || !md.getUserMedia) { const e = new Error("This browser can't use the microphone here."); e.name = "NotSupportedError"; throw e; }
+    try { return await md.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); }
+    catch(e) { if (e && (e.name === "OverconstrainedError" || e.name === "TypeError")) return await md.getUserMedia({audio:true}); throw e; }
+  }
   async function recordLive(seconds, onFrame) {
-    const A = audio();
-    // iPhone: the "playback" audio session (used so the silent switch doesn't mute the app) forbids the microphone.
-    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch(e) {}
-    const restore = () => { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {} };
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); }
-    catch(e) { if (e && e.name === "OverconstrainedError") { try { stream = await navigator.mediaDevices.getUserMedia({audio:true}); } catch(e2) { restore(); throw e2; } } else { restore(); throw e; } }
-    if (A.state !== "running") { try { await A.resume(); } catch(e) {} }
-        const src = A.createMediaStreamSource(stream), an = A.createAnalyser(); an.fftSize = 2048; src.connect(an);
-    const buf = new Float32Array(an.fftSize), out = [], fr = [], t0 = A.currentTime;
-    let rec = null, chunks = [];
-    try { rec = new MediaRecorder(stream); rec.ondataavailable = e => chunks.push(e.data); rec.start(); } catch(e) { rec = null; }
+    const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch(e) {} };
+    session("play-and-record");
+    let stream; try { stream = await getMic(); } catch(e) { session("playback"); lastMic = {ok:false, err:(e && e.name || "") + ": " + (e && e.message || e), at:Date.now()}; throw e; }
+    z.micBlocked = false; z.micErr = "";
+    const AC = window.AudioContext || window.webkitAudioContext; let A = null, an = null;
+    try { A = new AC(); const src = A.createMediaStreamSource(stream); an = A.createAnalyser(); an.fftSize = 2048; src.connect(an); if (A.state !== "running") A.resume().catch(() => {}); } catch(e) { an = null; }
+    let rec = null, chunks = [], mime = "";
+    try { rec = new MediaRecorder(stream); mime = rec.mimeType || ""; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); }; rec.start(); } catch(e) { rec = null; }
+    const stopAll = () => { stream.getTracks().forEach(tr => { try { tr.stop(); } catch(e) {} }); if (A) { try { A.close(); } catch(e) {} } session("playback"); };
+    if (!rec && !an) { stopAll(); throw new Error("This browser can't record sound."); }
+    const buf = new Float32Array(2048), out = [], fr = [], T0 = performance.now(), me = {stop:false, meter:an ? null : false}; live = me;
+    let samples = false;
     return new Promise(resolve => {
-      live = {stop:false};
-      const tick = () => {
-        an.getFloatTimeDomainData(buf); const t = A.currentTime - t0;
-        const f = yin(down2(buf), A.sampleRate / 2); const m = f > 60 && f < 1100 ? midi(f) : null; out.push([t, m]); onFrame && onFrame(t, m);
-        { let ss = 0, cl = false; for (let k = 0; k < buf.length; k++) { const v = buf[k]; ss += v * v; if (v >= 0.99 || v <= -0.99) cl = true; } fr.push({rms:Math.sqrt(ss / buf.length), clip:cl, voiced:m != null}); }
-        if (t < seconds && !live.stop) requestAnimationFrame(tick);
-        else { stream.getTracks().forEach(tr => tr.stop()); live = null; restore();
-          lastQ = quality(fr); qualityToast(lastQ);
-          const done = () => resolve({contour:trim(smooth(out)), blob:chunks.length ? new Blob(chunks, {type:chunks[0].type}) : null, quality:lastQ});
-          if (rec && rec.state !== "inactive") { rec.onstop = done; rec.stop(); } else done(); }
-      };
-      tick();
+      const iv = setInterval(() => {
+        const t = (performance.now() - T0) / 1000; let m;
+        if (an && me.meter !== false) {
+          an.getFloatTimeDomainData(buf); let ss = 0, cl = false;
+          for (let k = 0; k < buf.length; k++) { const v = buf[k]; if (v !== 0) samples = true; ss += v * v; if (v >= 0.99 || v <= -0.99) cl = true; }
+          if (samples) { me.meter = true; const f = yin(down2(buf), A.sampleRate / 2); m = f > 60 && f < 1100 ? midi(f) : null; out.push([t, m]); fr.push({rms:Math.sqrt(ss / buf.length), clip:cl, voiced:m != null}); }
+          else if (t > 1.5) me.meter = false; // the meter gets nothing: keep recording, read the file afterwards
+        }
+        if (onFrame) onFrame(t, me.meter === true ? m : undefined); // undefined: no live pitch available
+        if (t < seconds && !me.stop) return;
+        clearInterval(iv); stopAll(); if (live === me) live = null;
+        const done = async () => {
+          const blob = chunks.length ? new Blob(chunks, {type:chunks[0].type || mime || "audio/mp4"}) : null;
+          let contour = trim(smooth(out)), q = fr.length >= 10 ? quality(fr) : {issues:[]}, how = "live";
+          if (me.meter !== true && blob) { try { const b = await decodeAB(await blob.arrayBuffer()); contour = await contourFromBuffer(b); how = "file"; } catch(e) { how = "failed: " + (e && e.message || e); } }
+          lastQ = q; if (me.meter === true) qualityToast(q);
+          lastMic = {ok:true, at:Date.now(), secs:Math.round(t * 10) / 10, meter:me.meter, pitch:how, voiced:contour.filter(p => p[1] != null).length, frames:contour.length, type:blob ? blob.type : "none", bytes:blob ? blob.size : 0, rate:A ? A.sampleRate : 0, ctx:A ? A.state : "none", q};
+          resolve({contour, blob, quality:q, meter:me.meter});
+        };
+        if (rec && rec.state !== "inactive") { let fired = false; const go = () => { if (!fired) { fired = true; done(); } }; rec.onstop = go; setTimeout(go, 2500); try { rec.stop(); } catch(e) { go(); } } else done();
+      }, 33);
     });
   }
+
+  // ---------- Mic check: a 4-second test that says what works on this phone, with a report the owner can send ----------
+  let MC = null;
+  function micCheck() {
+    MC = {phase:"ready", note:"", res:null, url:null};
+    let el = document.getElementById("micOv"); if (el) el.remove();
+    el = document.createElement("div"); el.id = "micOv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Mic check");
+    el.style.cssText = "position:fixed;inset:0;z-index:89;background:var(--bg);color:var(--ink);overflow:auto";
+    document.body.appendChild(el); el.addEventListener("click", mcClick); mcDraw();
+  }
+  function mcClose() { const el = document.getElementById("micOv"); if (el) el.remove(); if (MC && MC.url) URL.revokeObjectURL(MC.url); if (live) live.stop = true; MC = null; }
+  const standalone = () => { try { return !!(navigator.standalone || matchMedia("(display-mode: standalone)").matches); } catch(e) { return false; } };
+  function mcReport() {
+    const r = MC && MC.res || {}, m = lastMic || {};
+    return ["Ge'ez Daily mic check " + new Date().toISOString().slice(0, 16), "browser " + navigator.userAgent, "home screen app: " + standalone(),
+      "audioSession API: " + !!navigator.audioSession, "MediaRecorder: " + (typeof MediaRecorder !== "undefined"),
+      "result: " + (r.err ? "error " + r.err : "ok"), "live meter: " + m.meter, "pitch read from: " + m.pitch, "voiced frames: " + m.voiced + " of " + m.frames,
+      "recording: " + m.type + ", " + m.bytes + " bytes, " + m.secs + " s", "meter sample rate: " + m.rate, "decode: " + (r.decode || "-"), "level: " + (m.q && m.q.level), "issues: " + (m.q && m.q.issues ? m.q.issues.map(i => i[0]).join(",") : "")].join("\n");
+  }
+  function mcDraw() {
+    const el = document.getElementById("micOv"); if (!el || !MC) return; const r = MC.res;
+    const line = (ok, t) => `<p style="margin:6px 0"><span style="font-weight:800;color:${ok ? "var(--green)" : "var(--red)"}">${ok ? "✓" : "✗"}</span> ${t}</p>`;
+    let h = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><button class="btn ghost" data-mc="close" style="min-height:40px">‹ Back</button></div>
+      <h2 style="margin:0 0 4px">Mic check</h2><p class="note" style="margin:0 0 12px">Tap Start and sing or hum one steady note for 4 seconds, about 30 cm from the phone.</p>`;
+    if (MC.phase === "rec") h += `<div class="card" role="status"><b style="color:var(--red)">🎤 Recording… ${MC.t || 0} s</b><div style="height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0"><div style="height:100%;width:8%;background:var(--green)"></div></div><p class="note" style="margin:0">${esc(MC.note)}</p></div>`;
+    else if (MC.phase === "work") h += `<div class="card" role="status">Checking the recording…</div>`;
+    else h += `<button class="btn" data-mc="go" style="min-height:56px;width:100%;font-size:19px">${r ? "▶ Test again" : "▶ Start the 4-second test"}</button>`;
+    if (r) {
+      h += `<div class="card" style="margin-top:12px">`;
+      if (r.err) h += line(false, "The microphone didn't start: " + esc(r.err)) + `<p class="note">${esc(r.help || "")}</p>`;
+      else {
+        const m = lastMic || {};
+        h += line(true, "Microphone allowed");
+        h += line(m.meter === true, m.meter === true ? "Live pitch works (the Sing screen stops by itself when you stop singing)" : "No live pitch on this phone. Scoring still works from the recording, but tap ■ Done when you finish a line.");
+        h += line(m.bytes > 0, m.bytes > 0 ? "Recording saved (" + esc(m.type) + ")" : "The phone didn't save a recording");
+        h += line(m.voiced >= 8, m.voiced >= 8 ? "Your voice was heard" : "No singing was heard. Sing louder or closer, then test again.");
+        if (r.decode) h += line(r.decode === "ok", r.decode === "ok" ? "The app can read the recording for scoring" : "The app couldn't read the recording: " + esc(r.decode));
+        if (m.q && m.q.issues && m.q.issues.length) h += m.q.issues.map(i => `<p class="note" style="margin:4px 0">${esc(i[1])}</p>`).join("");
+        if (MC.url) h += `<button class="btn ghost" data-mc="play" style="min-height:44px;margin-top:6px">▶ Hear the test</button>`;
+      }
+      h += `</div><div class="card"><b>Send this to the app owner</b><p class="note" style="margin:4px 0 8px">Technical details only (phone model, browser, what worked). No recording and nothing personal.</p><textarea readonly rows="7" style="width:100%;font:12px ui-monospace,monospace" aria-label="Report">${esc(mcReport())}</textarea><button class="btn ghost" data-mc="copy" style="min-height:44px;margin-top:6px">📋 Copy report</button>${MC.copied ? ` <span class="note">Copied</span>` : ""}</div>`;
+    }
+    el.innerHTML = `<div style="max-width:600px;margin:0 auto;padding:16px 16px 40px">${h}</div>`;
+  }
+  async function mcClick(e) {
+    const t = e.target.closest("[data-mc]"); if (!t || !MC) return; const a = t.dataset.mc;
+    if (a === "close") return mcClose();
+    if (a === "copy") { const txt = mcReport(); try { await navigator.clipboard.writeText(txt); MC.copied = true; } catch(err) { const ta = document.querySelector("#micOv textarea"); if (ta) { ta.select(); try { document.execCommand("copy"); MC.copied = true; } catch(e2) {} } } return mcDraw(); }
+    if (a === "play" && MC.url) { const au = new Audio(MC.url); au.setAttribute("playsinline", ""); au.play().catch(() => {}); return; }
+    if (a === "go") {
+      if (MC.url) { URL.revokeObjectURL(MC.url); MC.url = null; } MC.res = null; MC.copied = false; MC.phase = "rec"; MC.note = "Listening…"; mcDraw();
+      let out;
+      try { out = await recordLive(4, (tt, m) => { if (!MC) return; MC.t = Math.floor(tt); MC.note = m === undefined ? "Recording (no live pitch on this phone)" : m != null ? "Hearing " + nName(m) : "Listening…"; const bar = document.querySelector("#micOv [role=status] div div"); if (bar && m != null) bar.style.width = "60%"; if (bar && m == null) bar.style.width = "8%"; const b = document.querySelector("#micOv [role=status] b"); if (b) b.textContent = "🎤 Recording… " + MC.t + " s"; const n = document.querySelector("#micOv [role=status] p"); if (n) n.textContent = MC.note; }); }
+      catch(err) { if (!MC) return; micFail(err); MC.phase = "ready"; MC.res = {err:((err && err.name) || "") + (err && err.message ? ": " + err.message : ""), help:micHelp().replace(/<[^>]+>/g, "")}; return mcDraw(); }
+      if (!MC) return; MC.phase = "work"; mcDraw();
+      const r = {};
+      if (out.blob) { MC.url = URL.createObjectURL(out.blob); try { const b = await decodeAB(await out.blob.arrayBuffer()); r.decode = b && b.length ? "ok" : "empty"; } catch(err) { r.decode = (err && err.message) || "failed"; } }
+      if (!MC) return; MC.res = r; MC.phase = "ready"; mcDraw();
+    }
+  }
+  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-zmic]")) micCheck(); });
 
   // ---------- synth ----------
   const BASE = {low:45, mid:50, high:57}; // A2, D3, A3
@@ -913,6 +999,7 @@ var ZEMA = (function(){
       ${hist ? `<p style="margin:0 0 12px;font-size:15px">${hist.streak > 1 ? `🔥 <b>${hist.streak} days in a row</b> · ` : hist.today ? "✓ Practised today · " : ""}Last score <b>${hist.last.s}%</b> <span class="note">(${esc(hist.last.t)})</span></p>` : ""}
       <button data-zstart="${first ? "lesson:" + esc(first.id) : "today"}" style="width:100%;min-height:84px;border:0;border-radius:20px;background:var(--red);color:light-dark(#fff,#2a0006);font:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)"><span style="display:block;font-size:24px;font-weight:800">▶ Start</span><span style="display:block;font-size:14px">${first ? esc(first.title) + " · " + esc(first.who) : "Today's Misbak"}</span></button>
       ${zStartMsg ? `<p class="note" role="alert" style="color:var(--red);margin:8px 0 0">${esc(zStartMsg)}</p>` : ""}
+      <button class="btn ghost" data-zmic="1" style="min-height:40px;margin-top:10px">🎤 Mic check</button>
       <details style="margin-top:12px;text-align:left"><summary class="note" style="cursor:pointer;text-align:center">Choose something else</summary>
         ${singList.filter(x => x !== first).map(x => row(`data-zsing="${esc(x.id)}"`, "🎤", x.title, x.who + (x.timed ? "" : " · timing approximate"))).join("")}
         ${first ? row('data-zstart="today"', "♫", "Today's Misbak", "From ethiopianorthodox.org") : ""}

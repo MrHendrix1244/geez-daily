@@ -3,7 +3,8 @@
 Work continues without waiting for these. When you're back, ask "what do I need to do?" and go through this list.
 
 ## Open
-1. **Try on your phone** (nothing below has been tried on a real phone yet):
+1. **iPhone: run the Mic check and send me the report (2 minutes).** Close the Home Screen app fully (swipe it away), reopen it, go to Zema → 🎤 Mic check → Start, hum one note for 4 seconds, then tap 📋 Copy report and paste it to me. Then try ▶ Start once and tell me the score, or what went wrong.
+2. **Try on your phone** (nothing below has been tried on a real phone yet):
    - Zema → My takes → 〰 Waveform: drag across, play the part, keep it.
    - Known zemas: drag across the melody line to mark a part.
    - Feed → ⋯ More → Add to playlist; More ▾ → Playlists → Play.

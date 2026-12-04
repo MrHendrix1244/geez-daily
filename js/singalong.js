@@ -85,7 +85,7 @@ var SING = (function(){
     if (S.phase === "listen") return `<b style="color:var(--green)">🎧 Listen to ${esc(S.who || "the priest")}</b> · ${L}`;
     if (S.phase === "cue") return `♪ Your starting note…`;
     if (S.phase === "wait") return `<b>Your turn.</b> Say ${L} back when you're ready.`;
-    if (S.phase === "turn") return `<b style="color:var(--red)">🎤 Recording: sing ${L}</b>${canScore() ? " · tap Done when you finish" : " (not recorded)"}`;
+    if (S.phase === "turn") return `<b style="color:var(--red)">🎤 Recording: sing ${L}</b>${canScore() ? (S.noMeter ? " · tap <b>Done</b> when you finish" : " · tap Done when you finish") : " (not recorded)"}`;
     if (S.phase === "along") return `<b style="color:var(--red)">🎤 Sing along</b> · ${L}`;
     if (S.phase === "scoring") return `<span class="qspin"></span> Comparing…`;
     if (S.phase === "result" && !r) return `Line ${S.i + 1} done.`;
@@ -182,7 +182,10 @@ var SING = (function(){
     const l = S.lines[S.i], a = (S.offset || 0) + l.a, b = (S.offset || 0) + l.b, au = S.audio;
     return new Promise(res => {
       au.playbackRate = S.rate; au.currentTime = a;
-      const tick = () => { if (dead(tok)) return res(false); const t = au.currentTime; paint((t - a) / (b - a)); if (t >= b || au.ended) { au.pause(); paint(1); return res(true); } S.raf = requestAnimationFrame(tick); };
+      let fixed = false;
+      const tick = () => { if (dead(tok)) return res(false);
+        if (!fixed && au.readyState >= 1) { fixed = true; if (au.currentTime < a - 0.25 || au.currentTime > b) au.currentTime = a; }
+        const t = au.currentTime; if (!fixed) { S.raf = requestAnimationFrame(tick); return; } paint((t - a) / (b - a)); if (t >= b || au.ended) { au.pause(); paint(1); return res(true); } S.raf = requestAnimationFrame(tick); };
       au.play().then(() => { S.raf = requestAnimationFrame(tick); }).catch(e => { if (S) { S.msg = "Tap ▶ to start (the browser needs a tap before playing sound)."; S.phase = "paused"; draw(); } res(false); });
     });
   }
@@ -196,7 +199,9 @@ var SING = (function(){
     const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; prepLine(); draw(); focusLine(true);
     if (S.mode === "along") {
       S.phase = "along"; setMsg();
-      if (canScore()) { S.liveT = dur + 0.8; const recP = E().recordFile(dur + 0.8, onVoice); const ok = await playLine(tok); let take = null; try { take = await recP; } catch(e) {} if (!ok) return; if (take) await scoreTake(take, tok); }
+      if (canScore()) { S.liveT = dur + 0.8; S.vFirst = null; S.noMeter = false; const recP = E().recordFile(dur + 0.8, onVoice); const ok = await playLine(tok); let take = null, err = null; try { take = await recP; } catch(e) { err = e; } if (!ok || dead(tok)) return;
+        if (err) { S.msg = micMsg(err); S.phase = "paused"; return draw(); }
+        if (take && heard(take)) await scoreTake(take, tok); else { S.res[S.i] = {err:"I didn't hear you sing. With headphones on, sing along close to the phone's microphone."}; S.phase = "result"; setMsg(); } }
       else if (!await playLine(tok)) return;
       if (dead(tok)) return; await wait(S.phase === "result" ? 2600 : 500); if (dead(tok)) return; return advance();
     }
@@ -212,13 +217,23 @@ var SING = (function(){
     if (first != null && A() && A().tone) { S.phase = "cue"; draw(); paint(0); A().tone(first, 0.7); await wait(900); if (dead(tok)) return; }
     S.phase = "turn"; draw(); paint(0);
     if (!canScore()) { await sweep(dur + 0.6, tok); if (dead(tok)) return; S.phase = "result"; setMsg(); if (S.auto) { await wait(600); if (!dead(tok)) advance(); } return; }
-    const max = dur * 1.8 + 3; S.liveT = Math.max(dur + 1.5, 2); S.vFirst = null; S.vLast = null; S.recT0 = performance.now(); S.ended = false;
+    const max = dur * 1.8 + 3; S.liveT = Math.max(dur + 1.5, 2); S.noMeter = false; S.vFirst = null; S.vLast = null; S.recT0 = performance.now(); S.ended = false;
     let take = null; const recP = E().recordFile(max, onVoice); sweep(dur, tok, () => S.ended);
-    try { take = await recP; } catch(e) { S.msg = "The microphone didn't start. Allow the microphone, or choose 'Just practise' in Options."; S.phase = "paused"; return draw(); }
+    try { take = await recP; } catch(e) { S.ended = true; if (dead(tok)) return; S.msg = micMsg(e); S.phase = "paused"; return draw(); }
     S.ended = true; if (dead(tok)) return;
-    if (S.vFirst == null) { S.res[S.i] = {err:"I didn't hear you sing. Sing a little louder, about 30 cm from the phone, then tap Try again."}; S.phase = "result"; return setMsg(); }
+    if (!heard(take)) { S.res[S.i] = {err:"I didn't hear you sing. Sing a little louder, about 30 cm from the phone, then tap Try again."}; S.phase = "result"; return setMsg(); }
     await scoreTake(take, tok); if (dead(tok)) return;
     if (S.auto) { await wait(S.res[S.i] && S.res[S.i].tip ? 3200 : 2200); if (!dead(tok)) advance(); }
+  }
+  // a take counts as sung if the live meter heard a voice, or (phones with no live meter) the recorded file has some pitch
+  const heard = take => S.vFirst != null || !!(take && take.contour && take.contour.filter(p => p[1] != null).length >= 8);
+  function micMsg(e) {
+    if (E() && E().micFail) E().micFail(e);
+    const n = (e && e.name) || "", ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (n === "NotAllowedError" || n === "SecurityError") return ios ? "The microphone is blocked. On iPhone: Settings → Apps → Safari → Microphone → Allow (for the Home Screen app also Settings → Privacy & Security → Microphone). Then tap ▶ and choose Allow when asked." : "The microphone is blocked. Allow it for this site in the browser's settings, then tap ▶.";
+    if (n === "NotReadableError" || n === "AbortError") return "The microphone is busy (a call, Voice Memos or another app). Close it, then tap ▶.";
+    if (n === "NotFoundError") return "No microphone was found.";
+    return "The microphone didn't start (" + (n || (e && e.message) || "error") + "). Tap ▶ to try again, or use Zema → Mic check.";
   }
   // the line's first steady note (median of its first 6 voiced frames), for the starting-note cue
   function firstNote(c) { if (!c) return null; const v = []; for (const q of c) { if (q[1] != null) v.push(q[1]); else if (v.length && v.length < 4) v.length = 0; if (v.length >= 6) break; } return v.length >= 4 ? med(v) : null; }
@@ -227,7 +242,9 @@ var SING = (function(){
     if (S.i < S.lines.length - 1) { S.i++; listenLine(); } else finishRun();
   }
   const onVoice = (t, m) => {
-    if (!S) return; const voiced = m != null && m > 30 && m < 100;
+    if (!S) return;
+    if (m === undefined) { if (!S.noMeter && S.phase === "turn") { S.noMeter = true; setMsg(); } return; } // this phone gives no live pitch: the take is read after it stops
+    const voiced = m != null && m > 30 && m < 100;
     if (voiced) { const rec = S.live.slice(-9).map(q => q[1]); let v = m;
       if (rec.length >= 3) { const md = med(rec), d = v - md; if (Math.abs(d) >= 9 && Math.abs(d) <= 15) v -= Math.sign(d) * 12; if (Math.abs(v - md) > 7) v = null; }
       if (v != null) S.live.push([t, v]); if (S.vFirst == null) S.vFirst = t; S.vLast = t; }
