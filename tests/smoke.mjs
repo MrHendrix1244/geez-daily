@@ -20,7 +20,7 @@ try {
     }
     if (scheme === "light") {
       await p.evaluate(() => window.__geezGo("zema")); await p.waitForTimeout(300);
-      await p.click('[data-zt="known"]'); await p.waitForTimeout(800);
+      await p.click('[data-zt="known"]:visible'); await p.waitForTimeout(800);
       check(await p.$('[data-zk="listen"]') != null, "known zemas: player shows");
       await p.evaluate(() => window.__geezGo("cal")); await p.waitForTimeout(300);
       await p.click("[data-zematoday]"); await p.waitForTimeout(800);

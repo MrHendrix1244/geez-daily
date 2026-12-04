@@ -27,7 +27,7 @@ var SING = (function(){
     let hp = null; try { hp = localStorage.getItem("geez-along-hp"); } catch(e) {}
     let pref = {}; try { pref = JSON.parse(localStorage.getItem("geez-sing") || "{}"); } catch(e) {}
     S = Object.assign({i:0, phase:"ready", mode:pref.mode || "repeat", rate:pref.rate || 1, mic:pref.mic !== false, hp, res:{}, msg:"", tok:0}, o);
-    S.lines = (o.lines || []).filter(l => l.b > l.a && (l.g || "").trim()).map(l => Object.assign({}, l, {w:splitWords(l.g)}));
+    S.lines = (o.lines || []).filter(l => l.b > l.a).map(l => Object.assign({}, l, {w:splitWords(l.g)}));
     const el = document.createElement("div"); el.id = "singOv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Sing");
     el.style.cssText = "position:fixed;inset:0;z-index:88;background:var(--bg);color:var(--ink);display:flex;flex-direction:column";
     document.body.appendChild(el); el.addEventListener("click", click);
@@ -51,7 +51,7 @@ var SING = (function(){
     const cur = i === S.i, past = i < S.i;
     const words = l.w.map((w, k) => `<span data-w="${k}" style="transition:color .12s">${esc(w)}</span>`).join(" ");
     return `<button id="sl${i}" data-singline="${i}" aria-label="Line ${i + 1}${cur ? ", current" : ""}" aria-current="${cur ? "true" : "false"}" style="display:block;width:100%;text-align:left;border:0;font:inherit;color:inherit;background:transparent;cursor:pointer;padding:${cur ? "14px 12px" : "6px 12px"};border-radius:16px;margin:4px 0;${cur ? "background:var(--card) !important;box-shadow:0 2px 10px rgba(0,0,0,.06)" : ""};opacity:${cur ? 1 : past ? .45 : .7}">
-      <div class="gz" lang="gez" style="font-size:${cur ? 30 : 21}px;line-height:1.45;font-weight:${cur ? 700 : 500}">${words}</div>${l.en ? `<div class="note" style="font-size:${cur ? 15 : 13}px">${esc(l.en)}</div>` : ""}</button>`;
+      <div class="gz" lang="gez" style="font-size:${cur ? 30 : 21}px;line-height:1.45;font-weight:${cur ? 700 : 500}">${l.w.length ? words : `<span class="note" style="font-size:inherit">♪ Line ${i + 1}</span>`}</div>${l.en ? `<div class="note" style="font-size:${cur ? 15 : 13}px">${esc(l.en)}</div>` : ""}</button>`;
   }
   function banner() {
     const n = S.lines.length, L = `line ${S.i + 1} of ${n}`;
@@ -61,7 +61,8 @@ var SING = (function(){
     if (S.phase === "along") return `<b style="color:var(--red)">🎤 Sing along</b> · ${L}`;
     if (S.phase === "scoring") return `<span class="qspin"></span> Comparing…`;
     if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<b>Line ${S.i + 1}: about ${Math.round(r.overall)}% like ${esc(S.who || "the priest")}</b> <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button>`;
-    if (S.phase === "done") return `<b>✓ Finished.</b> ${Object.keys(S.res).length ? "Average about " + Math.round(Object.values(S.res).filter(x => !x.err).reduce((a, x, _, A2) => a + x.overall / A2.length, 0)) + "%." : ""}`;
+    if (S.phase === "done") { const ok = Object.values(S.res).filter(x => !x.err && x.overall != null), avg = ok.length ? Math.round(ok.reduce((a, x) => a + x.overall, 0) / ok.length) : null;
+      return avg == null ? `<b>✓ Finished.</b> ${S.mic ? "No line could be scored. Sing a little louder, closer to the phone." : "Turn on 🎤 Score me in Options to get a score."}` : `<span style="display:block;font-size:34px;font-weight:800;line-height:1.1">${avg}%</span><b>Your score</b> · ${ok.length} of ${S.lines.length} lines scored · <button data-sing="main" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">sing again</button>`; }
     if (S.phase === "paused") return `Paused at ${L}`;
     return `${n} line${n === 1 ? "" : "s"}. ${S.mode === "repeat" ? "You'll hear each line, then sing it back." : "Sing with the recording."}`;
   }

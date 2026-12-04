@@ -85,7 +85,7 @@ var ZKNOWN = (function(){
     return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:"Psalm " + W.ps + ":" + W.v + ", Ge'ez Psalter (found automatically)"};
   }
   function openSing(it) {
-    const D = singLines(it); if (!D || !D.lines.length) return;
+    let D = singLines(it); if (!D || !D.lines.length) D = {lines:it.ph.map(p => ({a:p[0], b:p[1], g:""})), approx:false, source:""};
     SING.open({title:it.title, who:"the recording", src:it.url, offset:it.o, lines:D.lines, approx:D.approx, source:D.source,
       score:async (i, take) => {
         const l = D.lines[i], p = it.ph.findIndex(x => Math.abs(x[0] - l.a) < 0.05); if (p < 0 || !take.contour) return null;
@@ -388,5 +388,17 @@ var ZKNOWN = (function(){
     const metas = await Promise.all(ix.cats.map(c => K.cats[c.cat] ? Promise.resolve(K.cats[c.cat]) : getJSON("data/zema/" + c.cat + ".json").then(j => (K.cats[c.cat] = j))));
     const out = []; metas.forEach((C, ci) => C.groups.forEach((g, gi) => g[1].forEach((x, ii) => out.push([ix.cats[ci].cat, gi, ii, x[0], g[0], ix.cats[ci].name])))); return out;
   }
-  return {autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
+  // one tap from the Zema tab: today's Misbak in the Sing screen (prefers today's chant whose words are known)
+  async function singToday() {
+    if (!window.SING) return false;
+    if (!K.idx) K.idx = await getJSON("data/zema/index.json");
+    if (!K.cats.misbak) K.cats.misbak = await getJSON("data/zema/misbak.json");
+    if (!PSW) { try { PSW = await getJSON("data/zema/misbak-words.json"); } catch(e) { PSW = {}; } }
+    const C = K.cats.misbak, t = todayIdx(C); K.cat = "misbak";
+    if (t) { const e = ethToday(), pre = MONTHS[e.month - 1] + " " + e.day + " ", its = C.groups[t[0]][1], cands = its.map((x, k) => [x, k]).filter(([x]) => x[0].startsWith(pre)), best = cands.find(([x]) => PSW[x[1]]) || cands[0]; K.g = t[0]; K.i = best ? best[1] : t[1]; }
+    K.ph = 0; K.res = null; save();
+    const it = item(); if (!it) return false; openSing(it); return true;
+  }
+  const todayTitle = () => { const C = K.cats.misbak; if (!C) return ""; const t = todayIdx(C); return t ? C.groups[t[0]][1][t[1]][0] : ""; };
+  return {singToday, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
 })();

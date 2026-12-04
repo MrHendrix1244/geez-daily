@@ -90,3 +90,9 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - AI tutor: needs an API key and a decision on cost.
 - Validation: needs teachers willing to rate recordings, and consent from the students recorded.
 - Theological and liturgical classifications: need a qualified reviewer.
+
+## Zema tab: Start = hear, sing back, score (v67)
+- The Zema tab now opens with one big ▶ Start card: it plays your priest's timed lesson if you have one, otherwise today's Misbak (Ethiopian date, preferring a recording with Psalter words).
+- Each line: hear it, sing it back, get a score per line; a large average score at the end, with "sing again".
+- Chants without words still work (lines shown as "♪ Line N"). Other lessons and all chants sit under "Choose something else".
+- Tested in Chromium (fake mic, no network): Start opens today's Misbak with 3 Psalter lines; offline shows the "couldn't load" message. Not yet tested on real phones.
