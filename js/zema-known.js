@@ -36,7 +36,7 @@ var ZKNOWN = (function(){
   }
   function todayIdx(C) { const e = ethToday(), m = MONTHS[e.month - 1], gi = C.groups.findIndex(g => g[0].startsWith(m) && /yearly/.test(g[0])), ii = gi < 0 ? -1 : C.groups[gi][1].findIndex(x => x[0].startsWith(m + " " + e.day + " ")); return gi >= 0 && ii >= 0 ? [gi, ii] : null; }
   function applyToday(C) { K.wantToday = false; const t = todayIdx(C); if (t) { K.g = t[0]; K.i = t[1]; K.ph = 0; K.res = null; save(); } }
-  function item() { const C = K.cats[K.cat]; if (!C) return null; const g = C.groups[K.g]; if (!g) return null; const it = g[1][K.i]; if (!it) return null; const url = /^https?:/.test(it[1]) ? it[1] : C.base + it[1], tx = textRow(url), tph = tx && tx.status === "published" && tx.lines.length ? tx.lines.map(l => [l.t0, l.t1]) : null; return {C, g:g[0], title:it[0], url, dur:it[2], o:it[3], ph:tph || it[4], auto:it[4], k:it[5], rel:it[1]}; }
+  function item() { const C = K.cats[K.cat]; if (!C) return null; const g = C.groups[K.g]; if (!g) return null; const it = g[1][K.i]; if (!it) return null; const url = /^https?:/.test(it[1]) ? it[1] : C.base + it[1], tx = textRow(url), tph = tx && tx.status === "published" && tx.lines.length ? tx.lines.map(l => [l.t0, l.t1]) : null; return {C, g:g[0], title:it[0], url, dur:it[2], o:it[3], ph:tph || it[4], auto:it[4], k:it[5], rel:it[1], st:it[6] || 0}; }
   // ---------- words and line timings (update-12: zema_texts), written by priests, published by a verified priest ----------
   const sb = () => window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().signedIn && GEEZ_ACCOUNT.sb;
   const TX = {};
@@ -86,14 +86,14 @@ var ZKNOWN = (function(){
   }
   function openSing(it) {
     let D = singLines(it); if (!D || !D.lines.length) D = {lines:it.ph.map(p => ({a:p[0], b:p[1], g:""})), approx:false, source:""};
-    SING.open({title:it.title, who:"the recording", src:it.url, offset:it.o, lines:D.lines, approx:D.approx, source:D.source,
+    SING.open({title:it.title, who:"the recording", src:it.url, offset:it.o, lines:D.lines, approx:D.approx, source:D.source, intro:it.st > 0 ? {skip:it.st, from:0} : null,
       score:async (i, take) => {
-        const l = D.lines[i], p = it.ph.findIndex(x => Math.abs(x[0] - l.a) < 0.05); if (p < 0 || !take.contour) return null;
+        const l = D.lines[i]; if (!take.contour) return null;
         const fv = octFix(take.contour.map(q => q[1] == null ? -1 : Math.round(q[1] * 10))), att = take.contour.map((q, k) => [q[0], fv[k] < 0 ? null : fv[k] / 10]);
-        const ref = await phraseRef(it, p), res = A().detailed(ref, att); if (res.err) return {err:res.err};
+        const ref = await refAt(it, l.a, l.b), res = A().detailed(ref, att); if (res.err) return {err:res.err};
         return {overall:res.overall, tip:A().tip(res), html:A().observe(res, {who:"the recording"})};
       },
-      ref:async i => { const l = D.lines[i], p = it.ph.findIndex(x => Math.abs(x[0] - l.a) < 0.05); return p < 0 ? null : phraseRef(it, p); },
+      ref:async i => refAt(it, D.lines[i].a, D.lines[i].b),
       key:"k:" + it.url});
   }
   const me = () => (window.SOCIAL && SOCIAL.me && SOCIAL.me()) || {};
@@ -139,7 +139,8 @@ var ZKNOWN = (function(){
   function octFix(v) { // pitch trackers sometimes jump an octave; fold such jumps back towards the local median (±1 s)
     return v.map((x, i) => { if (x < 0) return x; const w = []; for (let j = Math.max(0, i - 20); j <= Math.min(v.length - 1, i + 20); j++) if (v[j] >= 0) w.push(v[j]); w.sort((a, b) => a - b); const m = w[w.length >> 1], d = x - m; return Math.abs(d) >= 90 && Math.abs(d) <= 150 ? x - Math.sign(d) * 120 : x; });
   }
-  async function phraseRef(it, p) { const c = await contourOf(it), [t0, t1] = it.ph[p], d = A().decC(octFix(c.slice(Math.round(t0 / 0.05), Math.round(t1 / 0.05) + 1))), out = A().trim(d); out.lead = (d.find(q => q[1] != null) || [0])[0]; return out; }
+  async function phraseRef(it, p) { return refAt(it, it.ph[p][0], it.ph[p][1]); }
+  async function refAt(it, t0, t1) { const c = await contourOf(it), d = A().decC(octFix(c.slice(Math.round(t0 / 0.05), Math.round(t1 / 0.05) + 1))), out = A().trim(d); out.lead = (d.find(q => q[1] != null) || [0])[0]; return out; }
   const mmss = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
   const hkey = it => it.url + "#" + K.ph;
   // the shared feedback speaks of "him" (a priest); here the reference is a recording

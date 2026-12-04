@@ -68,10 +68,10 @@ var ZEMA = (function(){
   function smooth(c) { // median of 5 over voiced values
     return c.map((p, i) => { if (p[1] == null) return p; const w = []; for (let k = i-2; k <= i+2; k++) if (c[k] && c[k][1] != null) w.push(c[k][1]); w.sort((a,b) => a-b); return [p[0], w[w.length >> 1]]; });
   }
-  async function contourFromBuffer(buf) {
+  async function contourFromBuffer(buf, raw) { // raw: keep the recording's own clock (no trimming of leading silence)
     const ch = buf.getChannelData(0), sr = buf.sampleRate / 2, x = down2(ch), N = 1024, hop = Math.max(64, Math.round(sr * 0.02)), out = [];
     for (let s = 0; s + N < x.length; s += hop) { const f = yin(x.subarray(s, s + N), sr); out.push([s / sr, f > 60 && f < 1100 ? midi(f) : null]); if (out.length % 200 === 0) await new Promise(r => setTimeout(r)); }
-    return trim(smooth(out));
+    return raw ? smooth(out) : trim(smooth(out));
   }
   function trim(c) { let a = c.findIndex(p => p[1] != null), b = c.length - 1; while (b > a && c[b][1] == null) b--; if (a < 0) return []; const t0 = c[a][0]; return c.slice(a, b + 1).map(p => [p[0] - t0, p[1]]); }
   async function decodeFile(file) {
@@ -510,18 +510,86 @@ var ZEMA = (function(){
     } catch(e) { P.busy = ""; P.msg = "Could not save: " + ((e && (e.message || e.code)) || "unknown error") + "."; }
     pDraw();
   }
+  // ---------- melody match (v69) ----------
+  // Compares the melody of a take with a reference, independent of key and overall speed.
+  // Both pitch lines go onto a 20 fps grid; voiced blips under 0.15 s are dropped, octave jumps of the tracker folded back,
+  // then a 5-frame median. A banded dynamic time warping (±30 % of the line, small cost for stretching, per-point cost
+  // capped at 2.5 semitones) aligns the two after the best key shift. Pitch = average closeness per reference point,
+  // exp(-(error/0.9 st)^2); rhythm = how evenly the local durations follow the reference once the overall tempo is removed.
+  // Checked on 98 lines from ethiopianorthodox.org recordings with simulated takes (transposed, 20 % slower/25 % faster,
+  // noisy low-bitrate phone audio, part sung 2 semitones off, wrong melody, reversed, monotone): see TESTING.md.
+  const MM = {sigma:0.9, cap:2.5, band:0.3, step:0.15, wP:0.75};
+  function grid(c) { // nearest-sample onto a 20 fps grid
+    if (!c.length) return []; const T = c[c.length - 1][0], out = []; let j = 0;
+    for (let t = 0; t <= T + 1e-9; t += 0.05) { while (j < c.length - 1 && Math.abs(c[j + 1][0] - t) <= Math.abs(c[j][0] - t)) j++; out.push(c[j][1]); }
+    return out; }
+  function clean(v) {
+    v = v.slice();
+    // drop voiced blips shorter than 0.15 s
+    for (let i = 0; i < v.length;) { if (v[i] == null) { i++; continue; } let j = i; while (j < v.length && v[j] != null) j++; if (j - i < 3) for (let k = i; k < j; k++) v[k] = null; i = j; }
+    // fold octave jumps towards the local median (±1 s)
+    const o = v.map((x, i) => { if (x == null) return x; const w = []; for (let k = Math.max(0, i - 20); k <= Math.min(v.length - 1, i + 20); k++) if (v[k] != null) w.push(v[k]); w.sort((a, b) => a - b); const m = w[w.length >> 1], d = x - m; return Math.abs(d) >= 9 && Math.abs(d) <= 15 ? x - Math.sign(d) * 12 : x; });
+    return o.map((x, i) => { if (x == null) return x; const w = []; for (let k = i - 2; k <= i + 2; k++) if (o[k] != null) w.push(o[k]); w.sort((a, b) => a - b); return w[w.length >> 1]; });
+  }
+  const voicedIdx = v => v.map((x, i) => x == null ? -1 : i).filter(i => i >= 0);
+  function thin(idx, n) { if (idx.length <= n) return idx; const out = []; for (let k = 0; k < n; k++) out.push(idx[Math.floor(k * idx.length / n)]); return out; }
+  function dtw(r, a, off) { // banded DTW with capped cost and a small penalty for non-diagonal steps
+    const n = r.length, m = a.length, INF = 1e18, D = new Float64Array((n + 1) * (m + 1)).fill(INF), W = m + 1; D[0] = 0;
+    for (let i = 1; i <= n; i++) { const c0 = Math.max(1, Math.floor((i / n - MM.band) * m)), c1 = Math.min(m, Math.ceil((i / n + MM.band) * m));
+      for (let j = c0; j <= c1; j++) { const c = Math.min(MM.cap, Math.abs(a[j - 1] - off - r[i - 1])); const d = D[(i - 1) * W + j - 1], u = D[(i - 1) * W + j] + MM.step, l = D[i * W + j - 1] + MM.step; D[i * W + j] = c + Math.min(d, u, l); } }
+    const path = []; let i = n, j = m; if (D[n * W + m] >= INF) return null;
+    while (i > 0 && j > 0) { path.push([i - 1, j - 1]); const d = D[(i - 1) * W + j - 1], u = D[(i - 1) * W + j] + MM.step, l = D[i * W + j - 1] + MM.step; if (d <= u && d <= l) { i--; j--; } else if (u <= l) i--; else j--; }
+    path.reverse(); path.cost = D[n * W + m]; return path; }
+  function melodyMatch(ref, att) {
+    const rv = clean(grid(ref)), av = clean(grid(att)), ri = voicedIdx(rv), ai = voicedIdx(av);
+    if (ri.length < 20) return {err:"ref"}; if (ai.length < 12) return {err:"No clear pitch found."};
+    const rI = thin(ri, 220), aI = thin(ai, 220), r = rI.map(i => rv[i]), a = aI.map(i => av[i]);
+    const m0 = median(a) - median(r); let best = null;
+    for (let off = m0 - 3; off <= m0 + 3.001; off += 0.25) { const p = dtw(r, a, off); if (p && (!best || p.cost < best.p.cost)) best = {p, off}; }
+    // refine
+    const base = best.off; for (let off = base - 0.2; off <= base + 0.201; off += 0.05) { const p = dtw(r, a, off); if (p && p.cost < best.p.cost) best = {p, off}; }
+    const {p, off} = best, n = r.length;
+    const err = Array.from({length:n}, () => []); p.forEach(([i, j]) => err[i].push(a[j] - off - r[i]));
+    const e = err.map(x => x.reduce((s, y) => s + y, 0) / x.length);
+    const pitch = 100 * e.reduce((s, x) => s + Math.exp(-((Math.min(Math.abs(x), MM.cap) / MM.sigma) ** 2)), 0) / n;
+    const quarters = [0, 1, 2, 3].map(q => { const s = e.filter((_, i) => Math.floor(i / n * 4) === q); return s.reduce((x, y) => x + y, 0) / Math.max(1, s.length); });
+    // rhythm: compare local durations in time (seconds) along the path, after removing the overall tempo
+    const tR = i => rI[i] * 0.05, tA = j => aI[j] * 0.05, durR = tR(n - 1) - tR(0) || 1, durA = tA(a.length - 1) - tA(0) || 1, tempo = durA / durR;
+    const K = 10, seg = []; for (let k = 0; k < K; k++) { const i0 = Math.floor(k * (n - 1) / K), i1 = Math.floor((k + 1) * (n - 1) / K); const j0 = p.find(q => q[0] >= i0)[1], j1 = p.find(q => q[0] >= i1)[1];
+      const dr = tR(i1) - tR(i0), da = tA(j1) - tA(j0); if (dr > 0.2) seg.push(Math.log2(Math.max(0.1, da / tempo) / dr)); }
+    const rDev = seg.length ? seg.reduce((s, x) => s + Math.abs(x), 0) / seg.length : 0;
+    const rhythm = Math.max(0, Math.round(100 - rDev * 120 - Math.max(0, Math.abs(Math.log2(tempo)) - 0.6) * 60));
+    // how much of the line was sung (voiced time vs the reference, allowing for tempo)
+    const cover = Math.min(1, (ai.length / ri.length) / Math.max(0.5, tempo));
+    let overall = MM.wP * pitch + (1 - MM.wP) * rhythm; if (cover < 0.6) overall *= cover / 0.6;
+    return {overall:Math.round(overall), pitch:Math.round(pitch), rhythm, quarters, tempo, off, cover, rDev};
+  }
+  // ---------- where the chant starts (v69) ----------
+  // Many recordings open with spoken words (a title, an announcement) before the chant. Sung notes hold steady pitch;
+  // speech glides and breaks up (Gerhard 2003, speech vs singing from pitch). In 2 s windows every 0.5 s, the share of
+  // voiced frames that sit on a steady note (4 frames within 0.6 semitone) is measured: >= 0.3 chant-like, < 0.2 speech-like.
+  // If the first voiced window is speech-like, the chant starts at the first chant-like window that is followed by mostly
+  // chant-like windows for about 3.5 s; only the first 30 s are searched. Returns seconds on the contour's own clock (0 = no intro).
+  function chantStart(c) {
+    if (!c || c.length < 2) return 0; const t0 = c[0][0], v = grid(c.map(p => [p[0] - t0, p[1]])), n = v.length;
+    const held = v.map((_, i) => { if (i + 3 >= n) return 0; let lo = Infinity, hi = -Infinity; for (let k = i; k < i + 4; k++) { if (v[k] == null) return 0; lo = Math.min(lo, v[k]); hi = Math.max(hi, v[k]); } return hi - lo <= 0.6 ? 1 : 0; });
+    const lab = []; for (let s = 0; s < Math.max(1, n - 40); s += 10) { let vo = 0, h = 0; for (let k = s; k < Math.min(n, s + 40); k++) { if (v[k] != null) vo++; h += held[k] || 0; } lab.push(vo < 10 ? null : h / vo >= 0.3 ? "c" : h / vo < 0.2 ? "s" : "m"); }
+    const first = lab.findIndex(x => x); if (first < 0 || lab[first] === "c") return 0;
+    for (let k = first; k < Math.min(lab.length, 60); k++) { const run = lab.slice(k, k + 7).filter(Boolean);
+      if (lab[k] === "c" && run.length >= 4 && run.filter(x => x === "c").length / run.length >= 0.7) {
+        let f = k * 10; while (f < n - 1 && !held[f]) f++; while (f > 0 && v[f - 1] != null) f--;
+        return t0 + f * 0.05; } }
+    return 0;
+  }
   function detailed(refC, att) {
     const base = compare(refC, att, false); if (base.err) return base;
-    const R = voicedVals(refC, 160), A = voicedVals(att, 160).map(v => v - base.off);
-    const path = align(R, A), n = R.length, m = A.length;
-    const drift = path.reduce((s, [i, j]) => s + Math.abs(i / (n - 1) - j / (m - 1)), 0) / path.length;
-    const rhythm = Math.max(0, Math.round(100 - drift * 600 - Math.abs(Math.log2(base.tempo || 1)) * 40));
+    const M = melodyMatch(refC, att); if (M.err) return {err:M.err === "ref" ? "The reference has too little clear singing to compare with." : M.err};
     // ornament energy: how far the voice moves around its local median (0.25 s window), both on the same 20 fps grid
     const orE = c => { const v = decC(encC(c)).map(p => p[1]); let s = 0, k = 0; for (let i = 0; i < v.length; i++) { if (v[i] == null) continue; const w = []; for (let j = i - 3; j <= i + 3; j++) if (v[j] != null) w.push(v[j]); w.sort((a, b) => a - b); const d = Math.abs(v[i] - w[w.length >> 1]); if (d < 1.5) { s += d; k++; } } return k ? s / k : 0; };
     const ornRatio = (orE(att) + 0.02) / (orE(refC) + 0.02), orn = Math.max(0, Math.round(100 - Math.abs(Math.log2(ornRatio)) * 55));
-    const fold = base.off - 12 * Math.round(base.off / 12), key = Math.max(0, Math.round(100 - Math.abs(fold) * 25));
-    const overall = Math.round(base.score * .5 + rhythm * .25 + orn * .15 + key * .1);
-    return Object.assign(base, {rhythm, orn, ornRatio, key, fold, overall, drift});
+    const fold = M.off - 12 * Math.round(M.off / 12), key = Math.max(0, Math.round(100 - Math.abs(fold) * 25));
+    // key and ornaments are reported but not scored: singing in your own key is normal, and the ornament measure is rough
+    return Object.assign(base, {score:M.pitch, rhythm:M.rhythm, quarters:M.quarters, tempo:M.tempo, off:M.off, cover:M.cover, orn, ornRatio, key, fold, overall:M.overall, drift:M.rDev});
   }
   function detailFeedback(r) {
     const out = feedback(r).filter(t => !/starting note/.test(t));
@@ -536,6 +604,7 @@ var ZEMA = (function(){
   function tip(r) {
     if (!r || r.err) return "";
     const part = ["start", "second quarter", "third quarter", "end"], st = x => Math.abs(x).toFixed(1) + " semitone" + (Math.abs(x).toFixed(1) === "1.0" ? "" : "s");
+    if (r.cover != null && r.cover < 0.6) return "Tip: you sang only part of the line. Keep going to the end of the words.";
     const c = [], q = r.quarters || [];
     q.forEach((v, i) => { if (Math.abs(v) >= 0.6) c.push([Math.abs(v), `Tip: the ${part[i]} of the line was ${st(v)} ${v > 0 ? "high" : "low"}. Listen to that part again.`]); });
     if (r.tempo > 1.35) c.push([(r.tempo - 1) * 2, "Tip: you took longer than the recording. Keep moving where it moves on."]);
@@ -543,7 +612,8 @@ var ZEMA = (function(){
     if (r.rhythm != null && r.rhythm < 70) c.push([(80 - r.rhythm) / 20, "Tip: some notes were held longer or shorter than in the recording."]);
     if (r.ornRatio != null && r.ornRatio < 0.6) c.push([0.7, "Tip: add the small turns inside the notes; your voice stayed flatter."]);
     if (!c.length) return (r.overall || 0) >= 70 ? "Good: your melody followed the recording's shape." : "";
-    return c.sort((x, y) => y[0] - x[0])[0][1];
+    const t = c.sort((x, y) => y[0] - x[0])[0][1];
+    return (r.overall || 0) >= 85 ? "Very good. To polish: " + t.replace(/^Tip: /, "").replace(/^./, ch => ch.toLowerCase()) : t;
   }
   // Honest feedback: specific things the app heard, each part replayable, no headline percentage.
   // The numbers come from a pitch tracker and have not been checked against teachers' judgements, so they sit
@@ -1166,7 +1236,7 @@ var ZEMA = (function(){
     terms: TERMS,
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
-    _test: {yin, midi, compare, synthContour, EX, BASE},
-    _api: {tip, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
+    _test: {yin, midi, compare, melodyMatch, chantStart, synthContour, EX, BASE},
+    _api: {tip, chantStart, cleanLine:c => { if (!c || !c.length) return []; const t0 = c[0][0]; return clean(grid(c.map(q => [q[0] - t0, q[1]]))).map((m, i) => [t0 + i * 0.05, m]); }, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

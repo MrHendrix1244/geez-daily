@@ -104,3 +104,19 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - Results: score per line as tappable chips (tap = practise that line), "Practise line N again" for the weakest line under 75 %, "sing it all again", comparison with last time and your best.
 - History stays on this phone (localStorage `geez-sing-hist`, last 20 per chant). Zema tab card shows days in a row and the last score.
 - Tested in Chromium with a generated recording, fake mic and a stub scorer: full run, weakest-line retry (best updated), history and Zema card. Tips checked on synthetic results. Not tested on real phones.
+
+## Say it back, spoken openings skipped, new singing score (v69)
+- **Say it back.** After hearing a line the Sing screen waits: 🎤 Say it back, 🎧 Hear again or Skip. Recording stops by
+  itself 1.3 s after you stop singing (or tap ■ Done); then the score and tip stay up with Next line / Try again / Hear again.
+  "Hands-free" in Options brings back the automatic flow. If nothing was heard: "I didn't hear you sing…".
+- **Spoken openings skipped.** `chantStart()` (zema.js) finds where the chant begins from the pitch line (steady held notes
+  vs gliding, broken speech pitch). `scripts/zintro.js` applied it to all Known-zema recordings: 659 of 1,610 start later
+  (median about 3 s), 15 lines that were all speech removed; stored as item[6]. Priest lessons are checked when opened.
+  Options → "Include the opening" undoes it per session. Not checked by ear.
+- **New singing score.** `melodyMatch()` replaces the melody/rhythm part of `detailed()`: cleaned pitch lines (blips
+  dropped, octave jumps folded), banded DTW after the best key shift, pitch closeness per reference point (exp(-(e/0.9)²)),
+  rhythm from local durations after removing the overall tempo, a penalty when less than 60 % of the line was sung.
+  Key and ornaments are still reported but no longer lower the score. Evaluation: TESTING.md and scripts/zeval/README.md.
+- Melody lane: lines cleaned the same way; colours fixed (the voice line was drawn black). Priest-timed Known-zema lines
+  now get a score too (before, lines not matching an automatic line boundary got "No score").
+- Not tested on real phones; not compared with priests' ratings.

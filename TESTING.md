@@ -12,6 +12,15 @@ npm i -D axe-core && node tests/smoke.mjs
 Loads every page in light and dark mode in Chromium (Playwright), checks for script errors and runs axe (WCAG A/AA).
 Also checks the Zema player and the calendar → misbak link. Runs on GitHub Actions (`.github/workflows/tests.yml`).
 
+## Singing score evaluation (scripts/zeval)
+- Runs the app's own score on ~100 real chant lines from ethiopianorthodox.org with simulated takes (other keys, slower,
+  faster, noisy phone audio, half sung 2 semitones off, wrong melody, reversed, one note). Audio stays in a local scratch
+  folder and is never committed. See `scripts/zeval/README.md` for how to run it and the results table.
+- v69 (melody match): correct takes 82–88 on average, half-wrong 61, wrong 34–37; AUC 0.997 (v68: 0.985, correct takes 62–72).
+- End-to-end in Chromium (real recording plays, the fake microphone sings a file back, auto-stop): the same line 3
+  semitones higher and 10 % slower scored 92–93; a different chant 31–33. Auto-stop fired 1.4 s after the singing ended.
+- Not yet compared with priests' ratings: that is the validation study below.
+
 ## Database
 Run each `supabase/update-*.sql` twice on a local Postgres 16 with Supabase-like roles, then run permission tests as
 admin, verified priest, unverified priest, adult and minor (see PROGRESS.md for the latest results).

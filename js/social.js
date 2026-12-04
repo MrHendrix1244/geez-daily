@@ -390,25 +390,31 @@ var SOCIAL = (function(){
   function lphrSave(l, i, s) { const o = lphr(), L = o[l.id] = o[l.id] || {title:l.title, ph:{}}, p = l.phrases[i], x = L.ph[i] || {best:0, n:0};
     L.title = l.title; L.at = Date.now(); L.ph[i] = {best:Math.max(x.best, Math.round(s)), n:x.n + 1, t:Date.now(), a:p.a, b:p.b}; try { localStorage.setItem("geez-lphr", JSON.stringify(o)); } catch(e) {} if (window.SYNC) SYNC.soon(); }
   // lines for the Sing screen: the priest's timed words, or the lesson text spread over the marked phrases
-  function lessonSing(l) {
-    const ph = Array.isArray(l.phrases) ? l.phrases.filter(p => p.b > p.a) : [];
+  function lessonSing(l, st) { // st: where the chant starts (spoken words before it are skipped)
+    let ph = Array.isArray(l.phrases) ? l.phrases.filter(p => p.b > p.a) : [];
     if (!ph.length || !window.SING) return null;
-    if (ph.every(p => (p.g || "").trim())) return {lines:ph.map(p => ({a:p.a, b:p.b, g:p.g, en:p.note || ""})), approx:false};
+    const exact = ph.every(p => (p.g || "").trim());
+    if (st > 0) { if (!exact) { const k = ph.filter(p => p.b > st + 1); if (k.length) ph = k; } if (ph[0].a < st && ph[0].b > st + 1) ph = [Object.assign({}, ph[0], {a:st})].concat(ph.slice(1)); }
+    if (exact) return {lines:ph.map(p => ({a:p.a, b:p.b, g:p.g, en:p.note || ""})), approx:false};
     const text = String(l.body || "").split(/\n+/).map(x => x.trim()).filter(Boolean); if (!text.length) return null;
     return {lines:SING.distribute(text, ph.map(p => [p.a, p.b])), approx:text.length !== ph.length};
   }
-  let lesBuf = {};
+  let lesBuf = {}, lesStart = {};
   async function openLessonSing(l) {
-    const D = lessonSing(l); if (!D) return;
+    const D0 = lessonSing(l); if (!D0) return;
     let src; try { src = await window.__mediaUrl(l.audio_url); } catch(e) { S.t.note = "Couldn't load the recording."; return drawT(); }
     let bufP = null; // decode the lesson once, shared by scoring and the melody lane
     const getBuf = () => lesBuf[l.id] ? Promise.resolve(lesBuf[l.id]) : bufP || (bufP = (async () => { const b = await (await fetch(src)).arrayBuffer(), ctx = new (window.AudioContext || window.webkitAudioContext)(); try { lesBuf[l.id] = await ctx.decodeAudioData(b); } finally { try { ctx.close(); } catch(e) {} bufP = null; } return lesBuf[l.id]; })());
-    SING.open({title:l.title, who:P(l.priest_id).display_name, src, lines:D.lines, approx:D.approx,
+    // skip spoken words before the chant (the priest introducing the lesson): find where the singing starts
+    if (!lesStart[l.id]) { S.t.busy = "Getting the lesson ready…"; drawT(); try { const buf = await getBuf(); lesStart[l.id] = {st:ZEMA._api.chantStart(await ZEMA._api.contourFromBuffer(buf, true))}; } catch(e) { lesStart[l.id] = {st:0}; } S.t.busy = ""; drawT(); }
+    const D = lessonSing(l, lesStart[l.id].st) || D0;
+    const st = lesStart[l.id].st, D0a = D0.lines[0] ? D0.lines[0].a : 0;
+    SING.open({title:l.title, who:P(l.priest_id).display_name, src, lines:D.lines, approx:D.approx, intro:st > 0 && D.lines[0] && D.lines[0].a > D0a ? {skip:D.lines[0].a, from:D0a} : null,
       score:async (i, take) => {
         const ln = D.lines[i];
         await getBuf();
         const r = await E().compareFiles(WAVE._wavOf(lesBuf[l.id], ln.a, ln.b), take, "");
-        const pi = (l.phrases || []).findIndex(p => Math.abs(p.a - ln.a) < 0.05); if (pi >= 0 && r && r.overall != null) lphrSave(l, pi, r.overall);
+        const pi = (l.phrases || []).findIndex(p => Math.abs(p.b - ln.b) < 0.05); if (pi >= 0 && r && r.overall != null) lphrSave(l, pi, r.overall);
         return {overall:r.overall, tip:ZEMA._api.tip(r), html:E().resultHTML(r)};
       },
       ref:async i => { const ln = D.lines[i], Z = ZEMA._api;

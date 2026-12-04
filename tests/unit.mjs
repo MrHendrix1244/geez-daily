@@ -43,6 +43,17 @@ t("placement questions come from the course", () => { const T = PC.PLACE._test; 
     t("quality: continuous singing is not called noisy", () => assert.equal(ids(Q(mk(100, () => ({rms:0.1, clip:false, voiced:true})))), ""));
     t("quality: too quiet", () => assert.equal(ids(Q(mk(100, () => ({rms:0.004, clip:false, voiced:true})))), "quiet"));
     t("quality: noisy room", () => assert.equal(ids(Q(mk(100, i => ({rms:i < 30 ? 0.03 : 0.06, clip:false, voiced:i >= 30})))), "noisy"));
+    // melody match: same melody in another key and tempo scores high; a different melody low
+    const Zt = ZC.ZEMA._test, notes = [0, 2, 4, 2, 5, 4, 2, 0, -1, 0, 3, 2], mel = (ns, k, sp, tr) => { const c = []; let t = 0; ns.forEach((st, i) => { const d = (0.5 + (i % 3) * 0.25) * sp; for (let x = 0; x < d; x += 1 / 60) c.push([t + x, 55 + k + st + (tr ? tr(i, ns.length) : 0) + 0.15 * Math.sin(30 * (t + x))]); t += d; c.push([t, null]); t += 1 / 60; }); return c; };
+    const ref = mel(notes, 0, 1), sc = att => Zt.melodyMatch(ref, att).overall;
+    t("melody match: same melody 3 semitones up and 30% slower scores >= 80", () => { const v = sc(mel(notes, 3, 1.3)); assert.ok(v >= 80, v); });
+    t("melody match: a different melody scores < 50", () => { const v = sc(mel([4, 0, -1, 5, 0, 2, 4, 0, 3, -1, 2, 5], 0, 1)); assert.ok(v < 50, v); });
+    t("melody match: second half 2 semitones off falls between", () => { const v = sc(mel(notes, 0, 1, (i, n) => i >= n / 2 ? 2 : 0)), hi = sc(mel(notes, 0, 1)); assert.ok(v < hi - 10 && v >= 40, v + " vs " + hi); });
+    // chant start: 3 s of speech-like gliding, broken pitch, then held notes
+    const speech = []; for (let x = 0; x < 3; x += 0.05) speech.push([x, (x * 20 % 4) < 2.6 ? 52 + 3 * Math.sin(x * 9) + (x % 0.2) * 25 : null]);
+    const sung = mel(notes, 0, 1).map(([tt, m]) => [tt + 3.4, m]);
+    t("chant start: spoken opening is skipped", () => { const v = Zt.chantStart(speech.concat([[3.2, null]], sung)); assert.ok(v > 2.8 && v < 4, v); });
+    t("chant start: a recording that begins with chant starts at 0", () => assert.equal(Zt.chantStart(mel(notes, 0, 1)), 0));
   } else console.log("(zema.js needs a browser; quality checks run in the smoke test instead)");
 }
 // Misbak words come only from the app's own Ge'ez Psalter, keyed by recordings that exist
@@ -53,4 +64,6 @@ t("placement questions come from the course", () => { const T = PC.PLACE._test; 
   t("misbak words: keys are real recordings", () => assert.ok(Object.keys(W).every(k => paths.has(k))));
   t("misbak words: 1–3 lines each, copied from the stated psalm", () => assert.ok(Object.values(W).every(([c, v, lines]) => lines.length >= 1 && lines.length <= 3 && chapters.get(c) && chapters.get(c).includes(plain(lines.join(""))))));
 }
+// Known-zema lines start at or after the detected chant start (scripts/zintro.js)
+t("zema data: no line starts inside a skipped spoken opening", () => { for (const {cat} of JSON.parse(fs.readFileSync("data/zema/index.json", "utf8")).cats) for (const g of JSON.parse(fs.readFileSync("data/zema/" + cat + ".json", "utf8")).groups) for (const it of g[1]) if (it[6] > 0) assert.ok(it[4][0][0] >= it[6] - 1e-6, it[0]); });
 console.log(n + " checks passed");
