@@ -79,7 +79,23 @@ var ZKNOWN = (function(){
     return `<div style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line)"><div class="note" style="margin-bottom:4px">${cur.length ? "Words of line " + (K.ph + 1) : "Words to sing"}${W.src === "psalter" ? ` · Psalm ${W.ps}:${W.v}` : ""}</div>${show.map(l => `<div class="gz" lang="gez" style="font-size:24px;line-height:1.55;font-weight:600">${esc(l.g)}</div>${l.en ? `<div class="note">${esc(l.en)}</div>` : ""}`).join("")}</div>`;
   }
   // lines for the Sing screen: a priest's timed words (exact line timings) or the Psalter words spread over the recording's lines
+  // Words a singer added for a mezmur on this phone (synced with their account): {url: {lines:[{a?, b?, g}], at}}.
+  // a/b are seconds on the recording's own clock when the words were tapped along; without them they are spread out.
+  const MW = "geez-mez-words";
+  const myWords = url => { try { return (JSON.parse(localStorage.getItem(MW) || "{}"))[url] || null; } catch(e) { return null; } };
+  function saveMyWords(url, lines) { let o = {}; try { o = JSON.parse(localStorage.getItem(MW) || "{}"); } catch(e) {} o[url] = {lines, at:Date.now()}; localStorage.setItem(MW, JSON.stringify(o)); if (window.SYNC) SYNC.soon(); }
+  function editWords(it) {
+    const m = myWords(it.url);
+    SING.timeWords({title:it.title, src:it.url, text:m ? m.lines.map(l => l.g).join("\n") : "", untimed:true, saveLabel:"Save the words",
+      blurb:"Include a chorus each time it is sung. They are saved on this phone (and your account, if signed in) and shown only to you.",
+      onSave:async lines => { saveMyWords(it.url, lines); setTimeout(() => openSing(it), 60); }});
+  }
   function singLines(it) {
+    const m = myWords(it.url);
+    if (m && m.lines.length && window.SING) {
+      if (m.lines.every(l => l.a != null)) return {lines:m.lines.map(l => ({a:Math.max(0, l.a - it.o), b:l.b - it.o, g:l.g})).filter(l => l.b > l.a), approx:false, source:"Your words"};
+      return {lines:SING.distribute(m.lines.map(l => l.g), it.ph), approx:true, source:"Your words (timing approximate: tap along to fix it)"};
+    }
     const W = words(it); if (!W || !window.SING) return null;
     if (W.src === "priest") return {lines:W.row.lines.filter(l => (l.g || "").trim()).map(l => ({a:l.t0, b:l.t1, g:l.g, en:l.en || ""})), approx:false, source:W.row.source || "", who:"reviewed by " + (W.who || "a priest")};
     return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:"Psalm " + W.ps + ":" + W.v + ", Ge'ez Psalter (found automatically)"};
@@ -94,7 +110,7 @@ var ZKNOWN = (function(){
         return {overall:res.overall, tip:A().tip(res), html:A().observe(res, {who:"the recording", noScore:true})};
       },
       ref:async i => refAt(it, D.lines[i].a, D.lines[i].b),
-      key:"k:" + it.url});
+      key:"k:" + it.url, onWords:K.cat === "mezmur" ? () => editWords(it) : null});
   }
   const me = () => (window.SOCIAL && SOCIAL.me && SOCIAL.me()) || {};
   const isAdmin = () => !!(window.GEEZ_ACCOUNT && GEEZ_ACCOUNT.state().admin);

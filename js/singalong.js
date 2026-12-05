@@ -106,6 +106,7 @@ var SING = (function(){
     const seg = (k, v, lab, cur) => `<button data-sing="${k}" data-v="${v}" aria-pressed="${cur}" style="flex:1;min-height:40px;border:0;border-radius:10px;font:inherit;font-weight:600;cursor:pointer;background:${cur ? "var(--ink)" : "transparent"};color:${cur ? "var(--bg)" : "var(--ink)"}">${lab}</button>`;
     el.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)"><button class="btn ghost" data-sing="close" style="min-height:40px">‹ Back</button><div style="flex:1;min-width:0;text-align:center"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(S.title || "Sing")}</b><span class="note">${esc(S.who || "")}${S.approx ? " · timing approximate" : ""}</span></div><span style="width:70px"></span></div>
       ${S.msg ? `<div class="card" role="alert" style="margin:10px 14px 0;background:var(--bad)">${esc(S.msg)}</div>` : ""}
+      ${S.onWords && !running ? (S.lines.every(l => !(l.g || "").trim()) ? `<div style="display:flex;gap:10px;align-items:center;margin:10px 14px 0;padding:10px 12px;border-radius:14px;border:1px dashed var(--line)"><span class="note" style="flex:1">No words for this song yet. Add them once and they move with the singing.</span><button class="btn" data-sing="words" style="min-height:44px">✎ Add the words</button></div>` : `<div style="text-align:center;margin:6px 14px 0"><button data-sing="words" style="border:0;background:none;color:var(--mute);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;min-height:36px">✎ Edit the words</button></div>`) : ""}
       <div id="singWords" tabindex="0" aria-label="Words" style="flex:1;overflow-y:auto;padding:24vh 14px 30vh;max-width:680px;width:100%;margin:0 auto">${S.lines.map(lineHTML).join("")}</div>
       <div id="singPanel" style="border-top:1px solid var(--line);padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 12px);max-width:680px;width:100%;margin:0 auto;max-height:64vh;overflow-y:auto">
         ${(S.ref || canScore()) && S.phase !== "done" ? `<canvas id="singLane" aria-hidden="true" style="display:block;width:100%;height:64px;margin-bottom:6px;border-radius:10px;background:var(--card)"></canvas>` : ""}
@@ -282,6 +283,7 @@ var SING = (function(){
   function stop() { S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} try { if (S.meA) S.meA.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
   function click(e) {
     const t = e.target.closest("[data-sing],[data-singline]"); if (!t || !S) return; const a = t.dataset.sing, v = t.dataset.v;
+    if (a === "words" && S.onWords) { const f = S.onWords; stop(); close(); f(); return; }
     if (t.dataset.singline != null && a == null) { const wasDone = S.phase === "done"; stop(); S.i = +t.dataset.singline; if (wasDone && S.saved) { S.only = true; return listenLine(); } S.phase = "paused"; draw(); focusLine(true); return; }
     if (a === "close") return close();
     if (a === "main") {
@@ -313,7 +315,7 @@ var SING = (function(){
 
   // ---- priest: time the words by tapping as each line starts ----
   let T = null;
-  async function timeWords(o) { // o: {title, src, text, onSave(lines)}
+  async function timeWords(o) { // o: {title, src, text, onSave(lines), blurb?, saveLabel?, untimed? (offer saving without tapping: onSave(lines without a/b))}
     closeTimer();
     T = Object.assign({phase:"text", marks:[], rate:1}, o);
     const el = document.createElement("div"); el.id = "timeOv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Time the words");
@@ -329,9 +331,9 @@ var SING = (function(){
     let h = `<div style="max-width:640px;margin:0 auto;padding:14px 16px 40px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><button class="btn ghost" data-tw="close" style="min-height:40px">‹ Back</button><b style="flex:1;text-align:center">Time the words</b><span style="width:70px"></span></div>`;
     if (T.msg) h += `<div class="card" role="alert" style="background:var(--bad)">${esc(T.msg)}</div>`;
     if (T.phase === "text") {
-      h += `<p class="note">Step 1 of 2. Type or paste the words, <b>one sung line per row</b>, exactly as you sing them. Students will see these lines move with your recording.</p>
+      h += `<p class="note">Step 1 of 2. Type or paste the words, <b>one sung line per row</b>, exactly as you sing them. ${T.blurb ? esc(T.blurb) : "Students will see these lines move with your recording."}</p>
         <textarea id="tw_text" class="gz" rows="10" style="width:100%;font-size:20px;line-height:1.5;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)">${esc(T.text || "")}</textarea>
-        <button class="btn wide" data-tw="go" style="margin-top:10px">Next: tap along with the recording</button>`;
+        <button class="btn wide" data-tw="go" style="margin-top:10px">Next: tap along with the recording</button>${T.untimed ? `<button class="btn ghost wide" data-tw="untimed" style="margin-top:8px" ${T.saving ? "disabled" : ""}>Save without timing (lines spread over the song, approximate)</button>` : ""}`;
     } else if (T.phase === "tap" || T.phase === "ready") {
       const next = k < L.length ? `Line ${k + 1} starts now` : "The last line has ended";
       h += `<p class="note">Step 2 of 2. Press ▶ Play, then tap the big button <b>the moment each line starts</b>. After the last line, tap once more when it ends. ${T.rate !== 1 ? "Playing at " + T.rate + "× so you can keep up; times are saved for normal speed." : ""}</p>
@@ -343,7 +345,7 @@ var SING = (function(){
     } else if (T.phase === "check") {
       h += `<p class="note">Check: play the lines one by one. If one starts too early or late, start again.</p>
         ${T.lines.map((l, i) => `<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0"><button class="btn ghost" data-tw="hear" data-v="${i}" style="min-height:40px">▶</button><span class="gz" style="flex:1;font-size:18px">${esc(l.g)}</span><span class="note">${l.a.toFixed(1)}–${l.b.toFixed(1)} s</span></div>`).join("")}
-        <button class="btn wide" data-tw="save" style="margin-top:12px" ${T.saving ? "disabled" : ""}>${T.saving ? "Saving…" : "Save for students"}</button>
+        <button class="btn wide" data-tw="save" style="margin-top:12px" ${T.saving ? "disabled" : ""}>${T.saving ? "Saving…" : esc(T.saveLabel || "Save for students")}</button>
         <button class="btn ghost wide" data-tw="restart" style="margin-top:8px">↺ Tap again</button>`;
     }
     el.innerHTML = h + `</div>`;
@@ -353,6 +355,7 @@ var SING = (function(){
     if (a === "close") return closeTimer();
     if (a === "go") { T.text = (document.getElementById("tw_text") || {}).value || ""; const L = tlines(); if (!L.length) { T.msg = "Type at least one line."; return tdraw(); } if (L.length > 60) { T.msg = "Up to 60 lines."; return tdraw(); } T.phase = "ready"; T.marks = []; return tdraw(); }
     if (a === "back") { T.audio.pause(); T.phase = "text"; return tdraw(); }
+    if (a === "untimed") { T.text = (document.getElementById("tw_text") || {}).value || ""; const L = tlines(); if (!L.length) { T.msg = "Type at least one line."; return tdraw(); } T.saving = true; tdraw(); try { await T.onSave(L.map(g => ({g:g.slice(0, 300)}))); closeTimer(); } catch(err) { T.saving = false; T.msg = "Not saved: " + ((err && err.message) || "error"); tdraw(); } return; }
     if (a === "rate") { T.rate = +t.dataset.v; T.audio.playbackRate = T.rate; return tdraw(); }
     if (a === "play" || a === "restart") { T.marks = []; T.audio.currentTime = 0; T.audio.playbackRate = T.rate; T.phase = "tap"; T.audio.play().catch(() => { T.msg = "The recording didn't play."; T.phase = "ready"; tdraw(); }); T.audio.onended = () => { if (T && T.phase === "tap" && T.marks.length === tlines().length) { T.marks.push(T.audio.duration); finish(); } }; return tdraw(); }
     if (a === "mark" && T.phase === "tap") { T.marks.push(T.audio.currentTime); if (T.marks.length > tlines().length) { T.audio.pause(); return finish(); } return tdraw(); }
