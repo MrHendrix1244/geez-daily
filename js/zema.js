@@ -56,9 +56,11 @@ var ZEMA = (function(){
   <p class="note" style="margin-top:8px">Sources: Shelemay, K. K. & Jeffery, P. (eds.) (1993–97), <i>Ethiopian Christian Liturgical Chant: An Anthology</i>, 3 vols, A-R Editions; Shelemay, K. K. (1982) 'Zema: A Concept of Sacred Music in Ethiopia', <i>The World of Music</i> 24(3), 52–67.</p></div>`;
 
   // ---------- pitch detection ----------
-  function yin(x, sr) { // x: Float32Array, already downsampled; returns Hz or 0
+  // gate: frames quieter than this are treated as silence. Loud recordings keep 0.008; quiet ones (iPhone microphones
+  // record at about a tenth of full scale with processing off) get a gate set from their own level, see gateFor().
+  function yin(x, sr, gate) { // x: Float32Array, already downsampled; returns Hz or 0
     let rms = 0; for (let i = 0; i < x.length; i++) rms += x[i]*x[i]; rms = Math.sqrt(rms / x.length);
-    if (rms < 0.008) return 0;
+    if (rms < (gate || 0.008)) return 0;
     const W = Math.floor(x.length / 2), tMin = Math.floor(sr / 1000), tMax = Math.min(W - 1, Math.floor(sr / 65));
     const d = new Float32Array(tMax + 2); let run = 0;
     for (let t = 1; t <= tMax + 1; t++) { let s = 0; for (let i = 0; i < W; i++) { const v = x[i] - x[i+t]; s += v*v; } run += s; d[t] = run ? s * t / run : 1; }
@@ -77,9 +79,14 @@ var ZEMA = (function(){
   }
   async function contourFromBuffer(buf, raw) { // raw: keep the recording's own clock (no trimming of leading silence)
     const ch = buf.getChannelData(0), sr = buf.sampleRate / 2, x = down2(ch), N = 1024, hop = Math.max(64, Math.round(sr * 0.02)), out = [];
-    for (let s = 0; s + N < x.length; s += hop) { const f = yin(x.subarray(s, s + N), sr); out.push([s / sr, f > 60 && f < 1100 ? midi(f) : null]); if (out.length % 200 === 0) await new Promise(r => setTimeout(r)); }
+    const lv = []; for (let s = 0; s + N < x.length; s += hop * 4) { let q = 0; for (let k = s; k < s + N; k++) q += x[k] * x[k]; lv.push(Math.sqrt(q / N)); }
+    const gate = gateFor(lv);
+    for (let s = 0; s + N < x.length; s += hop) { const f = yin(x.subarray(s, s + N), sr, gate); out.push([s / sr, f > 60 && f < 1100 ? midi(f) : null]); if (out.length % 200 === 0) await new Promise(r => setTimeout(r)); }
     return raw ? smooth(out) : trim(smooth(out));
   }
+  // a tenth of the recording's loud level (90th percentile frame), between 0.002 and the old fixed 0.008; YIN's own
+  // periodicity test (d < 0.15) still rejects room noise that passes the gate
+  function gateFor(lv) { if (!lv.length) return 0.008; const a = lv.slice().sort((p, q) => p - q), p90 = a[Math.min(a.length - 1, Math.floor(a.length * 0.9))]; return Math.max(0.002, Math.min(0.008, p90 * 0.1)); }
   function trim(c) { let a = c.findIndex(p => p[1] != null), b = c.length - 1; while (b > a && c[b][1] == null) b--; if (a < 0) return []; const t0 = c[a][0]; return c.slice(a, b + 1).map(p => [p[0] - t0, p[1]]); }
   // Decode audio without depending on the shared playback context (iPhones can leave it stalled after the mic,
   // and decoding on a stalled context can wait forever). An offline context first, then the shared one; never hangs.
@@ -103,7 +110,7 @@ var ZEMA = (function(){
     const sing = pct(vo.length ? vo : fr.map(f => f.rms), 0.9), noise = un.length >= 5 ? pct(un, 0.5) : null, snr = noise == null ? null : 20 * Math.log10((sing + 1e-6) / (noise + 1e-6)), clip = fr.filter(f => f.clip).length / n, voiced = fr.filter(f => f.voiced).length / n;
     const issues = [];
     if (clip > 0.02) issues.push(["loud", "Too loud: the sound distorted in " + Math.round(clip * 100) + "% of the recording. Hold the phone about 30 cm away or sing a little softer."]);
-    if (sing < 0.01) issues.push(["quiet", "Very quiet: bring the phone closer (about 30 cm) or sing louder."]);
+    if (sing < 0.005) issues.push(["quiet", "Very quiet: bring the phone closer (about 30 cm) or sing louder."]);
     else if (snr != null && snr < 12 && noise > 0.003) issues.push(["noisy", "Background noise is close to your voice (" + Math.round(snr) + " dB apart). A quieter room makes the comparison more reliable."]);
     if (voiced < 0.15 && sing >= 0.01) issues.push(["unclear", "Little clear singing was heard. Sing a held vowel close to the phone."]);
     return {issues, snr:snr == null ? null : Math.round(snr), clip:Math.round(clip * 1000) / 10, voiced:Math.round(voiced * 100), level:Math.round(sing * 1000) / 1000};
@@ -145,7 +152,7 @@ var ZEMA = (function(){
         if (an && me.meter !== false) {
           an.getFloatTimeDomainData(buf); let ss = 0, cl = false;
           for (let k = 0; k < buf.length; k++) { const v = buf[k]; if (v !== 0) samples = true; ss += v * v; if (v >= 0.99 || v <= -0.99) cl = true; }
-          if (samples) { me.meter = true; const f = yin(down2(buf), A.sampleRate / 2); m = f > 60 && f < 1100 ? midi(f) : null; out.push([t, m]); fr.push({rms:Math.sqrt(ss / buf.length), clip:cl, voiced:m != null}); }
+          if (samples) { me.meter = true; const r = Math.sqrt(ss / buf.length); me.peak = Math.max((me.peak || 0) * 0.995, r); const f = yin(down2(buf), A.sampleRate / 2, Math.max(0.002, Math.min(0.008, me.peak * 0.1))); m = f > 60 && f < 1100 ? midi(f) : null; out.push([t, m]); fr.push({rms:Math.sqrt(ss / buf.length), clip:cl, voiced:m != null}); }
           else if (t > 1.5) me.meter = false; // the meter gets nothing: keep recording, read the file afterwards
         }
         if (onFrame) onFrame(t, me.meter === true ? m : undefined); // undefined: no live pitch available

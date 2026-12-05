@@ -61,6 +61,8 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 
 - Fixed (v75), found by the owner's iPhone Mic check ("Can't find variable: el"): the "Recording check" notice crashed because a code comment swallowed part of its line, so any recording with a quality issue (too quiet, noisy, clipped) never finished, outside the Sing screen. Present since that notice was added; desktop tests used clean recordings and never reached it. The recorder now always finishes even if something after it fails. Checked all Zema files for other undefined names with ESLint no-undef: none. Re-tested in Chromium with a very quiet fake microphone: Mic check finishes and shows "Very quiet"; the notice appears without errors.
 
+- iPhone Mic check report (owner, iPhone, iOS 18.7, Home Screen app): mic, live meter, recording (audio/mp4 AAC) and decoding all work; singing level 0.015 of full scale, close to the pitch detector's fixed silence gate (0.008). v76: the gate now follows each recording's own level (a tenth of its loud frames, between 0.002 and 0.008; the live meter uses its recent peak); YIN's periodicity test still rejects noise. "Very quiet" warning lowered from 0.01 to 0.005. Chromium test: a take sung at level 0.005 (ignored before) scored 100 %; a noise-only take still gets "I didn't hear you sing". Recordings at normal level keep the old gate, so the evaluation bench results are unchanged for them (not re-run: the bench audio was deleted after use).
+
 ## In progress
 - Nothing half-done. Next: see IMPLEMENTATION_PLAN.md.
 
