@@ -733,7 +733,11 @@ var ZEMA = (function(){
     let trend = "";
     if (o.prev != null && !r.err) { const d = r.overall - o.prev; trend = `<p style="margin:8px 0;font-weight:700;color:${d >= 4 ? "var(--green)" : "var(--ink)"}">${d >= 4 ? "▲ Closer than your best attempt on this line." : d > -4 ? "≈ About the same as your best attempt." : "Not as close as your best attempt. Listen again, then try."}</p>`; }
     const bars = bar("Melody", r.score) + bar("Rhythm", r.rhythm) + bar("Ornaments", r.orn) + bar("Pitch level", r.key) + (r.wScore != null ? bar("Sound similarity", r.wScore) : "");
-    return `<div style="margin-top:12px"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1;font-size:17px">What the app heard</b><span class="ev" title="Automatic estimate">Estimate</span></div>
+    const sc = r.overall == null ? null : Math.max(0, Math.min(100, Math.round(r.overall))), col = sc >= 80 ? "var(--green)" : sc >= 55 ? "var(--gold-ink)" : "var(--red)";
+    const word = sc >= 85 ? "Very close" : sc >= 70 ? "Good" : sc >= 50 ? "Partly there" : "Far from it";
+    const big = sc == null || o.noScore ? "" : `<div role="status" style="display:flex;align-items:center;gap:14px;margin:12px 0 4px;padding:12px 14px;border-radius:16px;border:2px solid ${col}">
+      <span style="font-size:46px;font-weight:800;line-height:1;color:${col};font-variant-numeric:tabular-nums">${sc}</span><span style="flex:1"><b style="font-size:18px">${word}</b><br><span class="note">out of 100${o.prev != null ? ` · your best before: ${Math.round(o.prev)}` : ""}</span></span></div>`;
+    return big + `<div style="margin-top:12px"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1;font-size:17px">What the app heard</b><span class="ev" title="Automatic estimate">Estimate</span></div>
       ${trend}<ol style="padding-left:22px;margin:8px 0">${notes}</ol>
       ${plot(r).replace("the reference's key", who + "'s key").replace("> reference", "> " + who)}
       <details style="margin:8px 0"><summary class="note" style="cursor:pointer">Measurements (rough guide)</summary><div style="padding:6px 0">${bars}</div>
@@ -1329,7 +1333,7 @@ var ZEMA = (function(){
     return r;
   }
   const summary = r => ({match:r.match, melody:r.score, rhythm:r.rhythm, orn:r.orn, key:r.key, words:r.words && !r.words.err ? (r.words.ratio > 0.88 ? "different words" : r.words.spans.length ? r.words.spans.length + " place(s) differ" : "all matched") : ""});
-  function resultHTML(r) { return observe(r, {who:"the priest"}); }
+  function resultHTML(r, o) { return observe(r, Object.assign({who:"the priest"}, o || {})); }
   async function recordFile(seconds, onTick) { // live recording → File (stop with stopRecording)
     const pts = [];
     const out = await recordLive(seconds, (t, m) => { if (m != null) pts.push([t, m]); onTick && onTick(t, m); });

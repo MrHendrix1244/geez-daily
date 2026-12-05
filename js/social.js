@@ -441,7 +441,7 @@ var SOCIAL = (function(){
         const r = await E().compareFiles(WAVE._wavOf(lesBuf[l.id], ln.a, ln.b), take, "");
         const pi = (l.phrases || []).findIndex(p => Math.abs(p.b - ln.b) < 0.05); if (pi >= 0 && r && r.overall != null) lphrSave(l, pi, r.overall);
         recordSing(l, i, r.overall, ln.g);
-        return {overall:r.overall, tip:ZEMA._api.tip(r), html:E().resultHTML(r)};
+        return {overall:r.overall, tip:ZEMA._api.tip(r), html:E().resultHTML(r, {noScore:true})};
       },
       ref:async i => { const ln = D.lines[i], Z = ZEMA._api;
         await getBuf();

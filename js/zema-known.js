@@ -91,7 +91,7 @@ var ZKNOWN = (function(){
         const l = D.lines[i]; if (!take.contour) return null;
         const fv = octFix(take.contour.map(q => q[1] == null ? -1 : Math.round(q[1] * 10))), att = take.contour.map((q, k) => [q[0], fv[k] < 0 ? null : fv[k] / 10]);
         const ref = await refAt(it, l.a, l.b), res = A().detailed(ref, att); if (res.err) return {err:res.err};
-        return {overall:res.overall, tip:A().tip(res), html:A().observe(res, {who:"the recording"})};
+        return {overall:res.overall, tip:A().tip(res), html:A().observe(res, {who:"the recording", noScore:true})};
       },
       ref:async i => refAt(it, D.lines[i].a, D.lines[i].b),
       key:"k:" + it.url});

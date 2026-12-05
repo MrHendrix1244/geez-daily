@@ -63,6 +63,8 @@ texts, Practice Studio, class codes, word lookup, all-books search, review notic
 
 - iPhone Mic check report (owner, iPhone, iOS 18.7, Home Screen app): mic, live meter, recording (audio/mp4 AAC) and decoding all work; singing level 0.015 of full scale, close to the pitch detector's fixed silence gate (0.008). v76: the gate now follows each recording's own level (a tenth of its loud frames, between 0.002 and 0.008; the live meter uses its recent peak); YIN's periodicity test still rejects noise. "Very quiet" warning lowered from 0.01 to 0.005. Chromium test: a take sung at level 0.005 (ignored before) scored 100 %; a noise-only take still gets "I didn't hear you sing". Recordings at normal level keep the old gate, so the evaluation bench results are unchanged for them (not re-run: the bench audio was deleted after use).
 
+- Score out of 100 on every result (v77, owner request): a large number with a word (≥85 Very close, ≥70 Good, ≥50 Partly there, below Far from it) and the previous best, at the top of "What the app heard" in Practise on this phone (priest/student), Known zemas, lessons and saved lessons. The Sing screen keeps its score in the banner (no duplicate). Same number as before (overall: 75 % melody, 25 % rhythm); still an estimate.
+
 ## In progress
 - Nothing half-done. Next: see IMPLEMENTATION_PLAN.md.
 
