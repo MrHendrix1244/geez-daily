@@ -27,8 +27,8 @@ var SING = (function(){
   const when = x => x.at || x.d || 0;
   function histAdd(key, title, s, n, of, lines, re, replace) { const h = hist(), L = h[key] = h[key] || []; const old = replace && L.length ? L.pop() : null; L.push({at:old && old.at ? old.at : Date.now(), s, n, of, t:String(title || "").slice(0, 120), lines, re}); h[key] = h[key].slice(-20); try { localStorage.setItem(HK, JSON.stringify(h)); } catch(e) {} }
   const dayN = d => Math.floor((d - new Date(d).getTimezoneOffset() * 60000) / 864e5);
-  function summary() { // for the Zema tab card: last session anywhere, days in a row with a scored session
-    const all = Object.values(hist()).flat().sort((a, b) => when(a) - when(b)); if (!all.length) return null;
+  function summary(pred) { // for the Zema / Mezmur cards: last session, days in a row with a scored session (pred picks sessions)
+    const all = Object.values(hist()).flat().filter(x => !pred || pred(x)).sort((a, b) => when(a) - when(b)); if (!all.length) return null;
     const days = [...new Set(all.map(x => dayN(when(x))))].sort((a, b) => b - a), today = dayN(Date.now()); let run = 0;
     if (days[0] >= today - 1) { run = 1; for (let k = 1; k < days.length && days[k] === days[k - 1] - 1; k++) run++; }
     return {last:all[all.length - 1], streak:run, today:days[0] === today, sessions:all.length};

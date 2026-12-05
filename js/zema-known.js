@@ -31,7 +31,7 @@ var ZKNOWN = (function(){
   const MONTHS = ["Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazya","Ginbot","Sene","Hamle","Nehase","Pagume"];
 
   function ensure() {
-    if (!K.idx && !K.load) { K.load = "idx"; getJSON("data/zema/index.json").then(j => { K.idx = j; K.load = ""; if (!K.cat || !j.cats.some(c => c.cat === K.cat)) K.cat = j.cats[0].cat; redraw(); }).catch(e => { K.load = ""; K.msg = "Could not load the zema list (" + e.message + "). Check your connection."; redraw(); }); return; }
+    if (!K.idx && !K.load) { K.load = "idx"; getJSON("data/zema/index.json").then(j => { K.idx = j; K.load = ""; if (!K.cat || K.cat === "mezmur" || !j.cats.some(c => c.cat === K.cat)) K.cat = j.cats[0].cat; redraw(); }).catch(e => { K.load = ""; K.msg = "Could not load the zema list (" + e.message + "). Check your connection."; redraw(); }); return; }
     if (K.idx && K.cat && !K.cats[K.cat] && K.load !== "cat:" + K.cat) { const c = K.cat; K.load = "cat:" + c; getJSON("data/zema/" + c + ".json").then(j => { K.cats[c] = j; K.load = ""; if (!j.groups[K.g]) { K.g = 0; K.i = 0; K.ph = 0; } if (!j.groups[K.g][1][K.i]) { K.i = 0; K.ph = 0; } if (c === "misbak" && K.wantToday) applyToday(j); redraw(); }).catch(e => { K.load = ""; K.msg = "Could not load " + c + " (" + e.message + ")."; redraw(); }); }
   }
   function todayIdx(C) { const e = ethToday(), m = MONTHS[e.month - 1], gi = C.groups.findIndex(g => g[0].startsWith(m) && /yearly/.test(g[0])), ii = gi < 0 ? -1 : C.groups[gi][1].findIndex(x => x[0].startsWith(m + " " + e.day + " ")); return gi >= 0 && ii >= 0 ? [gi, ii] : null; }
@@ -160,7 +160,7 @@ var ZKNOWN = (function(){
     let h = `<h2 style="margin:8px 0 6px">Known zemas</h2><p class="mute" style="margin:0 0 12px">Choose a chant, listen to one line, then sing it back. The app tells you where your melody differed from the recording, so you can listen to that part again. It is a practice aid, not a judge.</p>`;
     if (K.msg) h += `<div class="card" style="background:var(--bad)">${esc(K.msg)}</div>`;
     if (!K.idx) return h + `<div class="card"><span class="qspin"></span> Loading the list…</div>`;
-    h += `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px">${K.idx.cats.map(c => `<button class="chip ${c.cat === K.cat ? "on" : ""}" data-zk="cat" data-v="${c.cat}" style="flex:none;padding:8px 12px;border-radius:99px;border:1px solid ${c.cat === K.cat ? "var(--red)" : "var(--line)"};background:${c.cat === K.cat ? "var(--red)" : "var(--card)"};color:${c.cat === K.cat ? "#fff" : "var(--ink)"};font-weight:700;cursor:pointer">${esc(c.name)} <span style="opacity:.75;font-weight:500">${c.n}</span></button>`).join("")}</div>`;
+    h += `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px">${K.idx.cats.filter(c => c.cat !== "mezmur").map(c => `<button class="chip ${c.cat === K.cat ? "on" : ""}" data-zk="cat" data-v="${c.cat}" style="flex:none;padding:8px 12px;border-radius:99px;border:1px solid ${c.cat === K.cat ? "var(--red)" : "var(--line)"};background:${c.cat === K.cat ? "var(--red)" : "var(--card)"};color:${c.cat === K.cat ? "#fff" : "var(--ink)"};font-weight:700;cursor:pointer">${esc(c.name)} <span style="opacity:.75;font-weight:500">${c.n}</span></button>`).join("")}</div>`;
     const C = K.cats[K.cat];
     if (!C) return h + `<div class="card"><span class="qspin"></span> Loading…</div>`;
     let today = "";

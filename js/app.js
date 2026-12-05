@@ -302,7 +302,7 @@ function openGuide(id) {
 
 // ---------- router ----------
 let tab = "today";
-const vZema = () => `<h1>Zema &amp; Mezmur <span class="gz" style="color:var(--red)">ዜማ · መዝሙር</span></h1><div id="zemaRoot"></div>`;
+const vZema = () => { let m = false; try { m = localStorage.getItem("geez-zmode") === "mezmur"; } catch(e) {} return `<h1 id="zemaHead">${m ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>'}</h1><div id="zemaRoot"></div>`; };
 function msgSummary() {
   const c = window.CHAT ? CHAT.counts() : {total:0};
   if (!c.total) return "Talk with your priest and classmates; send recordings for review.";
