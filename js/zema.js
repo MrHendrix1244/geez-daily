@@ -8,6 +8,15 @@ var ZEMA = (function(){
       if (!ok) zStartMsg = w.re.k === "l" ? "That lesson isn't available. Sign in, or it may have been removed." : "Couldn't open that chant."; }
     catch(err) { zStartMsg = "Couldn't open that chant (" + ((err && err.message) || "no connection") + ")."; }
     t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
+  // Zema | Mezmur switch at the top of the tab, remembered on this phone
+  let zMode = (() => { try { return localStorage.getItem("geez-zmode") === "mezmur" ? "mezmur" : "zema"; } catch(e) { return "zema"; } })(), zMez = null, zMezLoad = false;
+  document.addEventListener("click", async e => {
+    const m = e.target.closest && e.target.closest("[data-zmode]");
+    if (m) { zMode = m.dataset.zmode; zStartMsg = ""; try { localStorage.setItem("geez-zmode", zMode); } catch(err) {} if (window.ZEMA && ZEMA._api) ZEMA._api.draw(); return; }
+    const t = e.target.closest && e.target.closest("[data-zmez]"); if (!t) return; zStartMsg = "";
+    try { t.disabled = true; const v = t.dataset.zmez, ok = window.ZKNOWN && await (v === "pick" ? ZKNOWN.singMezmur() : ZKNOWN.singMezmur(...v.split(":"))); if (!ok) zStartMsg = "Couldn't open that mezmur."; }
+    catch(err) { zStartMsg = "Couldn't load the mezmur (" + ((err && err.message) || "no connection") + ")."; }
+    t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
   document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zstart]"); if (!t) return; const v = t.dataset.zstart; zStartMsg = "";
     if (v.indexOf("lesson:") === 0) { if (window.SOCIAL && SOCIAL.singLesson) SOCIAL.singLesson(v.slice(7)); return; }
     try { t.disabled = true; const ok = window.ZKNOWN && await ZKNOWN.singToday(); if (!ok) zStartMsg = "Couldn't open today's chant."; } catch(err) { zStartMsg = "Couldn't load today's chant (" + ((err && err.message) || "no connection") + ")."; }
@@ -1018,10 +1027,26 @@ var ZEMA = (function(){
         ${first ? row('data-zstart="today"', "♫", "Today's Misbak", "From ethiopianorthodox.org") : ""}
         ${row('data-zt="known"', "☰", "All chants", "Misbak for any day, Kidan, Se'atat, Holy Week, Aquaquam")}
         ${!singList.length ? `<p class="note" style="margin:8px 0 0">${window.SOCIAL && SOCIAL.ready && SOCIAL.ready() ? "Lessons from your priest appear here once they time the words." : "Sign in and join your priest's class to sing their lessons too."}</p>` : ""}</details></div>`;
-    zWeak = window.SING && SING.weakLines ? SING.weakLines(3) : [];
+    zWeak = (window.SING && SING.weakLines ? SING.weakLines(30) : []).filter(w => (w.re && w.re.cat === "mezmur") === (zMode === "mezmur")).slice(0, 3);
     const weakCard = zWeak.length ? `<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 2px">Lines to work on</h3><p class="note" style="margin:0 0 4px">Your lowest recent scores. Tap one to practise just that line.</p>
       ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
-    return singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+    const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? "var(--red)" : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
+    if (zMode === "mezmur") return tabs + mezCard(row, hist) + weakCard;
+    return tabs + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+  }
+  function mezCard(row, hist) {
+    if (!zMez && !zMezLoad && window.ZKNOWN && ZKNOWN.mezmur) { zMezLoad = true; ZKNOWN.mezmur().then(d => { zMez = d; zMezLoad = false; draw(); }).catch(err => { zMezLoad = false; zStartMsg = "Couldn't load the mezmur list (" + ((err && err.message) || "no connection") + ")."; draw(); }); }
+    const d = zMez, p = d && d.pick;
+    return `<div class="card" style="border:2px solid var(--red);margin-bottom:14px;text-align:center">
+      <h2 style="margin:4px 0 2px">Mezmur: hear it, sing it back.</h2><p class="note" style="margin:0 0 ${hist ? 8 : 14}px">Line by line, with a score out of 100 for each line and at the end.</p>
+      ${hist ? `<p style="margin:0 0 12px;font-size:15px">${hist.streak > 1 ? `🔥 <b>${hist.streak} days in a row</b> · ` : hist.today ? "✓ Practised today · " : ""}Last score <b>${hist.last.s}%</b> <span class="note">(${esc(hist.last.t)})</span></p>` : ""}
+      <button data-zmez="pick" ${d ? "" : "disabled"} style="width:100%;min-height:84px;border:0;border-radius:20px;background:var(--red);color:light-dark(#fff,#2a0006);font:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)"><span style="display:block;font-size:24px;font-weight:800">▶ Start</span><span style="display:block;font-size:14px">${d ? "Today: " + esc(d.title) : "Loading the mezmur list…"}</span></button>
+      ${p && p.why ? `<p class="note" style="margin:8px 0 0">From the album for ${esc(p.why)}: ${esc(d.album)}</p>` : d ? `<p class="note" style="margin:8px 0 0">A different mezmur each day, from all the albums.</p>` : ""}
+      ${zStartMsg ? `<p class="note" role="alert" style="color:var(--red);margin:8px 0 0">${esc(zStartMsg)}</p>` : ""}
+      <button class="btn ghost" data-zmic="1" style="min-height:40px;margin-top:10px">🎤 Mic check</button>
+      ${d ? `<details style="margin-top:12px;text-align:left"><summary class="note" style="cursor:pointer;text-align:center">Choose another mezmur (${d.groups.reduce((a, g) => a + g.songs.length, 0)})</summary>
+        ${d.groups.map((g, gi) => `<h4 style="margin:14px 0 2px">${esc(g.name)}</h4>` + g.songs.map((t, ii) => row(`data-zmez="${gi}:${ii}"`, "🎵", t, "")).join("")).join("")}
+        <p class="note" style="margin:12px 0 0">Recordings: Mezmure Tewahedo series on ethiopianorthodox.org, streamed from their site. Titles as written there (Latin letters); where a title and its file name differ, both are shown. No words yet: a priest can add them (Known zemas → the song → ✎ Add the words).</p></details>` : ""}</div>`;
   }
   function qClick(t) {
     const d = t.dataset;

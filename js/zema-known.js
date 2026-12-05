@@ -411,6 +411,31 @@ var ZKNOWN = (function(){
     K.ph = 0; K.res = null; save();
     const it = item(); if (!it) return false; openSing(it); return true;
   }
+  // ---------- Mezmur (data/zema/mezmur.json): the Mezmure Tewahedo albums follow the church year ----------
+  // groups: 0 Lent→Pentecost, 1 New Year→Hidar 12 (St Michael), 2 Christmas, 3 Epiphany, 4 solo album (rotation only)
+  function mezSeason() {
+    const e = ethToday();
+    try { if (typeof easterJdn === "function" && typeof todayJdn === "function" && typeof jdn2g === "function") { const j = todayJdn(), off = j - easterJdn(jdn2g(j).y); if (off >= -55 && off <= 49) return {g:0, why:"Lent to Pentecost"}; } } catch(err) {}
+    if (e.month === 1 || e.month === 2 || (e.month === 3 && e.day <= 12)) return {g:1, why:"New Year to St Michael"};
+    if ((e.month === 3 && e.day > 12) || e.month === 4) return {g:2, why:"the Christmas season"};
+    if (e.month === 5) return {g:3, why:"the Epiphany season"};
+    return {g:null, why:""};
+  }
+  const dayNo = () => Math.floor(Date.now() / 864e5);
+  function mezPick(C) { // one song a day: from the season's album, otherwise rotating through all songs
+    const s = mezSeason();
+    const gi = s.g == null ? -1 : C.groups.findIndex(g => g[0].indexOf(["ቁ፩", "ቁ፪", "ቁ፫", "ቁ፬"][s.g]) >= 0); // album by its number, not its position
+    if (gi >= 0) { const n = C.groups[gi][1].length; return {g:gi, i:dayNo() % n, why:s.why}; }
+    const all = []; C.groups.forEach((g, gi) => g[1].forEach((x, ii) => all.push([gi, ii])));
+    const [g, i] = all[dayNo() % all.length]; return {g, i, why:""};
+  }
+  async function mezmur() { await loadFor("mezmur"); const C = K.cats.mezmur, p = mezPick(C); return {groups:C.groups.map(g => ({name:g[0], songs:g[1].map(x => x[0])})), pick:p, title:C.groups[p.g][1][p.i][0], album:C.groups[p.g][0]}; }
+  async function singMezmur(g, i) {
+    if (!window.SING) return false; await loadFor("mezmur");
+    const C = K.cats.mezmur, p = g == null ? mezPick(C) : {g:+g, i:+i};
+    K.cat = "mezmur"; K.g = p.g; K.i = p.i; K.ph = 0; K.res = null; save();
+    const it = item(); if (!it) return false; openSing(it); return true;
+  }
   const todayTitle = () => { const C = K.cats.misbak; if (!C) return ""; const t = todayIdx(C); return t ? C.groups[t[0]][1][t[1]][0] : ""; };
-  return {singToday, singAt, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
+  return {singToday, singAt, mezmur, singMezmur, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
 })();

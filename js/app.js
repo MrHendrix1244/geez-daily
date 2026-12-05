@@ -302,7 +302,7 @@ function openGuide(id) {
 
 // ---------- router ----------
 let tab = "today";
-const vZema = () => `<h1>Zema practice <span class="gz" style="color:var(--red)">ዜማ</span></h1><div id="zemaRoot"></div>`;
+const vZema = () => `<h1>Zema &amp; Mezmur <span class="gz" style="color:var(--red)">ዜማ · መዝሙር</span></h1><div id="zemaRoot"></div>`;
 function msgSummary() {
   const c = window.CHAT ? CHAT.counts() : {total:0};
   if (!c.total) return "Talk with your priest and classmates; send recordings for review.";

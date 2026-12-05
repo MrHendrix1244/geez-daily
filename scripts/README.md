@@ -6,6 +6,8 @@ These rebuild the data files the app ships. None of them copy audio into the rep
 |---|---|---|
 | `zcat.py <dir>` | Catalogue of zema clips: titles and source URLs from ethiopianorthodox.org pages | Saved copies of the five pages listed at the top of the script |
 | `zcontour.js <js/zema.js> <catalog.json> <out.json> <cats> [limit]` | Melody lines (pitch contours) | Streams each clip once, decodes it with `ffmpeg` in memory and runs the app's own pitch detector, so the stored line matches what the app measures on a student's voice. Needs `ffmpeg` |
+| `zmelody.js <catalog.json> <out.json>` | Melody lines for recordings with accompaniment (Mezmur): predominant-melody tracking (sub-harmonic summation), lines every 6–12 s | Streams each recording once through `ffmpeg`, keeps only the line |
+| `mezbuild.py <catalog.json> <zmelody out> <data/zema>` | `data/zema/mezmur*.json` and the Mezmur entry in `index.json` | Catalogue of the Mezmure Tewahedo page (titles as printed there; where title and file name differ, both) |
 | `zbuild.py <work dir> <data/zema>` | `data/zema/index.json`, `<cat>.json`, `<cat>-<n>.json` | Output of the two scripts above |
 | `pack_en.py <raw> <out> <manifest>` | English library books in `books/` | Public-domain texts |
 | `pack_geez.py <src> <out>` | Ge'ez Bible books with KJV parallel text | Ge'ez Bible (CC BY-NC-SA) and KJV |

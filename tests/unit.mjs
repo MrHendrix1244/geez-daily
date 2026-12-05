@@ -66,4 +66,9 @@ t("placement questions come from the course", () => { const T = PC.PLACE._test; 
 }
 // Known-zema lines start at or after the detected chant start (scripts/zintro.js)
 t("zema data: no line starts inside a skipped spoken opening", () => { for (const {cat} of JSON.parse(fs.readFileSync("data/zema/index.json", "utf8")).cats) for (const g of JSON.parse(fs.readFileSync("data/zema/" + cat + ".json", "utf8")).groups) for (const it of g[1]) if (it[6] > 0) assert.ok(it[4][0][0] >= it[6] - 1e-6, it[0]); });
+// Mezmur data (scripts/zmelody.js + mezbuild.py): every song has lines inside its recording, each 3-15 s long
+t("mezmur data: lines fit the recordings and are singable lengths", () => { const M = JSON.parse(fs.readFileSync("data/zema/mezmur.json", "utf8")); let songs = 0;
+  for (const g of M.groups) for (const it of g[1]) { songs++; const [title, , dur, o, ph] = it; if (!ph.length) throw new Error(title + ": no lines");
+    for (const [a, b] of ph) { if (b - a < 3 || b - a > 15) throw new Error(title + ": line " + a + "-" + b); if (o + b > dur + 0.5) throw new Error(title + ": line past the end"); } }
+  if (songs < 10) throw new Error("only " + songs + " songs"); });
 console.log(n + " checks passed");
