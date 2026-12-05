@@ -110,7 +110,8 @@ var ZEMA = (function(){
   }
   let lastQ = null;
   const qualityHTML = q => q && q.issues && q.issues.length ? `<div class="card" role="status" style="border-left:4px solid var(--gold);margin:8px 0"><b>Recording check</b>${q.issues.map(i => `<p style="margin:4px 0 0">${esc(i[1])}</p>`).join("")}<p class="note" style="margin:4px 0 0">The estimate below is less reliable for this take.</p></div>` : "";
-  function qualityToast(q) { if (!q || !q.issues.length || document.getElementById("singOv")) return; // the Sing screen shows it under the score const old = document.getElementById("zQHint"); if (old) old.remove(); const el = document.createElement("div"); el.id = "zQHint"; el.setAttribute("role", "status");
+  // the Sing screen and the Mic check show the issues themselves
+  function qualityToast(q) { if (!q || !q.issues || !q.issues.length || document.getElementById("singOv") || document.getElementById("micOv")) return; const old = document.getElementById("zQHint"); if (old) old.remove(); const el = document.createElement("div"); el.id = "zQHint"; el.setAttribute("role", "status");
     el.style.cssText = "position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:90;background:var(--ink);color:var(--bg);padding:12px 14px;border-radius:14px;font-size:15px;max-width:520px;margin:0 auto";
     el.textContent = "Recording check: " + q.issues.map(i => i[1]).join(" "); el.addEventListener("click", () => el.remove()); document.body.appendChild(el); setTimeout(() => el.remove(), 9000); }
 
@@ -150,11 +151,12 @@ var ZEMA = (function(){
         if (onFrame) onFrame(t, me.meter === true ? m : undefined); // undefined: no live pitch available
         if (t < seconds && !me.stop) return;
         clearInterval(iv); stopAll(); if (live === me) live = null;
-        const done = async () => {
+        const done = async () => { try { await finish(); } catch(e) { resolve({contour:trim(smooth(out)), blob:chunks.length ? new Blob(chunks, {type:chunks[0].type || mime || "audio/mp4"}) : null, quality:{issues:[]}, meter:me.meter}); } };
+        const finish = async () => {
           const blob = chunks.length ? new Blob(chunks, {type:chunks[0].type || mime || "audio/mp4"}) : null;
           let contour = trim(smooth(out)), q = fr.length >= 10 ? quality(fr) : {issues:[]}, how = "live";
           if (me.meter !== true && blob) { try { const b = await decodeAB(await blob.arrayBuffer()); contour = await contourFromBuffer(b); how = "file"; } catch(e) { how = "failed: " + (e && e.message || e); } }
-          lastQ = q; if (me.meter === true) qualityToast(q);
+          lastQ = q; if (me.meter === true) { try { qualityToast(q); } catch(e) {} }
           lastMic = {ok:true, at:Date.now(), secs:Math.round(t * 10) / 10, meter:me.meter, pitch:how, voiced:contour.filter(p => p[1] != null).length, frames:contour.length, type:blob ? blob.type : "none", bytes:blob ? blob.size : 0, rate:A ? A.sampleRate : 0, ctx:A ? A.state : "none", q};
           resolve({contour, blob, quality:q, meter:me.meter});
         };
