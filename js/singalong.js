@@ -31,7 +31,7 @@ var SING = (function(){
     const all = Object.values(hist()).flat().filter(x => !pred || pred(x)).sort((a, b) => when(a) - when(b)); if (!all.length) return null;
     const days = [...new Set(all.map(x => dayN(when(x))))].sort((a, b) => b - a), today = dayN(Date.now()); let run = 0;
     if (days[0] >= today - 1) { run = 1; for (let k = 1; k < days.length && days[k] === days[k - 1] - 1; k++) run++; }
-    return {last:all[all.length - 1], streak:run, today:days[0] === today, sessions:all.length};
+    return {last:all[all.length - 1], streak:run, today:days[0] === today, sessions:all.length, recent:all.slice(-12).map(x => x.s)};
   }
   // lines to work on: per chant, each line's most recent score; lines under 70 %, weakest first
   function weakLines(max) {
@@ -110,6 +110,7 @@ var SING = (function(){
       <div id="singWords" tabindex="0" aria-label="Words" style="flex:1;overflow-y:auto;padding:24vh 14px 30vh;max-width:680px;width:100%;margin:0 auto">${S.lines.map(lineHTML).join("")}</div>
       <div id="singPanel" style="border-top:1px solid var(--line);padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 12px);max-width:680px;width:100%;margin:0 auto;max-height:64vh;overflow-y:auto">
         ${(S.ref || canScore()) && S.phase !== "done" ? `<canvas id="singLane" aria-hidden="true" style="display:block;width:100%;height:64px;margin-bottom:6px;border-radius:10px;background:var(--card)"></canvas>` : ""}
+        ${S.phase !== "done" ? `<p id="singCap" class="note" hidden style="margin:-2px 0 6px;text-align:center;font-size:12px">Grey: the melody · <span style="color:var(--green)">green</span>: you on it · <span style="color:var(--red)">red</span>: off pitch (more than 1½ semitones)</p>` : ""}
         <div id="singBar" style="height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:8px"><div id="singFill" style="height:100%;width:0;background:${S.phase === "turn" || S.phase === "along" ? "var(--red)" : "var(--green)"}"></div></div>
         <p id="singMsg" role="status" style="margin:0 0 10px;min-height:22px;text-align:center">${banner()}</p>
         ${S.showDetails && S.res[S.i] && S.res[S.i].html ? `<div class="card" style="max-height:30vh;overflow:auto">${S.res[S.i].html}</div>` : ""}
@@ -152,11 +153,31 @@ var SING = (function(){
       g.strokeStyle = col("--mute"); g.globalAlpha = .55; g.lineWidth = 5 * dpr; g.lineCap = "round"; g.beginPath(); let on = false;
       ref.forEach(q => { if (q[1] == null) { on = false; return; } const X = (q[0] - t0) / T * W, Y = y(q[1], c); on ? g.lineTo(X, Y) : g.moveTo(X, Y); on = true; }); g.stroke(); g.globalAlpha = 1; }
     else if (!singing) { g.fillStyle = col("--mute"); g.font = 13 * dpr + "px system-ui,sans-serif"; g.textAlign = "center"; g.fillText(ref === null ? "Loading the melody…" : S.ref ? "" : "Your voice will show here", W / 2, H / 2 + 4 * dpr); }
+    const tk = S.phase === "result" && S.res[S.i] && !S.res[S.i].err && S.last && S.last.contour, fit = tk && ref && ref.length > 1 ? overlay(g, W, H, dpr, ref, tk, col) : false;
+    const cap = document.getElementById("singCap"); if (cap) cap.hidden = !fit;
     if (singing) { const L = S.live, T = S.liveT || 1;
       if (L.length) { const c = med(L.map(q => q[1])); g.strokeStyle = col("--red"); g.lineWidth = 3 * dpr; g.lineCap = "round"; g.beginPath(); let last = -1;
         L.forEach(q => { const X = Math.min(W - 2, q[0] / T * W), Y = Math.max(3, Math.min(H - 3, y(q[1], c))); q[0] - last > 0.15 ? g.moveTo(X, Y) : g.lineTo(X, Y); last = q[0]; }); g.stroke(); }
       else { g.fillStyle = col("--mute"); g.font = 13 * dpr + "px system-ui,sans-serif"; g.textAlign = "center"; g.fillText(canScore() ? "Listening for your voice…" : "", W / 2, H - 8 * dpr); } }
     g.fillStyle = col("--ink"); g.globalAlpha = .5; g.fillRect(Math.min(1, Math.max(0, p)) * W - dpr, 0, 2 * dpr, H); g.globalAlpha = 1;
+  }
+  // after a scored line: your take laid over the melody. Both are stretched to the same length (first to last sung note)
+  // and centred on their own middle note, octaves folded; green within 1.5 semitones of the melody at that moment, red beyond
+  function overlay(g, W, H, dpr, ref, tk, col) {
+    const rv = ref.filter(q => q[1] != null), tv = tk.filter(q => q[1] != null); if (rv.length < 4 || tv.length < 4) return false;
+    const t0 = ref[0][0], T = (ref[ref.length - 1][0] - t0) || 1, rc = med(rv.map(q => q[1])), tc = med(tv.map(q => q[1]));
+    const r0 = rv[0][0], r1 = rv[rv.length - 1][0], a0 = tv[0][0], a1 = tv[tv.length - 1][0]; if (a1 - a0 < 0.3) return false;
+    const y = m => Math.max(3, Math.min(H - 3, H / 2 - m * H / 18));
+    let j = 0, prev = null; g.lineWidth = 3 * dpr; g.lineCap = "round";
+    for (const q of tk) {
+      if (q[1] == null || q[0] < a0 || q[0] > a1) { prev = null; continue; }
+      const rt = r0 + (q[0] - a0) / (a1 - a0) * (r1 - r0); while (j < rv.length - 1 && Math.abs(rv[j + 1][0] - rt) <= Math.abs(rv[j][0] - rt)) j++;
+      const want = rv[j][1] - rc; let m = q[1] - tc; while (m - want > 6) m -= 12; while (want - m > 6) m += 12;
+      const X = (rt - t0) / T * W, Y = y(m), ok = Math.abs(m - want) <= 1.5;
+      if (prev) { g.strokeStyle = col(ok && prev[2] ? "--green" : "--red"); g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(X, Y); g.stroke(); }
+      prev = [X, Y, ok];
+    }
+    return true;
   }
   const RUN = ["listen", "cue", "turn", "along", "scoring"];
   function controls() {
@@ -175,7 +196,8 @@ var SING = (function(){
   }
   const setMsg = () => { const m = document.getElementById("singMsg"); if (m) m.innerHTML = banner();
     const c = document.getElementById("singCtl"); if (c) c.innerHTML = controls();
-    const f = document.getElementById("singFill"); if (f) f.style.background = S.phase === "turn" || S.phase === "along" ? "var(--red)" : "var(--green)"; };
+    const f = document.getElementById("singFill"); if (f) f.style.background = S.phase === "turn" || S.phase === "along" ? "var(--red)" : "var(--green)";
+    if (S.phase === "result") lane(1); };
 
   // ---- running a line ----
   const wait = ms => new Promise(r => setTimeout(r, ms));

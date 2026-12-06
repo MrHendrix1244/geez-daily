@@ -1021,7 +1021,7 @@ var ZEMA = (function(){
     const row = (attr, icon, t, sub) => `<button ${attr} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${icon}</span><span style="flex:1"><b>${esc(t)}</b>${sub ? `<br><span class="note">${esc(sub)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`;
     const singCard = `<div class="card" style="border:2px solid var(--red);margin-bottom:14px;text-align:center">
       <h2 style="margin:4px 0 2px">Hear it. Sing it back.</h2><p class="note" style="margin:0 0 ${hist ? 8 : 14}px">Line by line, with a score for each line and at the end.</p>
-      ${hist ? `<p style="margin:0 0 12px;font-size:15px">${hist.streak > 1 ? `🔥 <b>${hist.streak} days in a row</b> · ` : hist.today ? "✓ Practised today · " : ""}Last score <b>${hist.last.s}%</b> <span class="note">(${esc(hist.last.t)})</span></p>` : ""}
+      ${hist ? `<p style="margin:0 0 12px;font-size:15px">${hist.streak > 1 ? `🔥 <b>${hist.streak} days in a row</b> · ` : hist.today ? "✓ Practised today · " : ""}Last score <b>${hist.last.s}%</b> <span class="note">(${esc(hist.last.t)})</span></p>${spark(hist)}` : ""}
       <button data-zstart="${first ? "lesson:" + esc(first.id) : "today"}" style="width:100%;min-height:84px;border:0;border-radius:20px;background:var(--red);color:light-dark(#fff,#2a0006);font:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)"><span style="display:block;font-size:24px;font-weight:800">▶ Start</span><span style="display:block;font-size:14px">${first ? esc(first.title) + " · " + esc(first.who) : "Today's Misbak"}</span></button>
       ${zStartMsg ? `<p class="note" role="alert" style="color:var(--red);margin:8px 0 0">${esc(zStartMsg)}</p>` : ""}
       <button class="btn ghost" data-zmic="1" style="min-height:40px;margin-top:10px">🎤 Mic check</button>
@@ -1046,12 +1046,18 @@ var ZEMA = (function(){
       ${zYt ? zYt.slice(0, 5).map((v, k) => row(`data-zyt="${k}"`, "▶", v.title, v.channel)).join("") + (zYt.length > 5 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More lyric videos (${zYt.length - 5})</summary>${zYt.slice(5).map((v, k) => row(`data-zyt="${k + 5}"`, "▶", v.title, v.channel)).join("")}</details>` : "") : `<p class="note">${zYtLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}
       <p class="note" style="margin:10px 0 0">Chosen by their titles (lyrics, በግጥም, ከግጥም ጋር) and checked that YouTube allows them to play in other apps. Uploaded by the channels shown; the words belong to their writers.</p></div>`;
   }
+  // your last sessions' scores as small bars (oldest left), so progress is visible at a glance
+  function spark(h) {
+    const v = (h && h.recent) || []; if (v.length < 2) return "";
+    const bars = v.map((x, k) => `<rect x="${k * 14 + 2}" y="${40 - Math.max(2, x * 0.38)}" width="10" height="${Math.max(2, x * 0.38)}" rx="2" fill="${x >= 70 ? "var(--green)" : x >= 50 ? "var(--gold)" : "var(--red)"}"${k === v.length - 1 ? "" : ' opacity=".7"'}><title>${x}%</title></rect>`).join("");
+    return `<figure style="margin:-6px 0 12px"><svg role="img" aria-label="Your last ${v.length} scores: ${v.join(", ")}" viewBox="0 0 ${v.length * 14 + 2} 40" style="height:40px;max-width:100%">${bars}</svg><figcaption class="note" style="font-size:12px">Your last ${v.length} sessions${v.length >= 4 ? ` · average ${Math.round(v.slice(-3).reduce((a, b) => a + b, 0) / 3)}% lately vs ${Math.round(v.slice(0, 3).reduce((a, b) => a + b, 0) / 3)}% at first` : ""}</figcaption></figure>`;
+  }
   function mezCard(row, hist) {
     if (!zMez && !zMezLoad && window.ZKNOWN && ZKNOWN.mezmur) { zMezLoad = true; ZKNOWN.mezmur().then(d => { zMez = d; zMezLoad = false; draw(); }).catch(err => { zMezLoad = false; zStartMsg = "Couldn't load the mezmur list (" + ((err && err.message) || "no connection") + ")."; draw(); }); }
     const d = zMez, p = d && d.pick;
     return `<div class="card" style="border:2px solid var(--gold);margin-bottom:14px;text-align:center">
       <h2 style="margin:4px 0 2px">Hear the mezmur. Sing it back.</h2><p class="note" style="margin:0 0 ${hist ? 8 : 14}px">Line by line, with a score out of 100 for each line and at the end.</p>
-      ${hist ? `<p style="margin:0 0 12px;font-size:15px">${hist.streak > 1 ? `🔥 <b>${hist.streak} days in a row</b> · ` : hist.today ? "✓ Practised today · " : ""}Last score <b>${hist.last.s}%</b> <span class="note">(${esc(hist.last.t)})</span></p>` : ""}
+      ${hist ? `<p style="margin:0 0 12px;font-size:15px">${hist.streak > 1 ? `🔥 <b>${hist.streak} days in a row</b> · ` : hist.today ? "✓ Practised today · " : ""}Last score <b>${hist.last.s}%</b> <span class="note">(${esc(hist.last.t)})</span></p>${spark(hist)}` : ""}
       <button data-zmez="pick" ${d ? "" : "disabled"} style="width:100%;min-height:84px;border:0;border-radius:20px;background:var(--gold);color:#241700;font:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)"><span style="display:block;font-size:24px;font-weight:800">▶ Start</span><span style="display:block;font-size:14px">${d ? "Today: " + esc(d.title) : "Loading the mezmur list…"}</span></button>
       ${p && p.why ? `<p class="note" style="margin:8px 0 0">From the album for ${esc(p.why)}: ${esc(d.album)}</p>` : d ? `<p class="note" style="margin:8px 0 0">A different mezmur each day, from all the albums.</p>` : ""}
       ${zStartMsg ? `<p class="note" role="alert" style="color:var(--red);margin:8px 0 0">${esc(zStartMsg)}</p>` : ""}

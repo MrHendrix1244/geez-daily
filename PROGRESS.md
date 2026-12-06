@@ -159,3 +159,7 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - Mezmur tab: new "With the words on screen" list of 23 YouTube mezmur lyric videos (data/mezmur-yt.json). Chosen by title (lyrics / በግጥም / ከግጥም ጋር) and Orthodox context; each confirmed embeddable through YouTube oEmbed on 2026-12-06.
 - Tapping one opens the Learn & Practise studio: YouTube's own player, loop a part, slow down, record yourself, play yourself back.
 - No score for these (the app can't read YouTube's audio). The scored albums stay below.
+
+## v81 — See where you went off
+- After each scored line, the melody lane shows your take over the melody (both stretched to the same length, centred on their own middle note, octaves folded): green within 1.5 semitones, red beyond.
+- Zema and Mezmur Start cards: bars of your last 12 session scores, with recent vs first average.
