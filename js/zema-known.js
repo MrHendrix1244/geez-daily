@@ -463,5 +463,12 @@ var ZKNOWN = (function(){
     const it = item(); if (!it) return false; openSing(it); return true;
   }
   const todayTitle = () => { const C = K.cats.misbak; if (!C) return ""; const t = todayIdx(C); return t ? C.groups[t[0]][1][t[1]][0] : ""; };
-  return {singToday, singAt, mezmur, singMezmur, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
+  // Ge'ez mezmurs of the Tsige season (Aquaquam "Mezmur" groups) whose words were found: scored, with words
+  async function gezMezmur() {
+    await loadFor("aquaquam"); const C = K.cats.aquaquam, W = FW.aquaquam || {}, out = [];
+    C.groups.forEach((g, gi) => { if (!/^Mezmur/.test(g[0])) return; g[1].forEach((x, ii) => { if (!W[x[1]]) return; const t = x[0].split("·")[0].replace(/^\s*\d+\s*-\s*/, "").trim(), eq = t.indexOf("=");
+      out.push({g:gi, i:ii, title:eq >= 0 ? t.slice(eq + 1).trim() : t, style:eq >= 0 ? t.slice(0, eq).trim() : "", group:g[0].replace(/^Mezmur · /, "")}); }); });
+    return out;
+  }
+  return {singToday, singAt, mezmur, singMezmur, gezMezmur, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
 })();

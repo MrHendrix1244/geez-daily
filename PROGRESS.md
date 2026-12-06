@@ -173,3 +173,6 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - Matches only at the start of a line, similarity ≥ 0.85, no rival match elsewhere; dropped when there is far less text than the recording sings.
 - Se'atat: the only typed source found has broken lines and Amharic mixed in, so nothing is shown.
 - Known zemas picker marks chants with words (📖). Words show on the Sing screen, timing approximate.
+
+## v84 — Mezmur tab: Ge'ez mezmurs with words and a score
+- New top card "Words, sound and a score": the 49 Tsige-season Ge'ez mezmurs (Aquaquam "Mezmur" groups) whose words were found. Tap → Sing screen with words, say each line back, score out of 100, "Where to work".
