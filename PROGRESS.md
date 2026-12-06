@@ -163,3 +163,6 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 ## v81 — See where you went off
 - After each scored line, the melody lane shows your take over the melody (both stretched to the same length, centred on their own middle note, octaves folded): green within 1.5 semitones, red beyond.
 - Zema and Mezmur Start cards: bars of your last 12 session scores, with recent vs first average.
+
+## v82 — Where to work
+- Final score screen lists the 3 weakest lines (under 75 %) with their words and what went wrong in the last try; tap one to practise it.

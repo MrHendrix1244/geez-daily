@@ -96,9 +96,15 @@ var SING = (function(){
       return `<span style="display:block;font-size:38px;font-weight:800;line-height:1.1;color:${tone(avg)}">${avg}%</span><b>Your score</b> · ${nb} of ${S.lines.length} lines scored${Object.values(S.tries || {}).some(n => n > 1) ? " (best try per line)" : ""}
         ${prev ? `<br><span class="note">Last time ${prev.s}%${prev.best > prev.s ? ` · your best ${prev.best}%` : ""}${avg > prev.best ? " · <b>new best</b>" : avg > prev.s ? ` · up ${avg - prev.s}` : ""}</span>` : ""}
         <span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0 4px">${S.lines.map((l, i) => `<button data-singline="${i}" aria-label="Line ${i + 1}: ${S.best[i] != null ? S.best[i] + "%" : "not scored"}" style="min-width:44px;min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:${S.best[i] != null ? tone(S.best[i]) : "var(--mute)"};font:inherit;font-weight:700;cursor:pointer">${S.best[i] != null ? S.best[i] : "–"}</button>`).join("")}</span>
-        ${weak ? link("weak", "Practise line " + (+weak[0] + 1) + " again") + " · " : ""}${link("main", "sing it all again")}`; }
+        ${fixList()}${weak ? link("weak", "Practise line " + (+weak[0] + 1) + " again") + " · " : ""}${link("main", "sing it all again")}`; }
     if (S.phase === "paused") return `Paused at ${L}`;
     return `${n} line${n === 1 ? "" : "s"}. ${S.mode === "repeat" ? "You'll hear each line, then say it back and get a score." : "Sing with the recording."}`;
+  }
+  // where to work: the weakest lines (under 75 %), each with what went wrong in its last try
+  function fixList() {
+    const w = Object.entries(S.best).filter(([, v]) => v < 75).sort((a, b) => a[1] - b[1]).slice(0, 3); if (!w.length) return "";
+    return `<span style="display:block;text-align:left;margin:6px 0 8px;padding:10px 12px;border-radius:12px;background:var(--card)"><b>Where to work</b>${w.map(([i, v]) => { const l = S.lines[i] || {}, r = S.res[i] || {}, g = (l.g || "").trim();
+      return `<button data-singline="${i}" style="display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;cursor:pointer;padding:8px 0;margin-top:6px"><b style="color:${tone(v)}">Line ${+i + 1} · ${v}%</b>${g ? ` <span class="gz">${esc(g.length > 40 ? g.slice(0, 40) + "…" : g)}</span>` : ""}<br><span class="note">${esc(r.tip || "Listen again and match the shape of the melody.")}</span></button>`; }).join("")}</span>`;
   }
   function draw() {
     const el = document.getElementById("singOv"); if (!el || !S) return; COL = {};
