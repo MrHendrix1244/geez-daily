@@ -18,3 +18,4 @@ These rebuild the data files the app ships. None of them copy audio into the rep
 - Audio stays on ethiopianorthodox.org. The app streams it from there and stores only titles, the source address and derived melody lines.
 - Their site's terms forbid copying. Until they reply to the permission request (`docs/permission-email.md`), do not add their audio files to this repo or any other host.
 - Contour format: one character per 0.05 s. `!` = no pitch; `#` + 2 characters = an absolute value (base 90, MIDI × 10); any other character = a change of −43…43 from the previous value. `dec()` in `js/zema-known.js` reads it.
+| `build-zema-words.py` | Words for Aquaquam (Mahlete Tsige, awdemehret.org) and Kidan (Tselote Kidan, abbaselama.org) recordings, found from each title's opening words → `data/zema/aquaquam-words.json`, `kidan-words.json`. Source pages are downloaded by hand to a folder; only matched lines are kept. Se'atat is not written (source text too broken). |

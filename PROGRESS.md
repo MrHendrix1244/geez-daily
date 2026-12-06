@@ -166,3 +166,10 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 
 ## v82 — Where to work
 - Final score screen lists the 3 weakest lines (under 75 %) with their words and what went wrong in the last try; tap one to practise it.
+
+## v83 — Words for Aquaquam and Kidan
+- 171 of 620 Aquaquam recordings get their Ge'ez words from the Mahlete Tsige text (awdemehret.org), looked up by the title's opening words in the matching week of year 1; words run to the end of that stanza or zik.
+- 42 of 100 Kidan recordings get their words from Tselote Kidan (abbaselama.org). Titles giving first and last words ("A - B") run from A to B; a match is dropped if B is never found.
+- Matches only at the start of a line, similarity ≥ 0.85, no rival match elsewhere; dropped when there is far less text than the recording sings.
+- Se'atat: the only typed source found has broken lines and Amharic mixed in, so nothing is shown.
+- Known zemas picker marks chants with words (📖). Words show on the Sing screen, timing approximate.

@@ -64,6 +64,12 @@ t("placement questions come from the course", () => { const T = PC.PLACE._test; 
   t("misbak words: keys are real recordings", () => assert.ok(Object.keys(W).every(k => paths.has(k))));
   t("misbak words: 1–3 lines each, copied from the stated psalm", () => assert.ok(Object.values(W).every(([c, v, lines]) => lines.length >= 1 && lines.length <= 3 && chapters.get(c) && chapters.get(c).includes(plain(lines.join(""))))));
 }
+// Aquaquam and Kidan words (scripts/build-zema-words.py): keyed by real recordings, Ge'ez text only, with a source
+for (const cat of ["aquaquam", "kidan"]) {
+  const W = JSON.parse(fs.readFileSync(`data/zema/${cat}-words.json`, "utf8")), M = JSON.parse(fs.readFileSync(`data/zema/${cat}.json`, "utf8"));
+  const paths = new Set(M.groups.flatMap(g => g[1].map(it => it[1])));
+  t(`${cat} words: real recordings, 1–14 Ge'ez lines, source named`, () => assert.ok(Object.entries(W).every(([k, [src, lines]]) => paths.has(k) && /\(.*\.org\)/.test(src) && lines.length >= 1 && lines.length <= 14 && lines.every(l => /[\u1200-\u135F]/.test(l) && !/[A-Za-z0-9*]/.test(l)))));
+}
 // Known-zema lines start at or after the detected chant start (scripts/zintro.js)
 t("zema data: no line starts inside a skipped spoken opening", () => { for (const {cat} of JSON.parse(fs.readFileSync("data/zema/index.json", "utf8")).cats) for (const g of JSON.parse(fs.readFileSync("data/zema/" + cat + ".json", "utf8")).groups) for (const it of g[1]) if (it[6] > 0) assert.ok(it[4][0][0] >= it[6] - 1e-6, it[0]); });
 // Mezmur data (scripts/zmelody.js + mezbuild.py): every song has lines inside its recording, each 3-15 s long

@@ -51,11 +51,20 @@ var ZKNOWN = (function(){
     return null;
   }
   // Misbak words found in the app's Ge'ez Psalter by the title's opening words (scripts/build-misbak-words.py)
-  let PSW = null, pswLoad = false;
+  // Words found automatically from the title's opening words: Misbak in the app's Ge'ez Psalter
+  // (scripts/build-misbak-words.py), Aquaquam in Mahlete Tsige and Kidan in Tselote Kidan (scripts/build-zema-words.py)
+  const FCATS = ["misbak", "aquaquam", "kidan"], FW = {}, fwLoad = {};
+  let PSW = null; // kept for older checks: set once the current category's words have loaded
+  function fwGet(cat) {
+    if (FW[cat]) return FW[cat];
+    if (!fwLoad[cat]) { fwLoad[cat] = true; getJSON("data/zema/" + cat + "-words.json").then(j => { FW[cat] = j; if (cat === K.cat) PSW = j; redraw(); }).catch(() => { FW[cat] = {}; }); }
+    return null;
+  }
   function psalter(it) {
-    if (!it || K.cat !== "misbak") return null;
-    if (!PSW) { if (!pswLoad) { pswLoad = true; getJSON("data/zema/misbak-words.json").then(j => { PSW = j; redraw(); }).catch(() => { PSW = {}; }); } return null; }
-    const m = PSW[it.rel]; return m ? {ps:m[0], v:m[1], lines:m[2]} : null;
+    if (!it || !FCATS.includes(K.cat)) return null;
+    const W = fwGet(K.cat); if (!W) return null; PSW = W;
+    const m = W[it.rel]; if (!m) return null;
+    return K.cat === "misbak" ? {ps:m[0], v:m[1], lines:m[2], label:"Psalm " + m[0] + ":" + m[1] + ", Ge'ez Psalter"} : {lines:m[1], label:m[0]};
   }
   // the words to sing: [{g, ph}] where ph is the recording line it belongs to (null when it can't be tied to one)
   function words(it) {
@@ -63,7 +72,7 @@ var ZKNOWN = (function(){
     if (row && row.lines.length && (row.status === "published" || canEdit()) && row.lines.some(l => (l.g || "").trim())) return {src:"priest", row, who:t.who, lines:row.lines.map((l, i) => ({g:l.g || "", en:l.en || "", ph:i}))};
     const p = psalter(it); if (!p) return null;
     const tie = p.lines.length === it.ph.length;   // only tie lines to recording lines when the counts agree
-    return {src:"psalter", ps:p.ps, v:p.v, lines:p.lines.map((g, i) => ({g, en:"", ph:tie ? i : null}))};
+    return {src:"psalter", ps:p.ps, v:p.v, label:p.label, lines:p.lines.map((g, i) => ({g, en:"", ph:tie ? i : null}))};
   }
   // big words in the singing card: the current line when it is known, otherwise all lines
   // singing along with the recording: scored only with headphones, because a phone's microphone otherwise hears the recording
@@ -76,7 +85,7 @@ var ZKNOWN = (function(){
   function singWords(it) {
     const W = words(it); if (!W) return "";
     const cur = W.lines.filter(l => l.ph === K.ph), show = cur.length ? cur : W.lines;
-    return `<div style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line)"><div class="note" style="margin-bottom:4px">${cur.length ? "Words of line " + (K.ph + 1) : "Words to sing"}${W.src === "psalter" ? ` · Psalm ${W.ps}:${W.v}` : ""}</div>${show.map(l => `<div class="gz" lang="gez" style="font-size:24px;line-height:1.55;font-weight:600">${esc(l.g)}</div>${l.en ? `<div class="note">${esc(l.en)}</div>` : ""}`).join("")}</div>`;
+    return `<div style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line)"><div class="note" style="margin-bottom:4px">${cur.length ? "Words of line " + (K.ph + 1) : "Words to sing"}${W.src === "psalter" ? ` · ${esc(W.label)}` : ""}</div>${show.map(l => `<div class="gz" lang="gez" style="font-size:24px;line-height:1.55;font-weight:600">${esc(l.g)}</div>${l.en ? `<div class="note">${esc(l.en)}</div>` : ""}`).join("")}</div>`;
   }
   // lines for the Sing screen: a priest's timed words (exact line timings) or the Psalter words spread over the recording's lines
   // Words a singer added for a mezmur on this phone (synced with their account): {url: {lines:[{a?, b?, g}], at}}.
@@ -98,7 +107,7 @@ var ZKNOWN = (function(){
     }
     const W = words(it); if (!W || !window.SING) return null;
     if (W.src === "priest") return {lines:W.row.lines.filter(l => (l.g || "").trim()).map(l => ({a:l.t0, b:l.t1, g:l.g, en:l.en || ""})), approx:false, source:W.row.source || "", who:"reviewed by " + (W.who || "a priest")};
-    return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:"Psalm " + W.ps + ":" + W.v + ", Ge'ez Psalter (found automatically)"};
+    return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:W.label + " (found automatically)"};
   }
   function openSing(it, line) {
     let D = singLines(it); if (!D || !D.lines.length) D = {lines:it.ph.map(p => ({a:p[0], b:p[1], g:""})), approx:false, source:""};
@@ -121,9 +130,9 @@ var ZKNOWN = (function(){
     if (!row || !row.lines.length || (row.status !== "published" && !canEdit())) {
       const W = words(it), add = canEdit() && sb() ? `<button class="btn ghost" data-zk="edittext" style="min-height:38px;margin:8px 0 0">✎ ${W ? "Correct and time these words" : "Add the words and line timings"}</button>` : "";
       if (!W) return add;
-      return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><b style="flex:1">Words</b><span class="note">Psalm ${W.ps}:${W.v}, Ge'ez Psalter</span></div>
+      return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><b style="flex:1">Words</b><span class="note">${esc(W.label)}</span></div>
         <div style="display:grid;gap:2px;margin-top:6px">${W.lines.map(l => `<div class="gz" lang="gez" style="font-size:20px;line-height:1.5;padding:4px 8px;border-radius:10px;background:${l.ph === K.ph ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"}">${esc(l.g)}</div>`).join("")}</div>
-        <p class="note" style="margin:6px 0 0">Found automatically in the app's Ge'ez Psalter from the title's opening words (Ge'ez psalm numbering). A Misbak is usually these three lines; singers may repeat or lengthen words.${W.lines.some(l => l.ph != null) ? "" : " The lines are not tied to the recording's lines, so none is highlighted."} Check with your priest.</p>${add}</div>`;
+        <p class="note" style="margin:6px 0 0">${K.cat === "misbak" ? `Found automatically in the app's Ge'ez Psalter from the title's opening words (Ge'ez psalm numbering). A Misbak is usually these three lines; singers may repeat or lengthen words.${W.lines.some(l => l.ph != null) ? "" : " The lines are not tied to the recording's lines, so none is highlighted."} Check with your priest.` : `Found automatically: the title's opening words were looked up in ${esc(W.label)}, and the words run to the end of that stanza. The singers may repeat lines or sing only part, and the lines are spread over the recording, so the highlight is approximate. Check with your priest.`}</p>${add}</div>`;
     }
     return `<div class="card" style="background:var(--bg);margin:10px 0 0;padding:10px 12px"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">Words</b><span class="note">${row.status === "published" ? "✓ Reviewed by " + esc(t.who || "a priest") : "Draft, not yet reviewed"}</span></div>
       <div id="zk_lines" style="display:grid;gap:2px;margin-top:6px">${row.lines.map((l, i) => `<button data-zk="ph" data-v="${i}" id="zkl-${i}" style="text-align:left;border:0;border-radius:10px;padding:6px 8px;cursor:pointer;color:var(--ink);background:${i === K.ph ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"}"><span class="gz" style="font-size:18px;line-height:1.5">${esc(l.g || "…")}</span>${l.en ? `<br><span class="note">${esc(l.en)}</span>` : ""}</button>`).join("")}</div>
@@ -183,12 +192,12 @@ var ZKNOWN = (function(){
     if (K.cat === "misbak") { const e = ethToday(), m = MONTHS[e.month - 1], ti = todayIdx(C) || [-1, -1], gi = ti[0], ii = ti[1]; today = `<div class="note" style="margin:-2px 0 10px">Today is ${e.day} ${m} ${e.year} (Ethiopian calendar). ${ii >= 0 ? `<button data-zk="today" data-g="${gi}" data-i="${ii}" style="background:none;border:0;padding:0;color:var(--red);font-weight:700;cursor:pointer;text-decoration:underline">Open today's misbak</button>` : "No yearly misbak recording for today in this set."}</div>`; }
     h += `<p class="note" style="margin:0 0 8px">${esc(C.desc)}</p>` + today;
     h += `<div style="display:grid;gap:8px;margin-bottom:12px"><select id="zk_g" aria-label="Group" style="${sel}">${C.groups.map((g, k) => `<option value="${k}" ${k === K.g ? "selected" : ""}>${esc(g[0])} (${g[1].length})</option>`).join("")}</select>
-      <select id="zk_i" aria-label="Chant" style="${sel}" class="gz">${(C.groups[K.g] || ["", []])[1].map((x, k) => `<option value="${k}" ${k === K.i ? "selected" : ""}>${esc(x[0])}</option>`).join("")}</select></div>`;
+      <select id="zk_i" aria-label="Chant" style="${sel}" class="gz">${(C.groups[K.g] || ["", []])[1].map((x, k) => `<option value="${k}" ${k === K.i ? "selected" : ""}>${FW[K.cat] && FW[K.cat][x[1]] ? "📖 " : ""}${esc(x[0])}</option>`).join("")}</select>${FCATS.includes(K.cat) ? `<p class="note" style="margin:0">📖 = words found for this chant (${FW[K.cat] ? Object.keys(FW[K.cat]).length : "…"} of ${C.groups.reduce((a, g) => a + g[1].length, 0)}).</p>` : ""}</div>`;
     const it = item(); if (!it) return h;
     const H = hist();
     const SL = singLines(it);
     h += `<div class="card qcard"><div class="gz" style="font-size:19px;font-weight:700;line-height:1.4">${esc(it.title)}</div>`;
-    if (K.autoSing && SL && SL.lines.length) { K.autoSing = false; setTimeout(() => openSing(it), 0); } else if (K.autoSing && SL === null && PSW) K.autoSing = false;
+    if (K.autoSing && SL && SL.lines.length) { K.autoSing = false; setTimeout(() => openSing(it), 0); } else if (K.autoSing && SL === null && (!FCATS.includes(K.cat) || FW[K.cat])) K.autoSing = false;
     if (SL && SL.lines.length) h += `<button class="btn wide" data-zk="sing" style="margin:10px 0 2px;min-height:56px;font-size:18px">🎤 Sing it: the words move with the chant</button>`;
     h += `<div class="note">${esc(it.g)} · ${it.dur >= 299 ? "over 5 min · lines from the first 5 min" : mmss(it.dur)} · ${it.ph.length} line${it.ph.length === 1 ? "" : "s"}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px">${it.ph.map((p, k) => { const s = (H[it.url + "#" + k] || []); const n = s.length; return `<button data-zk="ph" data-v="${k}" style="padding:8px 10px;border-radius:10px;border:2px solid ${k === K.ph ? "var(--red)" : "var(--line)"};background:${k === K.ph ? "var(--bg)" : "var(--card)"};color:var(--ink);cursor:pointer;font-weight:700;min-width:58px">Line ${k + 1}<br><span class="note" style="font-weight:500">${n ? "✓ " + n + "×" : mmss(p[0])}</span></button>`; }).join("")}</div>
@@ -411,7 +420,8 @@ var ZKNOWN = (function(){
   async function loadFor(cat) {
     if (!K.idx) K.idx = await getJSON("data/zema/index.json");
     if (!K.cats[cat]) K.cats[cat] = await getJSON("data/zema/" + cat + ".json");
-    if (!PSW) { try { PSW = await getJSON("data/zema/misbak-words.json"); } catch(e) { PSW = {}; } }
+    if (FCATS.includes(cat) && !FW[cat]) { try { FW[cat] = await getJSON("data/zema/" + cat + "-words.json"); } catch(e) { FW[cat] = {}; } fwLoad[cat] = true; }
+    if (cat === "misbak") PSW = FW.misbak;
   }
   // reopen a chant on the Sing screen at one line (from "Lines to work on")
   async function singAt(cat, g, i, line) {
