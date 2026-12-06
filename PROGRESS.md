@@ -154,3 +154,8 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - Before update-20 is run nothing breaks: the priest's card says it needs update 20 and nothing is sent.
 - Tested: SQL on the local Postgres copy (run twice, access rules); priest card, Progress and the missing-table message
   in Chromium with stubbed data; the student's score call and the sharing switch with a stubbed server.
+
+## v80 — Mezmur: lyric videos from YouTube
+- Mezmur tab: new "With the words on screen" list of 23 YouTube mezmur lyric videos (data/mezmur-yt.json). Chosen by title (lyrics / በግጥም / ከግጥም ጋር) and Orthodox context; each confirmed embeddable through YouTube oEmbed on 2026-12-06.
+- Tapping one opens the Learn & Practise studio: YouTube's own player, loop a part, slow down, record yourself, play yourself back.
+- No score for these (the app can't read YouTube's audio). The scored albums stay below.

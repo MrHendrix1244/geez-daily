@@ -9,6 +9,9 @@ var ZEMA = (function(){
     catch(err) { zStartMsg = "Couldn't open that chant (" + ((err && err.message) || "no connection") + ")."; }
     t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
   // Zema | Mezmur switch at the top of the tab, remembered on this phone
+  // YouTube lyric videos for the Mezmur tab (data/mezmur-yt.json): played in YouTube's own player through the practice studio
+  let zYt = null, zYtLoad = false;
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zyt]"); if (!t || !zYt) return; const v = zYt[+t.dataset.zyt]; if (v && window.VPRACTICE) VPRACTICE.open(Object.assign({cat:"mezmur"}, v)); });
   let zMode = (() => { try { return localStorage.getItem("geez-zmode") === "mezmur" ? "mezmur" : "zema"; } catch(e) { return "zema"; } })(), zMez = null, zMezLoad = false;
   document.addEventListener("click", async e => {
     const m = e.target.closest && e.target.closest("[data-zmode]");
@@ -1032,8 +1035,16 @@ var ZEMA = (function(){
       ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
     const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? (k === "mezmur" ? "var(--gold-ink)" : "var(--red)") : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
     const h1 = document.querySelector("#zemaHead"); if (h1) h1.innerHTML = zMode === "mezmur" ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>';
-    if (zMode === "mezmur") return tabs + mezCard(row, mHist) + weakCard;
+    if (zMode === "mezmur") return tabs + ytCard(row) + mezCard(row, mHist) + weakCard;
     return tabs + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+  }
+  function ytCard(row) {
+    if (!zYt && !zYtLoad) { zYtLoad = true; fetch("data/mezmur-yt.json").then(r => r.json()).then(d => { zYt = d.videos || []; draw(); }).catch(() => { zYtLoad = false; }); }
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">With the words on screen</h2>
+      <p class="note" style="margin:0 0 6px">Mezmur lyric videos from YouTube: the words are shown in the video. Tap one to listen, loop a part, slow it down, and record yourself singing along, then play yourself back.</p>
+      <p class="note" style="margin:0 0 6px"><b>No score for these:</b> the app can't read YouTube's sound, so it can't compare you with it. For a score out of 100, use the albums below.</p>
+      ${zYt ? zYt.slice(0, 5).map((v, k) => row(`data-zyt="${k}"`, "▶", v.title, v.channel)).join("") + (zYt.length > 5 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More lyric videos (${zYt.length - 5})</summary>${zYt.slice(5).map((v, k) => row(`data-zyt="${k + 5}"`, "▶", v.title, v.channel)).join("")}</details>` : "") : `<p class="note">${zYtLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}
+      <p class="note" style="margin:10px 0 0">Chosen by their titles (lyrics, በግጥም, ከግጥም ጋር) and checked that YouTube allows them to play in other apps. Uploaded by the channels shown; the words belong to their writers.</p></div>`;
   }
   function mezCard(row, hist) {
     if (!zMez && !zMezLoad && window.ZKNOWN && ZKNOWN.mezmur) { zMezLoad = true; ZKNOWN.mezmur().then(d => { zMez = d; zMezLoad = false; draw(); }).catch(err => { zMezLoad = false; zStartMsg = "Couldn't load the mezmur list (" + ((err && err.message) || "no connection") + ")."; draw(); }); }
