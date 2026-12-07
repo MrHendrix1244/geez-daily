@@ -186,3 +186,4 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - v89: Mezmur tab lyric list grown from 23 to 74 YouTube videos (55 Amharic, 18 English, 1 Oromo); 39 have the words on screen. Filters: Words on screen / Amharic / English / All. Each video checked embeddable via oEmbed. The list now comes first in Mezmur mode. scripts/collect-lyric-mezmur.mjs added for a future API-based refresh (not scheduled).
 - v90: Mezmur-mode search shows only mezmurs (mezmur albums, Ge'ez mezmurs, YouTube); no wereb or other zema.
 - v91: Known zema grows to 28,199 recordings (Deggwa 10,427; Mewaseat 2,234; Aquaquam for feasts 3,446; Zimare 1,622). Audio stays on ethiopianorthodox.org.
+- v92: all crawled recordings processed: 42,871 Known-zema recordings (Aquaquam for feasts 12,745; Deggwa 13,010; Wereb 3,522; Meeraf 1,711). data/zema is 99 MB, loaded in chunks.
