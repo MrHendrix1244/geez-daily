@@ -26,7 +26,8 @@ var ZEMA = (function(){
   function zFind(q) {
     const toks = zNorm(q).split(" ").filter(Boolean); if (!toks.length || !zIdx) return [];
     const hit = [];
-    for (const x of zIdx) { let score = 0, ok = true; for (const t of toks) { if (x.nt.includes(t)) score += 2; else if (x.nx.includes(t)) score += 1; else { ok = false; break; } } if (ok) { hit.push([score + (x.ni.startsWith(toks.join(" ")) ? 3 : 0) + (x.w ? 1 : 0), x]); } }
+    const mez = zMode === "mezmur", isMez = x => (x.cat === "mezmur" || (x.cat === "aquaquam" && /^Mezmur/.test(x.gn))) && !/wereb|ወረብ/i.test(x.t + " " + x.gn);
+    for (const x of zIdx) { if (mez && !isMez(x)) continue; let score = 0, ok = true; for (const t of toks) { if (x.nt.includes(t)) score += 2; else if (x.nx.includes(t)) score += 1; else { ok = false; break; } } if (ok) { hit.push([score + (x.ni.startsWith(toks.join(" ")) ? 3 : 0) + (x.w ? 1 : 0), x]); } }
     hit.sort((a, b) => b[0] - a[0]);
     const yt = (zYt || []).map((v, k) => [k, v]).filter(([, v]) => { const n = zNorm(v.title + " " + v.channel); return toks.every(t => n.includes(t)); });
     return {list:hit.map(h => h[1]), yt};
@@ -46,7 +47,7 @@ var ZEMA = (function(){
   document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zs]"); if (!t) return; const [cat, g, i] = t.dataset.zs.split(":"); zStartMsg = "";
     try { t.disabled = true; if (!(window.ZKNOWN && await ZKNOWN.singAt(cat, +g, +i, 0))) zStartMsg = "Couldn't open that chant."; } catch(err) { zStartMsg = "Couldn't load it (" + ((err && err.message) || "no connection") + ")."; }
     t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
-  const zSearchCard = () => `<div class="card" style="margin-bottom:14px;padding:12px 14px"><label for="zSearch" class="note" style="display:block;margin-bottom:6px">Search every zema and mezmur${zIdx ? ` (${zIdx.length.toLocaleString()} recordings)` : ""}</label>
+  const zSearchCard = () => `<div class="card" style="margin-bottom:14px;padding:12px 14px"><label for="zSearch" class="note" style="display:block;margin-bottom:6px">${zMode === "mezmur" ? "Search mezmurs (no wereb or other zema)" : `Search every zema and mezmur${zIdx ? ` (${zIdx.length.toLocaleString()} recordings)` : ""}`}</label>
     <input id="zSearch" type="search" enterkeyhint="search" autocomplete="off" value="${esc(zQ)}" placeholder="e.g. ናሁ አስተርአየ, ወረብ, Hosanna, Michael" style="width:100%;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">
     <div id="zSearchRes" aria-live="polite"></div></div>`;
   document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zgez]"); if (!t || !zGez) return; const v = zGez[+t.dataset.zgez]; if (!v) return; zStartMsg = "";
