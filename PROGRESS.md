@@ -185,3 +185,4 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - v87–v88: search across all Known-zema and Mezmur recordings (data/zema/search.json, scripts/zsearch.py); more categories from ethiopianorthodox.org (scripts/zbuild2.py); words found for Aquaquam, Kidan and Tsige (scripts/build-zema-words.py).
 - v89: Mezmur tab lyric list grown from 23 to 74 YouTube videos (55 Amharic, 18 English, 1 Oromo); 39 have the words on screen. Filters: Words on screen / Amharic / English / All. Each video checked embeddable via oEmbed. The list now comes first in Mezmur mode. scripts/collect-lyric-mezmur.mjs added for a future API-based refresh (not scheduled).
 - v90: Mezmur-mode search shows only mezmurs (mezmur albums, Ge'ez mezmurs, YouTube); no wereb or other zema.
+- v91: Known zema grows to 28,199 recordings (Deggwa 10,427; Mewaseat 2,234; Aquaquam for feasts 3,446; Zimare 1,622). Audio stays on ethiopianorthodox.org.
