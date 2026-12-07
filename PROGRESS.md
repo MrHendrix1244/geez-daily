@@ -179,3 +179,8 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 
 ## v85 — Search in the Zema tab
 - Search box at the top of Zema and Mezmur: every recording by title, group, category and (where found) its words, plus the YouTube lyric videos. Ge'ez spelling variants (ሠ/ሰ, ኀ/ሐ/ሀ, ዐ/አ, ፀ/ጸ, vowel forms) are folded. Tap a result to open it on the Sing screen. Index: data/zema/search.json (scripts/zsearch.py).
+
+## v86–v89 (2026-12-07)
+- v86: fixed Zema mode showing Mezmur content (missing braces).
+- v87–v88: search across all Known-zema and Mezmur recordings (data/zema/search.json, scripts/zsearch.py); more categories from ethiopianorthodox.org (scripts/zbuild2.py); words found for Aquaquam, Kidan and Tsige (scripts/build-zema-words.py).
+- v89: Mezmur tab lyric list grown from 23 to 74 YouTube videos (55 Amharic, 18 English, 1 Oromo); 39 have the words on screen. Filters: Words on screen / Amharic / English / All. Each video checked embeddable via oEmbed. The list now comes first in Mezmur mode. scripts/collect-lyric-mezmur.mjs added for a future API-based refresh (not scheduled).

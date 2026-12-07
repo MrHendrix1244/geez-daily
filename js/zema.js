@@ -10,7 +10,7 @@ var ZEMA = (function(){
     t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
   // Zema | Mezmur switch at the top of the tab, remembered on this phone
   // YouTube lyric videos for the Mezmur tab (data/mezmur-yt.json): played in YouTube's own player through the practice studio
-  let zYt = null, zYtLoad = false, zGez = null, zGezLoad = false;
+  let zYt = null, zYtLoad = false, zYtF = "words", zGez = null, zGezLoad = false;
   // ---- search every zema and mezmur (data/zema/search.json, built by scripts/zsearch.py) ----
   let zIdx = null, zIdxLoad = null, zQ = "";
   const FAMS = {"ሠ":"ሰ","ኀ":"ሀ","ሐ":"ሀ","ኸ":"ሀ","ዐ":"አ","ፀ":"ጸ","ኍ":"ሀ","ኵ":"ከ","ዉ":"ው","ቍ":"ቀ","ጕ":"ገ"};
@@ -39,7 +39,7 @@ var ZEMA = (function(){
     const rowB = (attr, icon, t, sub) => `<button ${attr} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${icon}</span><span style="flex:1;min-width:0"><b class="gz">${esc(t)}</b><br><span class="note">${esc(sub)}</span></span><span aria-hidden="true">›</span></button>`;
     box.innerHTML = !n ? `<p class="note" style="margin:8px 0 0">Nothing found for “${esc(zQ)}”. Try fewer words, or the first words of the chant in Ge'ez.</p>`
       : `<p class="note" style="margin:8px 0 2px">${n > 60 ? "First 60 of " + n : n} found</p>` + L.slice(0, 60).map(x => rowB(`data-zs="${x.cat}:${x.g}:${x.i}"`, x.w ? "📖" : "🎤", x.t, x.cn + " · " + x.gn + (x.w ? " · " + x.w.slice(0, 40) : ""))).join("")
-        + Y.slice(0, Math.max(0, 60 - L.length)).map(([k, v]) => rowB(`data-zyt="${k}"`, "▶", v.title, "YouTube lyric video · " + v.channel + " · no score")).join("");
+        + Y.slice(0, Math.max(0, 60 - L.length)).map(([k, v]) => rowB(`data-zyt="${k}"`, "▶", v.title, "YouTube" + (v.lyr ? " · 📝 words on screen" : v.lang === "en" ? " · English" : "") + " · " + v.channel + " · no score")).join("");
   }
   document.addEventListener("input", e => { if (e.target && e.target.id === "zSearch") { zQ = e.target.value; clearTimeout(zSearchDraw.t); zSearchDraw.t = setTimeout(zSearchDraw, 150); } });
   document.addEventListener("focusin", e => { if (e.target && e.target.id === "zSearch") zLoadIdx().catch(() => {}); });
@@ -52,6 +52,7 @@ var ZEMA = (function(){
   document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zgez]"); if (!t || !zGez) return; const v = zGez[+t.dataset.zgez]; if (!v) return; zStartMsg = "";
     try { t.disabled = true; if (!(window.ZKNOWN && await ZKNOWN.singAt("aquaquam", v.g, v.i, 0))) zStartMsg = "Couldn't open that mezmur."; } catch(err) { zStartMsg = "Couldn't load the mezmur (" + ((err && err.message) || "no connection") + ")."; }
     t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
+  document.addEventListener("click", e => { const f = e.target.closest && e.target.closest("[data-zytf]"); if (f) { zYtF = f.dataset.zytf; draw(); } });
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zyt]"); if (!t || !zYt) return; const v = zYt[+t.dataset.zyt]; if (v && window.VPRACTICE) VPRACTICE.open(Object.assign({cat:"mezmur"}, v)); });
   let zMode = (() => { try { return localStorage.getItem("geez-zmode") === "mezmur" ? "mezmur" : "zema"; } catch(e) { return "zema"; } })(), zMez = null, zMezLoad = false;
   document.addEventListener("click", async e => {
@@ -1076,7 +1077,7 @@ var ZEMA = (function(){
       ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
     const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? (k === "mezmur" ? "var(--gold-ink)" : "var(--red)") : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
     const h1 = document.querySelector("#zemaHead"); if (h1) h1.innerHTML = zMode === "mezmur" ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>';
-    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + gezCard(row) + ytCard(row) + mezCard(row, mHist) + weakCard; }
+    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + ytCard(row) + gezCard(row) + mezCard(row, mHist) + weakCard; }
     setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   // Ge'ez mezmurs with words, sound and a score (Mahlete Tsige texts matched to ethiopianorthodox.org recordings)
@@ -1090,11 +1091,17 @@ var ZEMA = (function(){
   }
   function ytCard(row) {
     if (!zYt && !zYtLoad) { zYtLoad = true; fetch("data/mezmur-yt.json").then(r => r.json()).then(d => { zYt = d.videos || []; draw(); }).catch(() => { zYtLoad = false; }); }
-    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">With the words on screen</h2>
-      <p class="note" style="margin:0 0 6px">Mezmur lyric videos from YouTube: the words are shown in the video. Tap one to listen, loop a part, slow it down, and record yourself singing along, then play yourself back.</p>
-      <p class="note" style="margin:0 0 6px"><b>No score for these:</b> the app can't read YouTube's sound, so it can't compare you with it. For a score out of 100, use the albums below.</p>
-      ${zYt ? zYt.slice(0, 5).map((v, k) => row(`data-zyt="${k}"`, "▶", v.title, v.channel)).join("") + (zYt.length > 5 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More lyric videos (${zYt.length - 5})</summary>${zYt.slice(5).map((v, k) => row(`data-zyt="${k + 5}"`, "▶", v.title, v.channel)).join("")}</details>` : "") : `<p class="note">${zYtLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}
-      <p class="note" style="margin:10px 0 0">Chosen by their titles (lyrics, በግጥም, ከግጥም ጋር) and checked that YouTube allows them to play in other apps. Uploaded by the channels shown; the words belong to their writers.</p></div>`;
+    const F = [["words", "Words on screen"], ["am", "Amharic"], ["en", "English"], ["all", "All"]];
+    const L = (zYt || []).map((v, k) => [k, v]).filter(([, v]) => zYtF === "all" || (zYtF === "words" ? v.lyr : v.lang === zYtF))
+      .sort((a, b) => (b[1].lyr ? 1 : 0) - (a[1].lyr ? 1 : 0));
+    const sub = v => (v.lyr ? "📝 words on screen · " : v.lang === "en" ? "sung in English · " : "") + v.channel;
+    const cnt = f => (zYt || []).filter(v => f === "all" || (f === "words" ? v.lyr : v.lang === f)).length;
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Mezmur with the words</h2>
+      <p class="note" style="margin:0 0 6px">EOTC mezmurs from YouTube in Amharic and English. In the 📝 ones the words are shown in the video while it sings, so you read and hear together. Tap one to listen, loop a part, slow it down, and record yourself singing along.</p>
+      <div style="display:flex;gap:8px;overflow-x:auto;margin:6px 0 8px">${F.map(([f, n]) => `<button class="chip" data-zytf="${f}" aria-pressed="${zYtF === f}" style="flex:none;padding:7px 12px;border-radius:99px;border:1px solid ${zYtF === f ? "var(--red)" : "var(--line)"};background:${zYtF === f ? "var(--red)" : "var(--card)"};color:${zYtF === f ? "#fff" : "var(--ink)"};font-weight:700;cursor:pointer">${n}${zYt ? ` <span style="opacity:.75;font-weight:500">${cnt(f)}</span>` : ""}</button>`).join("")}</div>
+      ${zYt ? L.slice(0, 8).map(([k, v]) => row(`data-zyt="${k}"`, "▶", v.title, sub(v))).join("") + (L.length > 8 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More (${L.length - 8})</summary>${L.slice(8).map(([k, v]) => row(`data-zyt="${k}"`, "▶", v.title, sub(v))).join("")}</details>` : "") : `<p class="note">${zYtLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}
+      <p class="note" style="margin:10px 0 0"><b>No score for these:</b> the app can't read YouTube's sound, so it can't compare you with it. For a score out of 100, use the Ge'ez mezmurs and albums below.</p>
+      <p class="note" style="margin:6px 0 0">📝 means the title says lyrics (በግጥም, ከግጥም ጋር). Each one checked that YouTube lets it play in other apps. Uploaded by the channels shown; the words belong to their writers.</p></div>`;
   }
   // your last sessions' scores as small bars (oldest left), so progress is visible at a glance
   function spark(h) {
