@@ -12,7 +12,9 @@ These rebuild the data files the app ships. None of them copy audio into the rep
 | `pack_en.py <raw> <out> <manifest>` | English library books in `books/` | Public-domain texts |
 | `pack_geez.py <src> <out>` | Ge'ez Bible books with KJV parallel text | Ge'ez Bible (CC BY-NC-SA) and KJV |
 | `collect-videos.mjs` | Video feed rows in Supabase | Runs in GitHub Actions every 6 hours |
-| `build-zema-words.py` | Words for Aquaquam (Mahlete Tsige, awdemehret.org) and Kidan (Tselote Kidan, abbaselama.org) recordings, found from each title's opening words → `data/zema/aquaquam-words.json`, `kidan-words.json`. Source pages are downloaded by hand to a folder; only matched lines are kept. Se'atat is not written (source text too broken). |
+| `build-zema-words.py` | Words for Aquaquam (Mahlete Tsige, awdemehret.org) and Kidan (Tselote Kidan, abbaselama.org) recordings, found from each title's opening words → `data/zema/aquaquam-words.json`, `kidan-words.json`. Source pages are downloaded by hand to a folder; only matched lines are kept. Also Tsige years 2–5, and Deggwa, Aquaquam for feasts, Zimare, Mewaseat, Meeraf, Mezmur aquaquam and Wereb against the feast Mahlet and Melka books of awdemehret.org (folder `feast/<bid>.txt`), with stricter rules (3+ opening words, near-exact). Se'atat is not written (source text too broken). |
+| `zbuild2.py` | More Known-zema categories from the rest of ethiopianorthodox.org (Tsige years 2–5, Wereb, Kidase, Deggwa, Aquaquam for feasts, Meeraf, Zimare, …) from a crawl catalog and zcontour results. Each recording goes into one category only. Audio is not copied. |
+| `zsearch.py` | Search index for the Zema tab (`data/zema/search.json`): every recording's title, group and first words. |
 
 ## Zema data rules
 

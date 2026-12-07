@@ -76,12 +76,12 @@ def index(blocks):
         for li, line in enumerate(B["lines"]):
             for wi, w in enumerate(words(line)): toks.append((b, li, wi, skel(w)))
     return toks
-def find(q, blocks, toks, prefer):
+def find(q, blocks, toks, prefer, minr=0.85):
     n = len(q); qs = "".join(q); hits = []
     for k in range(len(toks) - n + 1):
         if toks[k][3][:2] != q[0][:2] or toks[k][2] != 0: continue  # only at the start of a line
         r = difflib.SequenceMatcher(None, qs, "".join(t[3] for t in toks[k:k + n])).ratio()
-        if r >= 0.85: hits.append((r, toks[k]))
+        if r >= minr: hits.append((r, toks[k]))
     if not hits: return None
     if prefer:
         pref = [h for h in hits if prefer(blocks[h[1][0]]["sec"])]
@@ -112,7 +112,7 @@ def week_of(group):
     for k, v in WEEK.items():
         if group.endswith(k) or ("· " + k) in group: return v
     return None
-def run(cat, blocks, label, prefer_for=None, minw=2):
+def run(cat, blocks, label, prefer_for=None, minw=2, minr=0.85):
     toks = index(blocks)
     d = json.load(open(f"{ROOT}/data/zema/{cat}.json")); out, total = {}, 0
     for g, items in d["groups"]:
@@ -122,8 +122,9 @@ def run(cat, blocks, label, prefer_for=None, minw=2):
         for it in items:
             total += 1; inc = incipits(it[0])
             if not inc or len(inc[0]) < minw or sum(map(len, map(skel, inc[0]))) < 5: continue
+            if minr >= 0.9 and len([w for w in inc[0][:6] if skel(w) not in ("ሀለ", "ለየ", "ሀለለየ") and len(skel(w)) > 1]) < minw: continue  # "በ፪ ሃሌ ሉያ ..." openings are formulas shared by many hymns
             q = [skel(w) for w in inc[0]][:6]
-            hit = find(q, blocks, toks, prefer)
+            hit = find(q, blocks, toks, prefer, minr)
             if not hit: continue
             lines = excerpt(blocks, hit[1], max(3, min(14, len(it[4]) + 2)), across=len(inc) > 1)
             if len(inc) > 1:  # "first words - last words": stop at the line holding the last words
@@ -153,5 +154,36 @@ if os.path.exists(f"{ROOT}/data/zema/tsige.json"):
         m = re.match(r"Year (\d)", g)
         if m: y = int(m.group(1)); seen[y] = seen.get(y, 0) + 1; YW[g] = (y, seen[y])
     run("tsige", mt, lambda B: f"Mahlete Tsige, year {GZ[B['sec'][0]-1]} week {GZ[B['sec'][1]-1]} (awdemehret.org)", lambda g: YW.get(g))
+# Deggwa, Aquaquam for feasts, Zimare, Mewaseat, Meeraf, Wereb and the Mezmur aquaquam (scripts/zbuild2.py): matched against
+# the feast Mahlet and Melka books of awdemehret.org (feast/<bid>.txt, text of viewBook.php?bid=<bid>) plus Mahlete Tsige.
+# Their hymns are largely taken from the Deggwa. No week is known for these, so only matches with no rival elsewhere count.
+FEAST = {"mgb": "Mahlet", "aam": "Addis Amet Mahlet", "ats": "Kidist Arsema Mahlet", "hmm": "Hidar Mikael Mahlet", "tqg": "Tahsas Gabriel Mahlet",
+         "ath": "Tahsas Tekle Haymanot Mahlet", "lma": "Lidet Mahlet", "tbm": "Timket Mahlet", "kzm": "Qana ze Gelila Mahlet", "hma": "Hosanna Mahlet",
+         "h19": "Hamle 19 Gabriel Mahlet", "n16": "Nehase 16 Kidane Mihret Mahlet", "prm": "Pagume Rufael Mahlet", "st7": "Tir 7 Selassie Mahlet",
+         "t21": "Tir 21 Mahlet", "tma": "Tinsae Mahlet", "smm": "Sene Mikael Mahlet", "hgm": "Hamle Gabriel Mahlet", "dtm": "Debre Tabor Mahlet",
+         "mmg": "Melka Mariam", "meg": "Melka Iyesus", "mfg": "Melka Filseta", "mgm": "Melka Gebre Menfes Qidus", "mhl": "Melka Himamatihu",
+         "mkm": "Melka Kidane Mihret", "mma": "Melka Medhane Alem", "msg": "Melka Sil", "mth": "Melka Tekle Haymanot", "mwg": "Melka Wudase",
+         "mym": "Melka Yohannes Metmiq", "mab": "Meharene Ab"}
+def feast():
+    blocks = []
+    for bid, name in FEAST.items():
+        f = os.path.join(SRC, "feast", bid + ".txt")
+        if not os.path.exists(f): continue
+        raw = [l.strip() for l in open(f, encoding="utf-8")]
+        if "Sign Out" in raw: raw = raw[raw.index("Sign Out") + 1:]
+        cur = None
+        for l in raw:
+            if not WORD.search(l) or re.search(r"[A-Za-z]{3}", l): continue
+            w = words(l)
+            if (len(w) <= 3 and not re.search(r"[፤።፣]", l)) or l.startswith("ዚቅ"):
+                cur = {"sec": name, "lines": [], "kind": "zik" if l.startswith("ዚቅ") else "stanza"}; blocks.append(cur); continue
+            if cur is None: cur = {"sec": name, "lines": [], "kind": "stanza"}; blocks.append(cur)
+            cur["lines"].extend(split_long(l) if len(w) > 14 else [tidy(l)])
+    return blocks
+if os.path.isdir(os.path.join(SRC, "feast")):
+    FB = feast() + mt  # broad corpus, so: at least 3 opening words and a near-exact match
+    lab = lambda B: (f"{B['sec']} (awdemehret.org)" if isinstance(B["sec"], str) else f"Mahlete Tsige, year {GZ[B['sec'][0]-1]} week {GZ[B['sec'][1]-1]} (awdemehret.org)")
+    for c in ("digua", "aqfeast", "zimare", "mewaseat", "meeraf", "mezaq", "wereb"):
+        if os.path.exists(f"{ROOT}/data/zema/{c}.json"): run(c, FB, lab, minw=3, minr=0.93)  # stricter: no week to narrow the search
 # Se'atat: not written. The only typed text found (stt) has words broken across lines and Amharic mixed in, so the
 # matches could not be trusted (checked by hand on 2026-12-06). seatat() is kept for a better source.

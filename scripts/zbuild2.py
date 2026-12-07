@@ -45,7 +45,7 @@ CATS = [
  ('qolo', 'Qolo school (Qal timhert)', 'Psalms, Wudase Mariam, Kidase and Gitsawe as taught in the Qolo school', lambda t: t.startswith('amharic/')),
  ('digua', 'Deggwa (Mahlet Yared)', 'Deggwa of Bethlehem, Tsome Deggwa and the Easter mezmurs', lambda t: 'mahlet yared' in t and re.search(r'/(17 digua|1 kifel|1 -፩ዱ|2 mezmur ze tinsae)', t)),
  ('mewaseat', 'Mewaseat (Mahlet Yared)', 'Mewaseat for the year', lambda t: 'mahlet yared/10 mewaseat' in t),
- ('aqfeast', 'Aquaquam for feasts (Mahlet Yared)', 'Aquaquam of the monthly feasts, Gondar, Tekle and Qinewat schools', lambda t: 'mahlet yared' in t and re.search(r'/(11|3 aquaquam|5 aququam|6 aququam|13-aquaquam)', t)),
+ ('aqfeast', 'Aquaquam for feasts (Mahlet Yared)', 'Aquaquam of the monthly feasts, Gondar, Tekle and Qinewat schools', lambda t: re.search(r'mahlet yared/(11[ -]|3 aquaquam|5 aququam|6 aququam|13-aquaquam)', t)),
  ('meeraf', 'Meeraf, Mistere Libuna and Mehatew', 'Meeraf for the year and other books of the Mahlet', lambda t: 'mahlet yared' in t and re.search(r'/(7\. meeraf|12  -mistere|20 mehatew)', t)),
  ('zimare', 'Zimare (Zur Amba)', 'Zimare of Zur Amba', lambda t: 'mahlet yared/8 zimare' in t),
 ]
@@ -54,11 +54,13 @@ for f in RES: res.update(json.load(open(f)))
 BASE = 'https://www.ethiopianorthodox.org/'
 idx = json.load(open(os.path.join(OUT, 'index.json'))); have = [c for c in idx['cats'] if c['cat'] not in {c[0] for c in CATS}]
 total = 0
+taken = set()  # each recording in one category only: the first in CATS whose test matches
 for cid, name, desc, test in CATS:
     groups, chunks, cur, page = {}, [], [], None
     for c in cat:
         t = c['top'] + '/' + '/'.join(c['path'])
         if not test(t): continue
+        if c['url'] in taken: continue
         r = res.get(c['url'])
         if not r or 'c' not in r or not r.get('ph'): continue
         page = page or c['page']
@@ -86,7 +88,7 @@ for cid, name, desc, test in CATS:
         cc = r['c'] if isinstance(r['c'], list) else dec(r['c'])
         k = [len(chunks), len(cur)]; cur.append(r['c'] if isinstance(r['c'], str) else enc(cc))
         u = c['url']; u = u[len(BASE):] if u.startswith(BASE) else u
-        groups.setdefault(g, []).append([title, u, r['dur'], r['o'], r['ph'], k])
+        groups.setdefault(g, []).append([title, u, r['dur'], r['o'], r['ph'], k]); taken.add(c['url'])
     if cur: chunks.append(cur)
     if not groups: continue
     num = lambda x: int(m.group()) if (m := re.match(r'\s*(\d+)', x[0])) else 10**6

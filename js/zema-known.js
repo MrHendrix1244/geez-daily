@@ -57,7 +57,7 @@ var ZKNOWN = (function(){
   // Misbak words found in the app's Ge'ez Psalter by the title's opening words (scripts/build-misbak-words.py)
   // Words found automatically from the title's opening words: Misbak in the app's Ge'ez Psalter
   // (scripts/build-misbak-words.py), Aquaquam in Mahlete Tsige and Kidan in Tselote Kidan (scripts/build-zema-words.py)
-  const FCATS = ["misbak", "aquaquam", "kidan", "tsige"], FW = {}, fwLoad = {};
+  const FCATS = ["misbak", "aquaquam", "kidan", "tsige", "digua", "aqfeast", "zimare", "mewaseat", "meeraf", "mezaq", "wereb"], FW = {}, fwLoad = {};
   let PSW = null; // kept for older checks: set once the current category's words have loaded
   function fwGet(cat) {
     if (FW[cat]) return FW[cat];
@@ -172,6 +172,17 @@ var ZKNOWN = (function(){
   async function refAt(it, t0, t1) { const c = await contourOf(it), d = A().decC(octFix(c.slice(Math.round(t0 / 0.05), Math.round(t1 / 0.05) + 1))), out = A().trim(d); out.lead = (d.find(q => q[1] != null) || [0])[0]; return out; }
   const mmss = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
   const hkey = it => it.url + "#" + K.ph;
+  // practice per book, from this phone's scored lines: chants and lines practised, average of the latest scores, days in a row
+  function catStats() {
+    let T = {}; try { T = JSON.parse(localStorage.getItem("geez-known-titles") || "{}"); } catch(e) {}
+    const H = hist(), out = {}, dk = t => { const d = new Date(t); return d.getFullYear() + "-" + d.getMonth() + "-" + d.getDate(); };
+    for (const k in T) { const c = T[k].c, s = H[k]; if (!c || !s || !s.length) continue;
+      const o = out[c] = out[c] || {chants:new Set(), lines:0, sum:0, days:new Set(), last:0};
+      o.chants.add(k.split("#")[0]); o.lines++; o.sum += s[s.length - 1].s; s.forEach(x => { o.days.add(dk(x.t)); o.last = Math.max(o.last, x.t); }); }
+    for (const c in out) { const o = out[c]; let n = 0, d = new Date(); if (!o.days.has(dk(d))) d.setDate(d.getDate() - 1);
+      while (o.days.has(dk(d))) { n++; d.setDate(d.getDate() - 1); } o.streak = n; o.avg = Math.round(o.sum / o.lines); o.n = o.chants.size; }
+    return out;
+  }
   // the shared feedback speaks of "him" (a priest); here the reference is a recording
   const neutral = s => s.replace(/\bhis key\b/g, "the recording's key").replace(/\bhim\b/g, "the recording").replace(/\bhe moves\b/g, "the singer moves").replace(/\bhe lingers\b/g, "the singer lingers").replace(/\bHe\b/g, "The singer").replace(/\bhe\b/g, "the singer").replace(/\bhis\b/g, "the singer's");
 
@@ -189,7 +200,8 @@ var ZKNOWN = (function(){
     let h = `<h2 style="margin:8px 0 6px">Known zemas</h2><p class="mute" style="margin:0 0 12px">Choose a chant, listen to one line, then sing it back. The app tells you where your melody differed from the recording, so you can listen to that part again. It is a practice aid, not a judge.</p>`;
     if (K.msg) h += `<div class="card" style="background:var(--bad)">${esc(K.msg)}</div>`;
     if (!K.idx) return h + `<div class="card"><span class="qspin"></span> Loading the list…</div>`;
-    h += `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px">${K.idx.cats.filter(c => c.cat !== "mezmur").map(c => `<button class="chip ${c.cat === K.cat ? "on" : ""}" data-zk="cat" data-v="${c.cat}" style="flex:none;padding:8px 12px;border-radius:99px;border:1px solid ${c.cat === K.cat ? "var(--red)" : "var(--line)"};background:${c.cat === K.cat ? "var(--red)" : "var(--card)"};color:${c.cat === K.cat ? "#fff" : "var(--ink)"};font-weight:700;cursor:pointer">${esc(c.name)} <span style="opacity:.75;font-weight:500">${c.n}</span></button>`).join("")}</div>`;
+    const ST = catStats();
+    h += `<div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px">${K.idx.cats.filter(c => c.cat !== "mezmur").map(c => `<button class="chip ${c.cat === K.cat ? "on" : ""}" data-zk="cat" data-v="${c.cat}" style="flex:none;padding:8px 12px;border-radius:99px;border:1px solid ${c.cat === K.cat ? "var(--red)" : "var(--line)"};background:${c.cat === K.cat ? "var(--red)" : "var(--card)"};color:${c.cat === K.cat ? "#fff" : "var(--ink)"};font-weight:700;cursor:pointer">${esc(c.name)} <span style="opacity:.75;font-weight:500">${c.n}</span>${ST[c.cat] ? ` <span title="chants you have practised">· ✓${ST[c.cat].n}</span>` : ""}</button>`).join("")}</div>`;
     const C = K.cats[K.cat];
     if (!C) return h + `<div class="card"><span class="qspin"></span> Loading…</div>`;
     let today = "";
@@ -203,10 +215,13 @@ var ZKNOWN = (function(){
       ks.forEach(k => { const n = C.groups[k][0], cut = n.indexOf(" · "), sec = cut > 0 ? n.slice(0, cut) : "", lab = cut > 0 ? n.slice(cut + 3) : n; const last = secs[secs.length - 1]; if (!last || last.sec !== sec) secs.push({sec, o:[]}); secs[secs.length - 1].o.push(`<option value="${k}" ${k === K.g ? "selected" : ""}>${esc(lab)} (${C.groups[k][1].length})</option>`); });
       return secs.length > 1 || (secs[0] && secs[0].sec) ? secs.map(x => x.sec ? `<optgroup label="${esc(x.sec)}">${x.o.join("")}</optgroup>` : x.o.join("")).join("") : (secs[0] ? secs[0].o.join("") : "");
     };
+    const done = new Set(); { const H0 = hist(); for (const k in H0) done.add(k.split("#")[0]); }
     if (K.mon && mg.length && !mg.includes(K.g)) { K.g = mg[0]; K.i = 0; K.ph = 0; }
-    h += `<p class="note" style="margin:0 0 8px">${esc(C.desc)}</p>` + today;
+    const st = ST[K.cat], ago = st ? Math.floor((Date.now() - st.last) / 864e5) : 0;
+    const mine = st ? `<div class="card" style="padding:10px 12px;margin:0 0 10px;display:flex;gap:12px;flex-wrap:wrap;align-items:baseline"><b>Your ${esc(C.name.split(" (")[0])}</b><span>${st.n} chant${st.n === 1 ? "" : "s"} · ${st.lines} line${st.lines === 1 ? "" : "s"}</span><span>latest scores ${st.avg}% on average</span><span>${st.streak >= 2 ? `🔥 ${st.streak} days in a row` : ago === 0 ? "practised today" : ago === 1 ? "last practised yesterday" : `last practised ${ago} days ago`}</span></div>` : "";
+    h += `<p class="note" style="margin:0 0 8px">${esc(C.desc)}</p>` + mine + today;
     h += `<div style="display:grid;gap:8px;margin-bottom:12px">${monChip}<select id="zk_g" aria-label="Group" style="${sel}">${groupOpts(C)}</select>
-      <select id="zk_i" aria-label="Chant" style="${sel}" class="gz">${(C.groups[K.g] || ["", []])[1].map((x, k) => `<option value="${k}" ${k === K.i ? "selected" : ""}>${FW[K.cat] && FW[K.cat][x[1]] ? "📖 " : ""}${esc(x[0])}</option>`).join("")}</select>${FCATS.includes(K.cat) ? `<p class="note" style="margin:0">📖 = words found for this chant (${FW[K.cat] ? Object.keys(FW[K.cat]).length : "…"} of ${C.groups.reduce((a, g) => a + g[1].length, 0)}).</p>` : ""}</div>`;
+      <select id="zk_i" aria-label="Chant" style="${sel}" class="gz">${(C.groups[K.g] || ["", []])[1].map((x, k) => `<option value="${k}" ${k === K.i ? "selected" : ""}>${FW[K.cat] && FW[K.cat][x[1]] ? "📖 " : ""}${done.has(x[1]) ? "✓ " : ""}${esc(x[0])}</option>`).join("")}</select>${FCATS.includes(K.cat) ? `<p class="note" style="margin:0">📖 = words found for this chant (${FW[K.cat] ? Object.keys(FW[K.cat]).length : "…"} of ${C.groups.reduce((a, g) => a + g[1].length, 0)}).${done.size ? " ✓ = you have practised it." : ""}</p>` : ""}</div>`;
     const it = item(); if (!it) return h;
     { const gs = K.mon && mg.length ? mg : C.groups.map((_, k) => k), gp = gs.indexOf(K.g), nG = C.groups[K.g][1].length;
       const hasPrev = K.i > 0 || gp > 0, hasNext = K.i < nG - 1 || (gp >= 0 && gp < gs.length - 1);
