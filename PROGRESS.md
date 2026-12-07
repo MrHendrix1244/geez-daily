@@ -187,3 +187,4 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - v90: Mezmur-mode search shows only mezmurs (mezmur albums, Ge'ez mezmurs, YouTube); no wereb or other zema.
 - v91: Known zema grows to 28,199 recordings (Deggwa 10,427; Mewaseat 2,234; Aquaquam for feasts 3,446; Zimare 1,622). Audio stays on ethiopianorthodox.org.
 - v92: all crawled recordings processed: 42,871 Known-zema recordings (Aquaquam for feasts 12,745; Deggwa 13,010; Wereb 3,522; Meeraf 1,711). data/zema is 99 MB, loaded in chunks.
+- v93: Words box on every YouTube mezmur: anyone can type or paste the words and tap along to time them; saved on the phone and account, shown only to them. Editors can still publish words for everyone (with the writer's permission named in the source).

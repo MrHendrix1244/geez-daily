@@ -57,7 +57,7 @@ var VPRACTICE = (function(){
     const t = now();
     if (V.loop && V.a != null && V.b != null && V.b > V.a && t >= V.b) { try { V.player.seekTo(V.a, true); } catch(e) {} if (V.after) { const f = V.after; V.after = null; f(); } }
     const c = V.el.querySelector("#vpClock"); if (c) c.textContent = fmt(t) + (dur() ? " / " + fmt(dur()) : "");
-    if (V.words && V.words.lines && !V.wed) { const i = curLine(V.words.lines, t); if (i !== V.wline) { V.wline = i; const box = V.el.querySelector("#vpWords"); if (box) [...box.children].forEach((b, k) => { b.style.background = k === i ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"; if (k === i && b.scrollIntoView) b.scrollIntoView({block:"nearest"}); }); } }
+    const SW = V.wed ? null : shown(); if (SW) { const i = curLine(SW.lines, t); if (i !== V.wline) { V.wline = i; const box = V.el.querySelector("#vpWords"); if (box) [...box.children].forEach((b, k) => { b.style.background = k === i ? "color-mix(in srgb,var(--gold) 22%,transparent)" : "transparent"; if (k === i && b.scrollIntoView) b.scrollIntoView({block:"nearest"}); }); } }
   }
 
   // ---------- the words, line by line, timed to the video (zema_texts with item_key "yt:<id>", update-12) ----------
@@ -71,30 +71,45 @@ var VPRACTICE = (function(){
       if (V) { V.words = data || null; V.wordsWho = who; draw(); } }
     catch(e) { if (V) { V.words = null; draw(); } }
   }
-  const curLine = (L, t) => L.findIndex((l, i) => t >= l.t0 - 0.05 && t < (l.t1 || (L[i + 1] ? L[i + 1].t0 : 1e9)));
+  // Words a person added for themselves (any signed-in or not): saved on this phone and synced with their account, shown only to them.
+  const MW = "geez-mez-words";
+  const myWords = () => { try { return (JSON.parse(localStorage.getItem(MW) || "{}"))["yt:" + V.v.yt] || null; } catch(e) { return null; } };
+  function saveMine(lines, source) { let o = {}; try { o = JSON.parse(localStorage.getItem(MW) || "{}"); } catch(e) {} o["yt:" + V.v.yt] = {lines, source, title:(V.v.title || "").slice(0, 200), at:Date.now()}; try { localStorage.setItem(MW, JSON.stringify(o)); } catch(e) {} if (window.SYNC) SYNC.soon(); }
+  // what to show: reviewed words for everyone, else this person's own words, else (for editors) the draft
+  function shown() {
+    const W = V.words, M = myWords();
+    if (W && W.lines && W.lines.length && W.status === "published") return W;
+    if (M && M.lines && M.lines.length) return {lines:M.lines, source:M.source || "", mine:true};
+    if (W && W.lines && W.lines.length && isEditor()) return W;
+    return null;
+  }
+  const curLine = (L, t) => L.some(l => l.t0 == null) ? -1 : L.findIndex((l, i) => t >= l.t0 - 0.05 && t < (l.t1 || (L[i + 1] ? L[i + 1].t0 : 1e9)));
   function wordsCard() {
-    const W = V.words, E = V.wed;
+    const W = shown(), E = V.wed;
     if (E) return wordsEditor();
-    if (!W || !W.lines || !W.lines.length) return isEditor() && window.GEEZ_SB ? `<div class="card"><b>Words</b><p class="note" style="margin:4px 0 8px">No words for this video yet. Type them line by line, then tap as each line starts while the video plays.</p><button class="btn ghost" data-vp="wedit" style="min-height:44px">✎ Add the words</button></div>` : "";
-    return `<div class="card"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">Words</b><span class="note">${W.status === "published" ? "✓ Reviewed by " + esc(V.wordsWho || "a priest") : "Draft, not yet reviewed"}</span></div>
-      <p class="note" style="margin:2px 0 6px">The line being sung is highlighted. Tap a line to loop it.</p>
+    const ed = isEditor() && window.GEEZ_SB;
+    if (!W) return `<div class="card"><b>Words</b><p class="note" style="margin:4px 0 8px">No words for this video yet.${V.v.lyr ? " This video shows them on screen while it sings." : ""} You can type or paste them here, line by line, then tap along as each line starts so the line being sung lights up. Your words are saved on this phone and your account, and shown only to you.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-vp="wmine" style="min-height:44px">✎ Add the words for me</button>${ed ? `<button class="btn ghost" data-vp="wedit" style="min-height:44px">✎ Add for everyone</button>` : ""}</div>${ed ? `<p class="note" style="margin:8px 0 0">For everyone: only with the writer's or channel's permission. Say who gave it in the source.</p>` : ""}</div>`;
+    const timed = !W.lines.some(l => l.t0 == null);
+    return `<div class="card"><div style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">Words</b><span class="note">${W.mine ? "Your words · only you see them" : W.status === "published" ? "✓ Reviewed by " + esc(V.wordsWho || "a priest") : "Draft, not yet reviewed"}</span></div>
+      <p class="note" style="margin:2px 0 6px">${timed ? "The line being sung is highlighted. Tap a line to loop it." : "Not timed yet: tap Edit, then tap along while it plays, so the line being sung lights up."}</p>
       <div id="vpWords" style="display:grid;gap:2px">${W.lines.map((l, i) => `<button data-vpline="${i}" style="text-align:left;border:0;border-radius:10px;padding:6px 8px;cursor:pointer;color:var(--ink);background:transparent;font:inherit"><span class="gz" style="font-size:19px">${esc(l.g)}</span>${l.en ? `<br><span class="note">${esc(l.en)}</span>` : ""}</button>`).join("")}</div>
-      ${W.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(W.source)}</p>` : ""}${isEditor() && (W.status !== "published" || canPublish()) ? `<button class="btn ghost" data-vp="wedit" style="min-height:40px;margin-top:6px">✎ Edit</button>` : ""}</div>`;
+      ${W.source ? `<p class="note" style="margin:6px 0 0">Source: ${esc(W.source)}</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">${W.mine ? `<button class="btn ghost" data-vp="wmine" style="min-height:40px">✎ Edit my words</button>` : `<button class="btn ghost" data-vp="wmine" style="min-height:40px">✎ My own copy</button>`}${!W.mine && isEditor() && (W.status !== "published" || canPublish()) ? `<button class="btn ghost" data-vp="wedit" style="min-height:40px">✎ Edit for everyone</button>` : ""}${W.mine && ed ? `<button class="btn ghost" data-vp="wedit" style="min-height:40px">Share for everyone…</button>` : ""}</div></div>`;
   }
   function wordsEditor() {
     const E = V.wed, ta = "width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:6px";
     if (E.step === 1) return `<div class="card"><b>Words: 1. Type them</b><p class="note" style="margin:4px 0 0">One sung line per row, exactly as sung. Add an English line after a | if you like: <span class="gz">ሃሌ ሉያ</span> | Hallelujah.</p>
       <textarea data-vpwtext rows="8" class="gz" style="${ta};font-size:18px" placeholder="One line per row">${esc(E.text)}</textarea>
-      <input data-vpwsrc maxlength="500" value="${esc(E.source)}" placeholder="Where the words come from (book, page)" style="${ta}">
+      <input data-vpwsrc maxlength="500" value="${esc(E.source)}" placeholder="${E.mine ? "Where the words come from (optional)" : "Where the words come from, and who gave permission"}" style="${ta}">
       ${E.msg ? `<p class="note" style="color:var(--red)">${esc(E.msg)}</p>` : ""}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" data-vp="wnext" style="min-height:44px">Next: time the lines</button><button class="btn ghost" data-vp="wcancel" style="min-height:44px">Cancel</button></div></div>`;
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn" data-vp="wnext" style="min-height:44px">Next: time the lines</button>${E.mine ? `<button class="btn ghost" data-vp="wsavemine" style="min-height:44px">Save without timing</button>` : ""}<button class="btn ghost" data-vp="wcancel" style="min-height:44px">Cancel</button></div></div>`;
     const L = E.lines, k = L.findIndex(l => l.t0 == null), allT = k < 0, lastEnd = L.length && L[L.length - 1].t1 != null;
     return `<div class="card"><b>Words: 2. Time the lines</b><p class="note" style="margin:4px 0 8px">Play the video. Tap the big button the moment each line starts${allT ? ", then when the last line ends" : ""}. Use − and + to fix a time; tap a time to hear from there.</p>
       ${!allT ? `<button class="btn wide" data-vp="wmark" style="min-height:56px">Line ${k + 1} starts now<br><span class="gz" style="font-weight:400">${esc(L[k].g.slice(0, 60))}</span></button>` : !lastEnd ? `<button class="btn wide" data-vp="wend" style="min-height:56px">The last line ends now</button>` : `<p class="note" style="margin:0">✓ All lines timed.</p>`}
       <div style="display:grid;gap:4px;margin-top:10px">${L.map((l, i) => `<div style="display:flex;gap:6px;align-items:center;border-top:1px solid var(--line);padding:6px 0"><span class="gz" style="flex:1;min-width:0;font-size:16px">${esc(l.g)}</span>${l.t0 != null ? `<button class="chip" data-vpwn="${i}:-0.25" aria-label="Earlier">−</button><button class="chip" data-vpwseek="${i}" style="font-variant-numeric:tabular-nums">${fmt(l.t0)}</button><button class="chip" data-vpwn="${i}:0.25" aria-label="Later">+</button>` : `<span class="note">—</span>`}</div>`).join("")}</div>
       ${E.msg ? `<p class="note" style="color:var(--red)">${esc(E.msg)}</p>` : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${L.some(l => l.t0 != null) ? `<button class="btn ghost" data-vp="wundo" style="min-height:44px">Undo last tap</button>` : ""}<button class="btn ghost" data-vp="wback" style="min-height:44px">‹ Edit words</button></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" data-vp="wsave" data-v="draft" style="min-height:44px">Save draft</button>${canPublish() ? `<button class="btn" data-vp="wsave" data-v="published" style="min-height:44px">Publish</button>` : ""}<button class="btn ghost" data-vp="wcancel" style="min-height:44px">Cancel</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${E.mine ? `<button class="btn" data-vp="wsavemine" style="min-height:44px">Save my words</button>` : `<button class="btn ghost" data-vp="wsave" data-v="draft" style="min-height:44px">Save draft</button>${canPublish() ? `<button class="btn" data-vp="wsave" data-v="published" style="min-height:44px">Publish</button>` : ""}`}<button class="btn ghost" data-vp="wcancel" style="min-height:44px">Cancel</button></div>
       ${canPublish() ? "" : `<p class="note" style="margin:6px 0 0">A verified priest or the admin reviews and publishes drafts.</p>`}</div>`;
   }
   async function saveWords(status) {
@@ -110,12 +125,14 @@ var VPRACTICE = (function(){
   }
   function wordsClick(d) {
     const P = V.player, ok = V.ready && P, E = V.wed;
-    if (d.vpline != null && V.words) { const l = V.words.lines[+d.vpline]; V.a = l.t0; V.b = l.t1 > l.t0 ? l.t1 : l.t0 + 4; V.loop = true; if (ok) try { P.seekTo(V.a, true); P.playVideo(); } catch(err) {} draw(); return true; }
-    if (d.vp === "wedit") { const W = V.words; V.wed = {step:1, text:W ? W.lines.map(l => l.g + (l.en ? " | " + l.en : "")).join("\n") : "", source:W ? W.source || "" : "", old:W ? W.lines : []}; draw(); return true; }
+    const SW = shown();
+    if (d.vpline != null && SW) { const l = SW.lines[+d.vpline]; if (l.t0 == null) return true; V.a = l.t0; V.b = l.t1 > l.t0 ? l.t1 : l.t0 + 4; V.loop = true; if (ok) try { P.seekTo(V.a, true); P.playVideo(); } catch(err) {} draw(); return true; }
+    if (d.vp === "wmine") { const W = myWords() || SW; V.wed = {mine:true, step:1, text:W ? W.lines.map(l => l.g + (l.en ? " | " + l.en : "")).join("\n") : "", source:W ? W.source || "" : "", old:W ? W.lines : []}; draw(); return true; }
+    if (d.vp === "wedit") { const W = V.words || myWords(); V.wed = {step:1, text:W ? W.lines.map(l => l.g + (l.en ? " | " + l.en : "")).join("\n") : "", source:W ? W.source || "" : "", old:W ? W.lines : []}; draw(); return true; }
     if (!E) return false;
     if (d.vp === "wcancel") { V.wed = null; draw(); return true; }
     if (d.vp === "wnext") { const ta = V.el.querySelector("[data-vpwtext]"), src = V.el.querySelector("[data-vpwsrc]"); E.text = ta ? ta.value : E.text; E.source = src ? src.value.trim() : E.source;
-      const rows = E.text.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 200); if (!rows.length) { E.msg = "Type at least one line."; draw(); return true; } if (!E.source) { E.msg = "Say where the words come from (book, page), so others can check them."; draw(); return true; }
+      const rows = E.text.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 200); if (!rows.length) { E.msg = "Type at least one line."; draw(); return true; } if (!E.source && !E.mine) { E.msg = "Say where the words come from (book, page), so others can check them."; draw(); return true; }
       E.lines = rows.map((r, i) => { const [g, en] = r.split("|").map(x => x.trim()); const o = E.old[i]; return {g, en:en || "", t0:o && o.g === g ? o.t0 : null, t1:null}; }); E.msg = ""; E.step = 2;
       const L = E.lines; if (L.length && E.old.length === L.length && E.old[L.length - 1].t1) L[L.length - 1].t1 = E.old[L.length - 1].t1; draw(); return true; }
     if (d.vp === "wback") { E.step = 1; E.text = E.lines.map(l => l.g + (l.en ? " | " + l.en : "")).join("\n"); draw(); return true; }
@@ -125,6 +142,14 @@ var VPRACTICE = (function(){
     if (d.vpwn) { const [i, x] = d.vpwn.split(":"); const l = E.lines[+i]; l.t0 = Math.max(0, l.t0 + +x); if (ok) try { P.seekTo(l.t0, true); P.playVideo(); } catch(err) {} draw(); return true; }
     if (d.vpwseek != null) { const l = E.lines[+d.vpwseek]; if (ok) try { P.seekTo(l.t0, true); P.playVideo(); } catch(err) {} return true; }
     if (d.vp === "wsave") { saveWords(d.v); return true; }
+    if (d.vp === "wsavemine") {
+      if (E.step === 1) { const ta = V.el.querySelector("[data-vpwtext]"), src = V.el.querySelector("[data-vpwsrc]"); E.text = ta ? ta.value : E.text; E.source = src ? src.value.trim() : E.source;
+        const rows = E.text.split("\n").map(x => x.trim()).filter(Boolean).slice(0, 200); if (!rows.length) { E.msg = "Type at least one line."; draw(); return true; }
+        E.lines = rows.map(r => { const [g, en] = r.split("|").map(x => x.trim()); return {g, en:en || "", t0:null, t1:null}; }); }
+      const L = E.lines; for (let i = 1; i < L.length; i++) if (L[i].t0 != null && L[i - 1].t0 != null && L[i].t0 <= L[i - 1].t0) { E.msg = "Line " + (i + 1) + " starts before line " + i + ". Fix the times."; draw(); return true; }
+      const done = L.every(l => l.t0 != null);
+      saveMine(L.map((l, i) => ({t0:done ? +l.t0.toFixed(2) : null, t1:done ? +((L[i + 1] ? L[i + 1].t0 : l.t1 != null ? l.t1 : l.t0 + 6)).toFixed(2) : null, g:l.g.slice(0, 400), en:(l.en || "").slice(0, 400)})), (E.source || "").slice(0, 500));
+      V.wed = null; V.msg = done ? "Saved. Only you see these words." : "Saved without timing. Only you see these words."; draw(); return true; }
     return false;
   }
 
