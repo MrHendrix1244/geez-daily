@@ -176,3 +176,6 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 
 ## v84 — Mezmur tab: Ge'ez mezmurs with words and a score
 - New top card "Words, sound and a score": the 49 Tsige-season Ge'ez mezmurs (Aquaquam "Mezmur" groups) whose words were found. Tap → Sing screen with words, say each line back, score out of 100, "Where to work".
+
+## v85 — Search in the Zema tab
+- Search box at the top of Zema and Mezmur: every recording by title, group, category and (where found) its words, plus the YouTube lyric videos. Ge'ez spelling variants (ሠ/ሰ, ኀ/ሐ/ሀ, ዐ/አ, ፀ/ጸ, vowel forms) are folded. Tap a result to open it on the Sing screen. Index: data/zema/search.json (scripts/zsearch.py).
