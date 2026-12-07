@@ -77,7 +77,7 @@ for cid, name, desc, test in CATS:
             g = (f'Year {y}' if y else tidy(path[1]) if len(path) > 1 else 'Other') + (f' · {day} {mon}' if day and mon else '')
         elif cid in ('kidase', 'qolo'):
             g = ' · '.join(tidy(p) for p in path[1:3]) or tidy(path[0]) if path else 'Other'
-            if len(title) <= 6: title = title + ' · ' + tidy(f)
+            if len(title) <= 6: title = title + ' · ' + (tidy(f) if tidy(f) != '—' else f.strip())
         else:
             g = ' · '.join(tidy(p) for p in path[:3] if not p.startswith(('3 aquaquam', '17 digua'))) or name
             g = g[:90]
