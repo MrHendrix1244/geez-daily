@@ -28,6 +28,10 @@ var ZKNOWN = (function(){
     const r = (jdn - 1723856) % 1461, n = (r % 365) + 365 * Math.floor(r / 1460);
     return {year:4 * Math.floor((jdn - 1723856) / 1461) + Math.floor(r / 365) - Math.floor(r / 1460), month:Math.floor(n / 30) + 1, day:(n % 30) + 1};
   }
+  // group names spell the months many ways (Meskerem, Mekerem, tikemet, ...): one pattern per month, in calendar order
+  const MONRX = [/m[ae]s?ke?r?e+m|mekerem|መስከረም/i, /ti?e?k[ie]?me?t|ጥቅምት/i, /hidar|ኅዳር|ህዳር/i, /tah?e?sa?s|ታኅሣሥ|ታህሳስ/i, /\bt[ie]r\b|ጥር/i, /yekatit|የካቲት/i, /megabit|መጋቢት/i,
+    /mi?y?azi?y?a|ሚያዝያ/i, /g[ie]nbot|ግንቦት/i, /\bsene\b|ሰኔ/i, /hamle|ሐምሌ/i, /nehas+e|ነሐሴ/i, /pagume|ጳጉሜ/i];
+  const monthGroups = C => { const r = MONRX[ethToday().month - 1]; return C.groups.map((g, k) => r.test(g[0]) ? k : -1).filter(k => k >= 0); };
   const MONTHS = ["Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazya","Ginbot","Sene","Hamle","Nehase","Pagume"];
 
   function ensure() {
@@ -190,10 +194,23 @@ var ZKNOWN = (function(){
     if (!C) return h + `<div class="card"><span class="qspin"></span> Loading…</div>`;
     let today = "";
     if (K.cat === "misbak") { const e = ethToday(), m = MONTHS[e.month - 1], ti = todayIdx(C) || [-1, -1], gi = ti[0], ii = ti[1]; today = `<div class="note" style="margin:-2px 0 10px">Today is ${e.day} ${m} ${e.year} (Ethiopian calendar). ${ii >= 0 ? `<button data-zk="today" data-g="${gi}" data-i="${ii}" style="background:none;border:0;padding:0;color:var(--red);font-weight:700;cursor:pointer;text-decoration:underline">Open today's misbak</button>` : "No yearly misbak recording for today in this set."}</div>`; }
+    // "This month": only the groups whose name has the current Ethiopian month (Deggwa, Wereb, Aquaquam for feasts ... follow the church year)
+    const mg = K.cat === "misbak" ? [] : monthGroups(C), mon = MONTHS[ethToday().month - 1];
+    if (K.mon && !mg.length) K.mon = false;
+    const monChip = mg.length >= 2 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="chip" data-zk="mon" aria-pressed="${!!K.mon}" style="padding:8px 12px;border-radius:99px;cursor:pointer;font-weight:700;border:1px solid ${K.mon ? "var(--red)" : "var(--line)"};background:${K.mon ? "var(--red)" : "var(--card)"};color:${K.mon ? "#fff" : "var(--ink)"}">📅 This month: ${mon} (${mg.length})</button>${K.mon ? `<span class="note">Showing ${mg.length} of ${C.groups.length} groups</span>` : ""}</div>` : "";
+    const groupOpts = C => { // sections by the first part of the name ("Zezemene yohannes · ..."), so a long list is easier to scan
+      const ks = K.mon ? mg : C.groups.map((_, k) => k), secs = [];
+      ks.forEach(k => { const n = C.groups[k][0], cut = n.indexOf(" · "), sec = cut > 0 ? n.slice(0, cut) : "", lab = cut > 0 ? n.slice(cut + 3) : n; const last = secs[secs.length - 1]; if (!last || last.sec !== sec) secs.push({sec, o:[]}); secs[secs.length - 1].o.push(`<option value="${k}" ${k === K.g ? "selected" : ""}>${esc(lab)} (${C.groups[k][1].length})</option>`); });
+      return secs.length > 1 || (secs[0] && secs[0].sec) ? secs.map(x => x.sec ? `<optgroup label="${esc(x.sec)}">${x.o.join("")}</optgroup>` : x.o.join("")).join("") : (secs[0] ? secs[0].o.join("") : "");
+    };
+    if (K.mon && mg.length && !mg.includes(K.g)) { K.g = mg[0]; K.i = 0; K.ph = 0; }
     h += `<p class="note" style="margin:0 0 8px">${esc(C.desc)}</p>` + today;
-    h += `<div style="display:grid;gap:8px;margin-bottom:12px"><select id="zk_g" aria-label="Group" style="${sel}">${C.groups.map((g, k) => `<option value="${k}" ${k === K.g ? "selected" : ""}>${esc(g[0])} (${g[1].length})</option>`).join("")}</select>
+    h += `<div style="display:grid;gap:8px;margin-bottom:12px">${monChip}<select id="zk_g" aria-label="Group" style="${sel}">${groupOpts(C)}</select>
       <select id="zk_i" aria-label="Chant" style="${sel}" class="gz">${(C.groups[K.g] || ["", []])[1].map((x, k) => `<option value="${k}" ${k === K.i ? "selected" : ""}>${FW[K.cat] && FW[K.cat][x[1]] ? "📖 " : ""}${esc(x[0])}</option>`).join("")}</select>${FCATS.includes(K.cat) ? `<p class="note" style="margin:0">📖 = words found for this chant (${FW[K.cat] ? Object.keys(FW[K.cat]).length : "…"} of ${C.groups.reduce((a, g) => a + g[1].length, 0)}).</p>` : ""}</div>`;
     const it = item(); if (!it) return h;
+    { const gs = K.mon && mg.length ? mg : C.groups.map((_, k) => k), gp = gs.indexOf(K.g), nG = C.groups[K.g][1].length;
+      const hasPrev = K.i > 0 || gp > 0, hasNext = K.i < nG - 1 || (gp >= 0 && gp < gs.length - 1);
+      h += `<div style="display:flex;gap:8px;margin:-4px 0 12px"><button class="btn ghost" data-zk="pchant" ${hasPrev ? "" : "disabled"} style="flex:1;min-height:44px">‹ Previous chant</button><button class="btn ghost" data-zk="nchant" ${hasNext ? "" : "disabled"} style="flex:1;min-height:44px">Next chant ›</button></div>`; }
     const H = hist();
     const SL = singLines(it);
     h += `<div class="card qcard"><div class="gz" style="font-size:19px;font-weight:700;line-height:1.4">${esc(it.title)}</div>`;
@@ -337,6 +354,15 @@ var ZKNOWN = (function(){
     const it = item(), a = d.zk;
     if (a !== "rate4" && a !== "keep" && a !== "me" && a !== "cmp" && a !== "part") K.rated = null;
     if (K.exam && ["cat", "today", "ph", "next", "prev"].includes(a)) K.exam = null;
+    if (a === "mon") { A().stopPlay(); K.mon = !K.mon; K.res = null;
+      if (K.mon) { const C = K.cats[K.cat], mg = C ? monthGroups(C) : [], day = ethToday().day; // jump to the group for today's date, or the next one after it
+        const dist = k => { const m = C.groups[k][0].match(/(?:^|[^0-9])([12]?[0-9]|30)(?![0-9])/); return m ? (+m[1] - day + 30) % 30 : 99; };
+        if (mg.length) { const best = mg.reduce((x, k) => dist(k) < dist(x) ? k : x, mg[0]); K.g = best; K.i = 0; K.ph = 0; save(); } }
+      redraw(); return true; }
+    if (a === "pchant" || a === "nchant") { const C = K.cats[K.cat]; if (!C) return true; A().stopPlay(); const mg = K.mon ? monthGroups(C) : [], gs = mg.length ? mg : C.groups.map((_, k) => k), gp = gs.indexOf(K.g);
+      if (a === "nchant") { if (K.i < C.groups[K.g][1].length - 1) K.i++; else if (gp >= 0 && gp < gs.length - 1) { K.g = gs[gp + 1]; K.i = 0; } }
+      else { if (K.i > 0) K.i--; else if (gp > 0) { K.g = gs[gp - 1]; K.i = C.groups[K.g][1].length - 1; } }
+      K.ph = 0; K.res = null; save(); redraw(); return true; }
     if (a === "exam") { K.tok++; A().stopPlay(); K.res = null; K.exam = {}; redraw(); }
     else if (a === "examgo" && it) { const from = d.from != null ? +d.from : K.ph, n = Math.min(+d.v, it.ph.length - from); K.exam = {lines:[...Array(n)].map((_, k) => from + k), i:0, res:[], blobs:[], t:Date.now()}; K.ph = from; K.res = null; redraw(); }
     else if (a === "examrec" && it && K.exam) { K.ph = K.exam.lines[K.exam.i]; record(); }

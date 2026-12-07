@@ -66,6 +66,7 @@ for cid, name, desc, test in CATS:
         title = re.sub(r'\s+', ' ', c['title']).strip()
         f = fname(c['url'])
         if not re.search(r'[ሀ-፼A-Za-z]{2}', title): title = tidy(f)
+        if title in ('—', '') or not re.search(r'[ሀ-፼A-Za-z0-9]', title): title = (f.strip() or 'Recording') + (' · ' + tidy(path[-1]) if path else '')
         if cid == 'tsige':
             yr = path[1].lower() if len(path) > 1 else ''
             y = 2 if 'dagem' in yr else 3 if 'salis' in yr else 4 if 'rabe' in yr else 5 if 'hames' in yr else None
