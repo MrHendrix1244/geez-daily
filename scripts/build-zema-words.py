@@ -117,7 +117,8 @@ def run(cat, blocks, label, prefer_for=None, minw=2):
     d = json.load(open(f"{ROOT}/data/zema/{cat}.json")); out, total = {}, 0
     for g, items in d["groups"]:
         wk = prefer_for(g) if prefer_for else None
-        prefer = (lambda s, wk=wk: s == (1, wk)) if wk else None
+        if isinstance(wk, int): wk = (1, wk)
+        prefer = (lambda s, wk=wk: s == wk) if wk else None
         for it in items:
             total += 1; inc = incipits(it[0])
             if not inc or len(inc[0]) < minw or sum(map(len, map(skel, inc[0]))) < 5: continue
@@ -145,5 +146,12 @@ GZ = "፩፪፫፬፭፮"
 mt = mahlete()
 run("aquaquam", mt, lambda B: f"Mahlete Tsige, year {GZ[B['sec'][0]-1]} week {GZ[B['sec'][1]-1]} (awdemehret.org)", week_of)
 run("kidan", kidan(), "Tselote Kidan (abbaselama.org)")
+# Tsige years 2-5 (scripts/zbuild2.py): groups "Year N · day Month"; the week is the group's place among that year's groups
+if os.path.exists(f"{ROOT}/data/zema/tsige.json"):
+    TG = json.load(open(f"{ROOT}/data/zema/tsige.json"))["groups"]; seen = {}; YW = {}
+    for g, _ in TG:
+        m = re.match(r"Year (\d)", g)
+        if m: y = int(m.group(1)); seen[y] = seen.get(y, 0) + 1; YW[g] = (y, seen[y])
+    run("tsige", mt, lambda B: f"Mahlete Tsige, year {GZ[B['sec'][0]-1]} week {GZ[B['sec'][1]-1]} (awdemehret.org)", lambda g: YW.get(g))
 # Se'atat: not written. The only typed text found (stt) has words broken across lines and Amharic mixed in, so the
 # matches could not be trusted (checked by hand on 2026-12-06). seatat() is kept for a better source.

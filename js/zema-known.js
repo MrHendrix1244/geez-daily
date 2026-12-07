@@ -53,7 +53,7 @@ var ZKNOWN = (function(){
   // Misbak words found in the app's Ge'ez Psalter by the title's opening words (scripts/build-misbak-words.py)
   // Words found automatically from the title's opening words: Misbak in the app's Ge'ez Psalter
   // (scripts/build-misbak-words.py), Aquaquam in Mahlete Tsige and Kidan in Tselote Kidan (scripts/build-zema-words.py)
-  const FCATS = ["misbak", "aquaquam", "kidan"], FW = {}, fwLoad = {};
+  const FCATS = ["misbak", "aquaquam", "kidan", "tsige"], FW = {}, fwLoad = {};
   let PSW = null; // kept for older checks: set once the current category's words have loaded
   function fwGet(cat) {
     if (FW[cat]) return FW[cat];
