@@ -98,6 +98,55 @@ var ZEMA = (function(){
   document.addEventListener("change", e => { if (e.target && e.target.id === "zSSc") { zSSc = +e.target.value; zSSn = 12; zSSopen = 0; ssRedraw(); } });
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zss],[data-zssmore]"); if (!t) return;
     if (t.hasAttribute("data-zssmore")) zSSn += 24; else zSSopen = zSSopen === +t.dataset.zss ? 0 : +t.dataset.zss; ssRedraw(); });
+  // Mezmurs with their words from Sunday-school websites (data/mezmur-web.json, scripts/build-web-mezmur.py).
+  // Words are stored in the app with a link back; audio streams from the site's own mp3, video plays the site's YouTube embed.
+  let zW = null, zWLoad = false, zWq = "", zWg = "", zWn = 12, zWopen = -1;
+  const wLoad = then => { if (!zW && !zWLoad) { zWLoad = true; fetch("data/mezmur-web.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => { zW = d; zW.items.forEach((x, k) => { x.k = k; x.n = zNorm(x[0] + " " + x[2] + " " + x[6].join(" ")); }); then(); }).catch(() => { zWLoad = false; then(); }); } };
+  function wList() {
+    if (!zW) return [];
+    const toks = zNorm(zWq).split(" ").filter(Boolean);
+    const L = zW.items.filter(x => (!zWg || x[2] === zWg) && toks.every(t => x.n.includes(t)));
+    if (!toks.length) return L;
+    const q1 = toks.join(" "), wt = x => x.nt || (x.nt = zNorm(x[0]));
+    return L.map(x => [wt(x).startsWith(q1) ? 2 : toks.every(t => wt(x).includes(t)) ? 1 : 0, x]).sort((a, b) => b[0] - a[0]).map(a => a[1]);
+  }
+  const isLatin = l => !/[ሀ-፿]/.test(l) && /[A-Za-z]/.test(l);
+  function wWords(x) {
+    return `<div class="gz" style="font-size:20px;font-weight:700;margin-bottom:8px">${esc(x[0])}</div>` + x[6].map(l => l === "" ? `<div style="height:10px"></div>`
+      : isLatin(l) ? `<div style="font-size:14px;line-height:1.4;color:var(--muted,#777);font-style:italic;margin-bottom:4px">${esc(l)}</div>` : `<div class="gz" style="font-size:19px;line-height:1.6">${esc(l)}</div>`).join("");
+  }
+  function wRows() {
+    const L = wList();
+    if (!L.length) return `<p class="note" style="margin:8px 0 0">Nothing found${zWq ? ` for “${esc(zWq)}”` : ""}. Try a word from the mezmur.</p>`;
+    return `<p class="note" style="margin:8px 0 2px">${L.length} mezmur${L.length === 1 ? "" : "s"}</p>` + L.slice(0, zWn).map(x => {
+      const open = zWopen === x.k, src = zW.sources[x[1]];
+      const media = x[3] ? `<audio controls preload="none" src="${esc(x[3])}" style="width:100%;margin-bottom:8px"></audio>`
+        : x[4] ? `<div style="position:relative;padding-top:56.25%;margin-bottom:8px;border-radius:12px;overflow:hidden"><iframe src="https://www.youtube-nocookie.com/embed/${esc(x[4])}?playsinline=1&rel=0" title="${esc(x[0])} (YouTube)" allow="encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>`
+        : `<p class="note" style="margin:0 0 8px">No recording on the site. <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[0] + " መዝሙር")}" target="_blank" rel="noopener">Look for one on YouTube ↗</a></p>`;
+      return `<div style="border-top:1px solid var(--line)"><button data-zw="${x.k}" aria-expanded="${open}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${x[3] ? "🔊" : x[4] ? "▶" : "📖"}</span><span style="flex:1;min-width:0"><b class="gz">${esc(x[0])}</b><br><span class="note">${esc(x[2])} · ${esc(src.short)}</span></span><span aria-hidden="true">${open ? "▾" : "›"}</span></button>
+        ${open ? `<div style="padding:0 0 12px">${media}<div style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);max-height:65vh;overflow:auto">${wWords(x)}</div>
+          <p class="note" style="margin:6px 0 0">Words${x[3] ? " and audio" : x[4] ? " and video" : ""} from ${esc(src.name)}. <a href="${esc(x[5])}" target="_blank" rel="noopener">Open their page ↗</a></p></div>` : ""}</div>`;
+    }).join("") + (L.length > zWn ? `<button class="btn ghost" data-zwmore style="width:100%;margin-top:8px;min-height:44px">Show more (${L.length - zWn} left)</button>` : "");
+  }
+  function webCard() {
+    wLoad(draw);
+    const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)";
+    const groups = zW ? [...new Set(zW.items.map(x => x[2]))] : [];
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Listen and read the words${zW ? ` (${zW.items.length})` : ""}</h2>
+      <p class="note" style="margin:0 0 8px">Mezmurs from Sunday-school websites, by season and feast. Tap one: the recording plays here and the words stay on screen.</p>
+      ${zW ? `<div style="display:grid;gap:8px"><input id="zWq" type="search" value="${esc(zWq)}" placeholder="Any word, e.g. መስቀል" aria-label="Search mezmurs with words" class="gz" style="${sel}">
+        <select id="zWg" aria-label="Season or feast" style="${sel}"><option value="">All seasons and feasts</option>${groups.map(g => `<option value="${esc(g)}" ${g === zWg ? "selected" : ""}>${esc(g)} (${zW.items.filter(x => x[2] === g).length})</option>`).join("")}</select></div>
+        <div id="zWres">${wRows()}</div>` : `<p class="note">${zWLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}</div>`;
+  }
+  const wRedraw = () => { const b = document.getElementById("zWres"); if (b) b.innerHTML = wRows(); };
+  document.addEventListener("input", e => { if (e.target && e.target.id === "zWq") { zWq = e.target.value; zWn = 12; clearTimeout(wRedraw.t); wRedraw.t = setTimeout(wRedraw, 150); } });
+  document.addEventListener("change", e => { if (e.target && e.target.id === "zWg") { zWg = e.target.value; zWn = 12; zWopen = -1; wRedraw(); } });
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zw],[data-zwmore]"); if (!t) return;
+    if (t.hasAttribute("data-zwmore")) zWn += 24; else zWopen = zWopen === +t.dataset.zw ? -1 : +t.dataset.zw; wRedraw(); });
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zwgo]"); if (!t || !zW) return;
+    const x = zW.items[+t.dataset.zwgo]; if (!x) return;
+    zWq = x[0]; zWg = ""; zWn = 12; zWopen = x.k; const q = document.getElementById("zWq"), c = document.getElementById("zWg"); if (q) q.value = zWq; if (c) c.value = ""; wRedraw();
+    const b = document.getElementById("zWres"); if (b && b.scrollIntoView) b.scrollIntoView({block:"start", behavior:"smooth"}); });
   let zYt = null, zYtLoad = false, zYtF = "words", zGez = null, zGezLoad = false;
   // ---- search every zema and mezmur (data/zema/search.json, built by scripts/zsearch.py) ----
   let zIdx = null, zIdxLoad = null, zQ = "";
@@ -119,19 +168,23 @@ var ZEMA = (function(){
     hit.sort((a, b) => b[0] - a[0]);
     const yt = (zYt || []).map((v, k) => [k, v]).filter(([, v]) => { const n = zNorm(v.title + " " + v.channel); return toks.every(t => n.includes(t)); });
     const ss = mez && zSS ? zSS.items.filter(x => toks.every(t => (x.n || (x.n = zNorm(x[2]))).includes(t))) : [];
-    return {list:hit.map(h => h[1]), yt, ss};
+    const q1 = toks.join(" "), wt = x => x.nt || (x.nt = zNorm(x[0]));  // title matches first, then words matches
+    const web = mez && zW ? zW.items.filter(x => toks.every(t => x.n.includes(t))).map(x => [wt(x).startsWith(q1) ? 2 : toks.every(t => wt(x).includes(t)) ? 1 : 0, x]).sort((a, b) => b[0] - a[0]).map(a => a[1]) : [];
+    return {list:hit.map(h => h[1]), yt, ss, web};
   }
   function zSearchDraw() {
     const box = document.getElementById("zSearchRes"); if (!box) return;
     if (!zQ.trim()) { box.innerHTML = ""; return; }
     if (zMode === "mezmur" && !zSS && !zSSLoad) { zSSLoad = true; fetch("data/mezmur-ss.json").then(r => r.json()).then(d => { zSS = d; zSearchDraw(); }).catch(() => { zSSLoad = false; }); }
     if (!zIdx && zMode !== "mezmur") { box.innerHTML = `<p class="note" style="margin:8px 0 0">Loading the list…</p>`; zLoadIdx().then(zSearchDraw, () => { box.innerHTML = `<p class="note" style="margin:8px 0 0;color:var(--red)">Couldn't load the list. Check your connection.</p>`; }); return; }
-    const r = zFind(zQ), L = r.list || [], Y = r.yt || [], SSr = r.ss || [], n = L.length + Y.length + SSr.length;
+    if (zMode === "mezmur") wLoad(zSearchDraw);
+    const r = zFind(zQ), L = r.list || [], W = r.web || [], Y = r.yt || [], SSr = r.ss || [], n = L.length + W.length + Y.length + SSr.length;
     const rowB = (attr, icon, t, sub) => `<button ${attr} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${icon}</span><span style="flex:1;min-width:0"><b class="gz">${esc(t)}</b><br><span class="note">${esc(sub)}</span></span><span aria-hidden="true">›</span></button>`;
     box.innerHTML = !n ? `<p class="note" style="margin:8px 0 0">Nothing found for “${esc(zQ)}”. Try fewer words, or the first words of the chant in Ge'ez.</p>`
       : `<p class="note" style="margin:8px 0 2px">${n > 60 ? "First 60 of " + n : n} found</p>` + L.slice(0, 60).map(x => rowB(`data-zs="${x.cat}:${x.g}:${x.i}"`, x.w ? "📖" : "🎤", x.t, x.cn + " · " + x.gn + (x.w ? " · " + x.w.slice(0, 40) : ""))).join("")
-        + Y.slice(0, Math.max(0, 60 - L.length)).map(([k, v]) => rowB(`data-zyt="${k}"`, "▶", v.title, "YouTube" + (v.lyr ? " · 📝 words on screen" : v.lang === "en" ? " · English" : "") + " · " + v.channel + " · no score")).join("")
-        + SSr.slice(0, Math.max(0, 60 - L.length - Y.length)).map(x => rowB(`data-zssgo="${x[0]}"`, x[3] ? "🔊" : "📖", x[2], "Sunday-school mezmur · " + (x[1] >= 0 ? zSS.cats[x[1]] : "awdemehret.org"))).join("");
+        + W.slice(0, 60).map(x => rowB(`data-zwgo="${x.k}"`, x[3] ? "🔊" : x[4] ? "▶" : "📖", x[0], "With words · " + x[2] + " · " + zW.sources[x[1]].short)).join("")
+        + Y.slice(0, Math.max(0, 60 - L.length - W.length)).map(([k, v]) => rowB(`data-zyt="${k}"`, "▶", v.title, "YouTube" + (v.lyr ? " · 📝 words on screen" : v.lang === "en" ? " · English" : "") + " · " + v.channel + " · no score")).join("")
+        + SSr.slice(0, Math.max(0, 60 - L.length - W.length - Y.length)).map(x => rowB(`data-zssgo="${x[0]}"`, x[3] ? "🔊" : "📖", x[2], "Sunday-school mezmur · " + (x[1] >= 0 ? zSS.cats[x[1]] : "awdemehret.org"))).join("");
   }
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zssgo]"); if (!t || !zSS) return;
     const x = zSS.items.find(y => y[0] === +t.dataset.zssgo); if (!x) return;
@@ -143,7 +196,7 @@ var ZEMA = (function(){
     try { t.disabled = true; if (!(window.ZKNOWN && await ZKNOWN.singAt(cat, +g, +i, 0))) zStartMsg = "Couldn't open that chant."; } catch(err) { zStartMsg = "Couldn't load it (" + ((err && err.message) || "no connection") + ")."; }
     t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
   const zSearchCard = () => `<div class="card" style="margin-bottom:14px;padding:12px 14px"><label for="zSearch" class="note" style="display:block;margin-bottom:6px">${zMode === "mezmur" ? "Search mezmurs (no wereb or other zema)" : `Search every zema and mezmur${zIdx ? ` (${zIdx.length.toLocaleString()} recordings)` : ""}`}</label>
-    <input id="zSearch" type="search" enterkeyhint="search" autocomplete="off" value="${esc(zQ)}" placeholder="e.g. ናሁ አስተርአየ, ወረብ, Hosanna, Michael" style="width:100%;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">
+    <input id="zSearch" type="search" enterkeyhint="search" autocomplete="off" value="${esc(zQ)}" placeholder="${zMode === "mezmur" ? "e.g. መስቀል, ሆሣዕና, ሚካኤል, Mary" : "e.g. ናሁ አስተርአየ, ወረብ, Hosanna, Michael"}" style="width:100%;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)">
     <div id="zSearchRes" aria-live="polite"></div></div>`;
   document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zgez]"); if (!t || !zGez) return; const v = zGez[+t.dataset.zgez]; if (!v) return; zStartMsg = "";
     try { t.disabled = true; if (!(window.ZKNOWN && await ZKNOWN.singAt("aquaquam", v.g, v.i, 0))) zStartMsg = "Couldn't open that mezmur."; } catch(err) { zStartMsg = "Couldn't load the mezmur (" + ((err && err.message) || "no connection") + ")."; }
@@ -1173,7 +1226,7 @@ var ZEMA = (function(){
       ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
     const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? (k === "mezmur" ? "var(--gold-ink)" : "var(--red)") : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
     const h1 = document.querySelector("#zemaHead"); if (h1) h1.innerHTML = zMode === "mezmur" ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>';
-    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + ytCard(row) + ssCard(); }
+    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + webCard() + ytCard(row) + ssCard(); }
     setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + todayCard(row) + savedCard(row) + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   // Ge'ez mezmurs with words, sound and a score (Mahlete Tsige texts matched to ethiopianorthodox.org recordings)

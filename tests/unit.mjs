@@ -77,4 +77,8 @@ t("mezmur data: lines fit the recordings and are singable lengths", () => { cons
   for (const g of M.groups) for (const it of g[1]) { songs++; const [title, , dur, o, ph] = it; if (!ph.length) throw new Error(title + ": no lines");
     for (const [a, b] of ph) { if (b - a < 3 || b - a > 15) throw new Error(title + ": line " + a + "-" + b); if (o + b > dur + 0.5) throw new Error(title + ": line past the end"); } }
   if (songs < 10) throw new Error("only " + songs + " songs"); });
+t("web mezmurs: every item has a title, Ge'ez words, a source link, https media and no wereb", () => { const D = JSON.parse(fs.readFileSync("data/mezmur-web.json", "utf8"));
+  assert.ok(D.items.length >= 100, "only " + D.items.length);
+  for (const [t, s, g, a, y, u, l] of D.items) { assert.ok(t && D.sources[s], t); assert.ok(l.some(x => /[\u1200-\u137F]/.test(x)), t + ": no words"); assert.ok(/^https:\/\//.test(u), t + ": link");
+    assert.ok(!a || /^https:\/\/.+\.mp3$/.test(a), t + ": audio"); assert.ok(!y || /^[\w-]{11}$/.test(y), t + ": video"); assert.ok(!/ወረብ/.test(t + g), t + ": wereb"); } });
 console.log(n + " checks passed");

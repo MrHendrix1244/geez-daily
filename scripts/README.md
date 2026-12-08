@@ -15,6 +15,8 @@ These rebuild the data files the app ships. None of them copy audio into the rep
 | `build-zema-words.py` | Words for Aquaquam (Mahlete Tsige, awdemehret.org) and Kidan (Tselote Kidan, abbaselama.org) recordings, found from each title's opening words → `data/zema/aquaquam-words.json`, `kidan-words.json`. Source pages are downloaded by hand to a folder; only matched lines are kept. Also Tsige years 2–5, and Deggwa, Aquaquam for feasts, Zimare, Mewaseat, Meeraf, Mezmur aquaquam and Wereb against the feast Mahlet and Melka books of awdemehret.org (folder `feast/<bid>.txt`), with stricter rules (3+ opening words, near-exact). Se'atat is not written (source text too broken). |
 | `zbuild2.py` | More Known-zema categories from the rest of ethiopianorthodox.org (Tsige years 2–5, Wereb, Kidase, Deggwa, Aquaquam for feasts, Meeraf, Zimare, …) from a crawl catalog and zcontour results. Each recording goes into one category only. Audio is not copied. |
 | `zsearch.py` | Search index for the Zema tab (`data/zema/search.json`): every recording's title, group and first words. |
+| `build-ss-mezmur.py <dir>` | `data/mezmur-ss.json`: index (opening words, category, audio id) of the awdemehret.org Sunday-school mezmur book. Words are not copied; the app loads them from the site. Wereb left out. |
+| `build-web-mezmur.py <dir>` | `data/mezmur-web.json`: mezmurs with their words from eotc-gssu.org (posts API), stmaryeotc.org (pages API) and two stmaryutah-eotc.org PDFs (`pdftotext -layout`). Words stored with a link back; audio and video stream from the sites. Skips wereb, items without words, and PDFs in the old Power Ge'ez font encoding. |
 
 ## Zema data rules
 

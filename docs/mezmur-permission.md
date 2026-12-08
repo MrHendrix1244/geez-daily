@@ -115,3 +115,17 @@ Thank you for this service to the Church.
 
 [YOUR NAME]
 [YOUR CONTACT]
+
+## Sunday-school websites whose words are in the app (v99)
+
+Since v99 the app stores the words of 161 mezmurs from these sites, each with a link back to its page. Audio and video still play from the sites. The owner of Ge'ez Daily asked for this. Send each site a short notice and ask them to confirm. Remove a site's items (rerun `scripts/build-web-mezmur.py` without its folder) if it says no.
+
+| Site | Items | Contact | Asked | Answer |
+|---|---|---|---|---|
+| eotc-gssu.org (EOTC Patriarchate Sunday School Department) | 141 | contact page on the site | | |
+| stmaryeotc.org (St Mary Debre Tsion Sunday School) | 5 | contact page on the site | | |
+| stmaryutah-eotc.org (St Mary Utah Sunday School; PDFs by fikresilassie kenaw) | 15 | contact page on the site | | |
+
+Short notice:
+
+> Selam. Ge'ez Daily is a free app for learning Ge'ez, zema and mezmur. We show the words of the mezmurs on your Sunday-school page in the app, with your name and a link to your page, so students can read along while your recording plays from your site. Is that all right with you? If you'd rather we didn't, reply and we'll remove them. God bless your service.
