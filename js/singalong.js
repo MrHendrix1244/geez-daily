@@ -192,7 +192,7 @@ var SING = (function(){
     const last = S.i >= S.lines.length - 1;
     if (S.phase === "wait") return `<div style="display:flex;justify-content:center">${pill("main", "🎤 Say it back", "Say it back", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("hear", "🎧 Hear again")}${small("next", last ? "Finish ›" : "Skip ›")}</div>`;
     if (S.phase === "turn") return `<div style="display:flex;justify-content:center">${pill("main", "■ Done", "Done singing", true)}</div>`;
-    if (S.phase === "result") return `<div style="display:flex;justify-content:center">${pill("main", last || S.only ? "See my score ›" : "Next line ›", last ? "See my score" : "Next line", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("say", "🎤 Try again")}${small("hear", "🎧 Hear again")}</div>${S.last && !(S.res[S.i] || {}).err ? `<div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("me", "▶ Me")}${small("both", "⇄ Compare")}</div>` : ""}`;
+    if (S.phase === "result") return `<div style="display:flex;justify-content:center">${pill("main", last || S.only ? "See my score ›" : "Next line ›", last ? "See my score" : "Next line", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("say", "🎤 Try again")}${small("hear", "🎧 Hear again")}</div>${S.last && !(S.res[S.i] || {}).err ? `<div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("me", "▶ Me")}${small("both", "⇄ Compare")}${window.STUDIO ? small("keep", S.kept === S.last ? "✓ Kept" : "💾 Keep", S.kept === S.last) : ""}</div>` : ""}`;
     const running = RUN.includes(S.phase);
     return `<div style="display:flex;align-items:center;justify-content:center;gap:14px">
           <button class="btn ghost" data-sing="prev" aria-label="Previous line" style="min-width:52px;min-height:52px" ${S.i ? "" : "disabled"}>‹</button>
@@ -323,6 +323,14 @@ var SING = (function(){
       return listenLine();
     }
     if (a === "say") { stop(); return sayBack(); }
+    // one note of the recording (from the note-by-note feedback): data-a/data-b are seconds from the line's start
+    if (a === "seg") { stop(); const l = S.lines[S.i], au = S.audio, t0 = Math.max(0, (S.offset || 0) + l.a + +t.dataset.a - 0.3), t1 = (S.offset || 0) + l.a + +t.dataset.b + 0.3;
+      au.playbackRate = 1; au.currentTime = t0; au.play().catch(() => {}); clearTimeout(S.segT); S.segT = setTimeout(() => { try { au.pause(); } catch(e) {} }, (t1 - t0) * 1000); return; }
+    // keep the take in Practice Studio (this phone only), from where the student may choose to send it to a teacher
+    if (a === "keep" && S.last && window.STUDIO) { const r = S.res[S.i] || {}, take = S.last;
+      STUDIO.save({blob:take, key:S.key || "", title:S.title, line:S.i + 1, cat:"sing", est:r.est || (r.overall != null ? {overall:Math.round(r.overall), v:1} : null)})
+        .then(() => { if (S) { S.kept = take; S.msg = "Kept on this phone in Practice Studio (Create → Studio). From there you can send it to a teacher."; setMsg(); } })
+        .catch(() => { if (S) { S.msg = "Couldn't keep it on this phone (storage full or private browsing)."; setMsg(); } }); return; }
     if ((a === "me" || a === "both") && S.phase === "result" && S.last) { stop(); const tok = S.tok; (async () => { if (a === "both") { if (!await playLine(tok)) return; await wait(450); if (dead(tok)) return; } await playMe(tok); })(); return; }
     if (a === "weak") { const w = Object.entries(S.best).filter(([, v]) => v < 75).sort((x, y) => x[1] - y[1])[0]; if (w) { stop(); S.i = +w[0]; S.only = true; return listenLine(); } return; }
     if (a === "hear" || a === "again") { stop(); return listenLine(); }

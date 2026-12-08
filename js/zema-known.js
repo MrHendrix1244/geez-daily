@@ -128,6 +128,16 @@ var ZKNOWN = (function(){
     L.forEach((l, i) => { const mid = (acc + w[i] / 2) / tot; while (k < phrases.length - 1 && mid > edge) { k++; edge += durs[k] / D; } out[k].g.push(l); acc += w[i]; });
     let last = ""; return out.map(o => { const g = o.g.join("  ·  "); if (g) last = g; return {a:o.a, b:o.b, g:g || last}; });
   }
+  // the recording's own scale (pitches it uses), from its whole melody line; once per recording
+  const SCALES = {};
+  function scaleFor(it) { return SCALES[it.url] || (SCALES[it.url] = contourOf(it).then(c => A().scaleOf(A().decC(octFix(c))))); }
+  // what the app estimated for a take, kept with it so a teacher's blind rating can be compared later (validate.js):
+  // overall score, and which quarters of the line held a flagged note (missed, >= 50 cents off, or far too long/short)
+  function estOf(r) {
+    const D = r.lineDur || 1, parts = [...new Set(A().noteIssues(r, r.scale).map(x => Math.min(3, Math.floor((x.n.t0 + x.n.t1) / 2 / D * 4))))].sort();
+    const ns = A().noteSummary(r);
+    return {overall:Math.round(r.overall), v:2, parts, notes:ns ? [ns.ok, ns.of] : null};
+  }
   function openSing(it, line) {
     let D = singLines(it); if (!D || !D.lines.length) D = {lines:it.ph.map(p => ({a:p[0], b:p[1], g:""})), approx:false, source:""};
     SING.open({title:it.title, who:"the recording", src:it.url, offset:it.o, lines:D.lines, approx:D.approx, source:D.source, intro:it.st > 0 ? {skip:it.st, from:0} : null, startLine:line, reopen:{k:"k", cat:K.cat, g:K.g, i:K.i},
@@ -135,7 +145,8 @@ var ZKNOWN = (function(){
         const l = D.lines[i]; if (!take.contour) return null;
         const fv = octFix(take.contour.map(q => q[1] == null ? -1 : Math.round(q[1] * 10))), att = take.contour.map((q, k) => [q[0], fv[k] < 0 ? null : fv[k] / 10]);
         const ref = await refAt(it, l.a, l.b), res = A().detailed(ref, att); if (res.err) return {err:res.err};
-        return {overall:res.overall, tip:A().tip(res), html:A().observe(res, {who:"the recording", noScore:true})};
+        res.scale = await scaleFor(it).catch(() => null); const lead = ref.lead || 0, f = x => (x + lead).toFixed(2);
+        return {overall:res.overall, tip:A().tip(res), est:estOf(res), html:A().observe(res, {who:"the recording", noScore:true, scale:res.scale, seg:(a, b) => `data-sing="seg" data-a="${f(a)}" data-b="${f(b)}"`})};
       },
       ref:async i => refAt(it, D.lines[i].a, D.lines[i].b),
       key:"k:" + it.url, onWords:K.cat === "mezmur" ? () => editWords(it) : null});

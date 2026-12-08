@@ -1,0 +1,112 @@
+{
+ "method": "Pitch sets of the three chant modes (Ge'ez, Ezil, Araray) from the app's own melody lines, after the method of",
+ "modes": {
+  "geez": {
+   "n": 1498,
+   "cats": [
+    "aqfeast",
+    "digua",
+    "kidase",
+    "meeraf",
+    "wereb",
+    "zimare"
+   ],
+   "pitches_cents": [
+    0,
+    190,
+    440,
+    700,
+    920
+   ],
+   "weights": [
+    1.0,
+    0.36,
+    0.33,
+    0.37,
+    0.19
+   ]
+  },
+  "ezil": {
+   "n": 3730,
+   "cats": [
+    "aqfeast",
+    "aquaquam",
+    "digua",
+    "kidase",
+    "meeraf",
+    "mewaseat",
+    "mezaq",
+    "wereb",
+    "zimame",
+    "zimare"
+   ],
+   "pitches_cents": [
+    0,
+    240,
+    460,
+    720,
+    960
+   ],
+   "weights": [
+    1.0,
+    0.3,
+    0.36,
+    0.41,
+    0.35
+   ]
+  },
+  "araray": {
+   "n": 383,
+   "cats": [
+    "aqfeast",
+    "aquaquam",
+    "digua",
+    "kidan",
+    "meeraf",
+    "mewaseat",
+    "seatat",
+    "zimare"
+   ],
+   "pitches_cents": [
+    0,
+    200,
+    450,
+    700,
+    930
+   ],
+   "weights": [
+    1.0,
+    0.31,
+    0.3,
+    0.31,
+    0.18
+   ]
+  }
+ },
+ "check": {
+  "per_mode_accuracy": {
+   "geez": 0.537,
+   "ezil": 0.823,
+   "araray": 0.367
+  },
+  "balanced_accuracy": 0.576,
+  "chance": 0.333,
+  "confusion": {
+   "geez": {
+    "geez": 161,
+    "ezil": 95,
+    "araray": 44
+   },
+   "ezil": {
+    "geez": 13,
+    "ezil": 247,
+    "araray": 40
+   },
+   "araray": {
+    "geez": 116,
+    "ezil": 74,
+    "araray": 110
+   }
+  }
+ }
+}

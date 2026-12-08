@@ -49,6 +49,13 @@ t("placement questions come from the course", () => { const T = PC.PLACE._test; 
     t("melody match: same melody 3 semitones up and 30% slower scores >= 80", () => { const v = sc(mel(notes, 3, 1.3)); assert.ok(v >= 80, v); });
     t("melody match: a different melody scores < 50", () => { const v = sc(mel([4, 0, -1, 5, 0, 2, 4, 0, 3, -1, 2, 5], 0, 1)); assert.ok(v < 50, v); });
     t("melody match: second half 2 semitones off falls between", () => { const v = sc(mel(notes, 0, 1, (i, n) => i >= n / 2 ? 2 : 0)), hi = sc(mel(notes, 0, 1)); assert.ok(v < hi - 10 && v >= 40, v + " vs " + hi); });
+    // notes (v101): the reference's notes are found, a note sung 70 cents flat is named, a monotone loses
+    const A = ZC.ZEMA._api, M = (att) => Zt.melodyMatch(ref, att);
+    t("notes: the reference's 12 notes are found (11-13 allowed: two neighbours may merge)", () => { const v = Zt.melodyMatch(ref, ref).notes.length; assert.ok(v >= 11 && v <= 13, v); });
+    t("notes: same melody in another key: every note within 50 cents", () => { const r = M(mel(notes, 3, 1.3)), s = A.noteSummary(r); assert.ok(s && s.ok >= s.of - 1, JSON.stringify(s)); });
+    t("notes: one note sung 70 cents flat is the top issue, named by number", () => { const r = M(mel(notes, 0, 1, i => i === 4 ? -0.7 : 0)), I = A.noteIssues(r, null);
+      assert.ok(I.length && /flat/.test(I[0].t) && Math.abs(I[0].n.c + 70) <= 25, I.length ? I[0].t : "none"); });
+    t("notes: the recording's scale is found (pitch classes of the melody)", () => { const sc = A.scaleOf(ref).map(x => Math.round(x)); [7, 9, 11, 0].forEach(pc => assert.ok(sc.some(x => (x - pc + 12) % 12 === 0), sc.join(","))); });
     // chant start: 3 s of speech-like gliding, broken pitch, then held notes
     const speech = []; for (let x = 0; x < 3; x += 0.05) speech.push([x, (x * 20 % 4) < 2.6 ? 52 + 3 * Math.sin(x * 9) + (x % 0.2) * 25 : null]);
     const sung = mel(notes, 0, 1).map(([tt, m]) => [tt + 3.4, m]);

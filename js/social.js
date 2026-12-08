@@ -132,17 +132,20 @@ var SOCIAL = (function(){
   // A priest rates a student's singing 1–5 without seeing the app's estimate. Kept for checking the app (update-13/14).
   function rateMsg(id) {
     const m = S.msgs.find(x => x.id === id); if (!m) return;
+    const P = new Set(); let noneOff = false;
     const R = {melody:0, rhythm:0, completion:0, overall:0}, L = {melody:"Melody (the right notes and turns)", rhythm:"Rhythm and timing", completion:"Sang the whole line", overall:"Overall"};
     const el = document.createElement("div"); el.className = "ig-menu"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Rate this singing");
     const draw = msg => { el.innerHTML = `<div class="ig-menu-box" style="max-height:88vh;overflow:auto"><b style="font-size:17px">Rate this singing</b><p class="note" style="margin:4px 0 8px">Your own judgement, 1 (far off) to 5 (as taught). You won't see the app's estimate: comparing many blind ratings with it shows whether the app can be trusted. The student sees nothing of this.</p>
       ${Object.keys(R).map(k => `<div style="margin:10px 0"><div class="note" style="color:var(--ink)">${L[k]}</div><div class="seg" style="margin-top:4px">${[1, 2, 3, 4, 5].map(v => `<button data-rk="${k}" data-rv="${v}" aria-pressed="${R[k] === v}">${v}</button>`).join("")}</div></div>`).join("")}
+      <div style="margin:10px 0"><div class="note" style="color:var(--ink)">Where were wrong notes? Tick every part of the line that had one.</div><div class="seg" style="margin-top:4px;flex-wrap:wrap">${["Start", "2nd quarter", "3rd quarter", "End"].map((l, q) => `<button data-rp="${q}" aria-pressed="${P.has(q)}">${l}</button>`).join("")}<button data-rp="none" aria-pressed="${noneOff}">None</button></div></div>
       <label class="note" style="color:var(--ink)">Note (optional, for the app's makers)<input data-rnote maxlength="300" style="width:100%;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px"></label>
       ${msg ? `<p class="note" style="color:var(--red)">${esc(msg)}</p>` : ""}<button class="ig-menu-row" data-rsave="1" style="font-weight:800">Save rating</button><button class="ig-menu-row" data-close="1">Cancel</button></div>`; };
     draw("");
     el.onclick = async e => { const b = e.target.closest("button"); if (e.target === el || (b && b.dataset.close)) return el.remove(); if (!b) return;
       if (b.dataset.rk) { const note = (el.querySelector("[data-rnote]") || {}).value || ""; R[b.dataset.rk] = +b.dataset.rv; draw(""); el.querySelector("[data-rnote]").value = note; return; }
+      if (b.dataset.rp) { const note = (el.querySelector("[data-rnote]") || {}).value || ""; if (b.dataset.rp === "none") { noneOff = !noneOff; P.clear(); } else { noneOff = false; const q = +b.dataset.rp; P.has(q) ? P.delete(q) : P.add(q); } draw(""); el.querySelector("[data-rnote]").value = note; return; }
       if (b.dataset.rsave) { if (!R.overall) return draw("Choose at least an overall rating.");
-        const ratings = Object.fromEntries(Object.entries(R).filter(([, v]) => v)); ratings.note = ((el.querySelector("[data-rnote]") || {}).value || "").slice(0, 300);
+        const ratings = Object.fromEntries(Object.entries(R).filter(([, v]) => v)); if (P.size || noneOff) ratings.parts = [...P].sort(); ratings.note = ((el.querySelector("[data-rnote]") || {}).value || "").slice(0, 300);
         const {error} = await S.sb.from("zema_ratings").insert({take_ref:String(id), student:m.sender_id, ratings});
         if (error) return draw(/duplicate|unique/.test(error.message) ? "You already rated this one." : /zema_ratings|relation/.test(error.message) ? "Rating needs the database update (update-13)." : error.message);
         el.remove(); S.m.note = "Rating saved. Thank you."; drawM(); } };

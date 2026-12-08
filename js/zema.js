@@ -66,10 +66,10 @@ var ZEMA = (function(){
   function ssCard() {
     if (!zSS && !zSSLoad) { zSSLoad = true; fetch("data/mezmur-ss.json").then(r => r.json()).then(d => { zSS = d; draw(); }).catch(() => { zSSLoad = false; }); }
     const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)";
-    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Sunday-school mezmurs${zSS ? ` (${zSS.items.length.toLocaleString()})` : ""}</h2>
-      <p class="note" style="margin:0 0 8px">The mezmur book of awdemehret.org's Sunday schools, by season and saint. Tap one to read its words while you listen (🔊 = the site has audio to play here).</p>
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">More Sunday-school mezmurs${zSS ? ` (${zSS.items.length.toLocaleString()})` : ""}</h2>
+      <p class="note" style="margin:0 0 8px">From the Sunday-school mezmur book of awdemehret.org: the ones with a recording, by season and saint. Tap one to listen and read its words.</p>
       ${zSS ? `<div style="display:grid;gap:8px"><input id="zSSq" type="search" value="${esc(zSSq)}" placeholder="First words, e.g. ሰላም ለኪ" aria-label="Search Sunday-school mezmurs" class="gz" style="${sel}">
-        <select id="zSSc" aria-label="Season or saint" style="${sel}"><option value="-1">All seasons and saints</option>${zSS.cats.map((c, k) => `<option value="${k}" ${k === zSSc ? "selected" : ""}>${esc(c)} (${zSS.items.filter(x => x[1] === k).length})</option>`).join("")}</select></div>
+        <select id="zSSc" aria-label="Season or saint" style="${sel}"><option value="-1">All seasons and saints</option>${zSS.cats.map((c, k) => [c, k, zSS.items.filter(x => x[1] === k).length]).filter(x => x[2]).map(([c, k, n]) => `<option value="${k}" ${k === zSSc ? "selected" : ""}>${esc(c)} (${n})</option>`).join("")}</select></div>
         <div id="zSSres">${ssRows()}</div>` : `<p class="note">${zSSLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}</div>`;
   }
   const zSSW = {};  // mid → {title, lines} or {err}, for this session only (not saved)
@@ -153,12 +153,23 @@ var ZEMA = (function(){
           <p class="note" style="margin:6px 0 0">Words${x[3] ? " and audio" : x[4] ? " and video" : ""} from ${esc(src.name)}. <a href="${esc(x[5])}" target="_blank" rel="noopener">Open their page ↗</a></p></div>` : ""}</div>`;
     }).join("") + (L.length > zWn ? `<button class="btn ghost" data-zwmore style="width:100%;margin-top:8px;min-height:44px">Show more (${L.length - zWn} left)</button>` : "");
   }
+  // the next fixed feast (Ethiopian calendar) that has mezmurs here; movable feasts (Lent, Hosanna, Holy Week) are left out
+  const WFEAST = [["መስቀል", 1, 17], ["ብዙኃን ማርያም", 1, 21], ["ዘመነ ጽጌ", 1, 26, 3, 6], ["አብርሃ ወአጽብሐ", 2, 4], ["ቅዱስ ሚካኤል", 3, 12], ["ዘመነ ጥምቀት", 5, 11, 5, 30], ["ቃና ዘገሊላ", 5, 12]];
+  function wNextFeast(groups) {
+    let e = null; try { e = window.ZKNOWN && ZKNOWN._eth(); } catch(err) {} if (!e) return "";
+    const today = (e.month - 1) * 30 + e.day; let best = null;
+    WFEAST.forEach(([am, m, d, m2, d2]) => { const g = groups.find(x => x.startsWith(am)); if (!g) return; const a = (m - 1) * 30 + d, b = m2 ? (m2 - 1) * 30 + d2 : a;
+      const wait = today >= a && today <= b ? 0 : (a - today + 390) % 390; if (!best || wait < best[0]) best = [wait, g]; });
+    return best ? best[1] : "";
+  }
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zwfeast]"); if (!t) return; zWg = t.dataset.zwfeast; zWn = 12; zWopen = -1; draw(); });
   function webCard() {
     wLoad(draw);
     const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)";
     const groups = zW ? [...new Set(zW.items.map(x => x[2]))] : [];
     return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Listen and read the words${zW ? ` (${zW.items.length})` : ""}</h2>
-      <p class="note" style="margin:0 0 8px">Mezmurs from Sunday-school websites, by season and feast. Tap one: the recording plays here and the words stay on screen.</p>
+      <p class="note" style="margin:0 0 8px">Mezmurs from Sunday-school websites, grouped by feast in church-year order. Tap one: the recording plays here, the words stay on screen, and 🎤 lets you sing it back for a score.</p>
+      ${zW && !zWg && !zWq ? (() => { const g = wNextFeast(groups); return g ? `<button class="btn ghost" data-zwfeast="${esc(g)}" style="width:100%;min-height:44px;margin-bottom:8px;text-align:left">📅 Coming up: <span class="gz">${esc(g)}</span></button>` : ""; })() : ""}
       ${zW ? `<div style="display:grid;gap:8px"><input id="zWq" type="search" value="${esc(zWq)}" placeholder="Any word, e.g. መስቀል" aria-label="Search mezmurs with words" class="gz" style="${sel}">
         <select id="zWg" aria-label="Season or feast" style="${sel}"><option value="">All seasons and feasts</option>${groups.map(g => `<option value="${esc(g)}" ${g === zWg ? "selected" : ""}>${esc(g)} (${zW.items.filter(x => x[2] === g).length})</option>`).join("")}</select></div>
         <div id="zWres">${wRows()}</div>` : `<p class="note">${zWLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}</div>`;
@@ -881,6 +892,71 @@ var ZEMA = (function(){
     const path = []; let i = n, j = m; if (D[n * W + m] >= INF) return null;
     while (i > 0 && j > 0) { path.push([i - 1, j - 1]); const d = D[(i - 1) * W + j - 1], u = D[(i - 1) * W + j] + MM.step, l = D[i * W + j - 1] + MM.step; if (d <= u && d <= l) { i--; j--; } else if (u <= l) i--; else j--; }
     path.reverse(); path.cost = D[n * W + m]; return path; }
+  // ---------- notes (v101) ----------
+  // A note = a steady stretch of the reference: at least 3 frames (0.15 s) within ±0.5 semitone of its running median,
+  // one unvoiced frame allowed inside; neighbours on the same pitch (< 0.35 st apart, gap <= 0.15 s) are merged.
+  // Everything between notes is a glide or ornament and is not judged note by note.
+  function notesOf(v) {
+    const out = []; let i = 0;
+    while (i < v.length) {
+      if (v[i] == null) { i++; continue; }
+      const w = [v[i]], med = () => { const t = w.slice().sort((x, y) => x - y); return t[t.length >> 1]; }; let j = i, gap = 0;
+      while (j + 1 < v.length) { const x = v[j + 1]; if (x == null) { if (gap) break; gap = 1; j++; continue; } if (Math.abs(x - med()) > 0.5) break; gap = 0; w.push(x); j++; }
+      while (j > i && v[j] == null) j--;
+      if (w.length >= 3) out.push({s:i, e:j, p:med()});
+      i = j + 1;
+    }
+    const m = []; for (const n of out) { const l = m[m.length - 1]; if (l && n.s - l.e <= 3 && Math.abs(n.p - l.p) < 0.35) { l.e = n.e; l.p = (l.p + n.p) / 2; } else m.push(Object.assign({}, n)); }
+    return m;
+  }
+  // Each reference note against the part of the take the alignment matched to it: pitch error in cents (after the key
+  // shift), how long it was held (after removing the overall tempo), or "missed" when the take barely touched it.
+  // 50 cents (a quarter tone) is the usual tolerance for a correct note in singing transcription evaluation (MIREX/mir_eval).
+  function noteCompare(rv, av, rI, aI, path, a, off, tempo) {
+    const N = notesOf(rv), byI = {}; path.forEach(([i, j]) => { (byI[i] = byI[i] || []).push(j); });
+    return N.slice(0, 60).map((n, k) => {
+      const js = []; rI.forEach((f, i) => { if (f >= n.s && f <= n.e && byI[i]) js.push(...byI[i]); });
+      const t0 = Math.round(n.s * 5) / 100, t1 = Math.round((n.e + 1) * 5) / 100;
+      if (!js.length) return {k, t0, t1, p:n.p, c:null, d:null, miss:true};
+      const vals = js.map(j => a[j] - off).sort((x, y) => x - y), med = vals[vals.length >> 1];
+      const fr = new Set(js.map(j => aI[j])), dA = (Math.max(...fr) - Math.min(...fr) + 1) * 0.05 / (tempo || 1), dR = (n.e - n.s + 1) * 0.05;
+      return {k, t0, t1, p:n.p, c:Math.round((med - n.p) * 100), d:Math.round(dA / dR * 100) / 100, miss:fr.size <= 1 && dR >= 0.3};
+    });
+  }
+  // The pitches a recording actually uses (its scale as sung): peaks of a pitch-class histogram (10-cent bins) over the
+  // steady notes of the whole recording, weighted by duration. For chant this is the mode as that singer sings it.
+  function scaleOf(c) {
+    const v = clean(grid(c)), N = notesOf(v), h = new Float64Array(120);
+    N.forEach(n => { const b = Math.round((((n.p % 12) + 12) % 12) * 10) % 120; h[b] += n.e - n.s + 1; });
+    const sm = h.map((_, i) => { let t = 0; for (let d = -3; d <= 3; d++) t += h[(i + d + 120) % 120] * (4 - Math.abs(d)); return t; });
+    const mx = Math.max(...sm); if (!mx) return [];
+    const pk = []; for (let i = 0; i < 120; i++) { const l = sm[(i + 119) % 120], r = sm[(i + 1) % 120]; if (sm[i] >= l && sm[i] > r && sm[i] >= mx * 0.12) pk.push(i / 10); }
+    return pk.filter((x, i) => !pk.some((y, j) => j !== i && Math.abs(y - x) < 0.6 && sm[Math.round(y * 10) % 120] > sm[Math.round(x * 10) % 120]));
+  }
+  // where a sung pitch sits on that scale: the scale note nearest to it, and how far (in cents) it is from that note
+  function onScale(scale, m) { if (!scale || !scale.length) return null; const pc = ((m % 12) + 12) % 12; let best = null;
+    scale.forEach(x => { let d = pc - x; d -= 12 * Math.round(d / 12); if (!best || Math.abs(d) < Math.abs(best.d)) best = {x, d}; }); return {x:best.x, c:Math.round(best.d * 100)}; }
+  // feedback items for the notes: worst first, each with where it is and what to do
+  function noteIssues(r, scale) {
+    if (!r.notes || !r.notes.length) return [];
+    const out = [];
+    r.notes.forEach(n => {
+      const where = `Note ${n.k + 1} (at ${n.t0.toFixed(1)} s)`;
+      if (n.miss) { out.push({w:1.3, n, t:`${where}: you skipped it or only touched it. Listen to it, then hold it for its full length.`}); return; }
+      if (n.c != null && Math.abs(n.c) >= 50) {
+        const st = Math.abs(n.c) >= 150 ? `${(Math.abs(n.c) / 100).toFixed(1)} semitones` : `${Math.abs(n.c)} cents`, dir = n.c > 0 ? "sharp (too high)" : "flat (too low)";
+        let why = "";
+        const sung = onScale(scale, n.p + n.c / 100), want = onScale(scale, n.p);
+        if (sung && want) { if (Math.abs(sung.c) <= 30 && Math.abs(sung.x - want.x) >= 0.6) why = " You landed on a different note of the chant's scale: a wrong note, not just out of tune.";
+          else if (Math.abs(sung.c) >= 35) why = " That is between two notes of the chant's scale: out of tune."; }
+        const fix = Math.abs(n.c) >= 150 ? (n.c > 0 ? " Aim lower: hum the note with the recording first." : " Aim higher: hum the note with the recording first.") : (n.c > 0 ? " Ease down onto it." : " Lift up onto it; don't slide in from below.");
+        out.push({w:Math.abs(n.c) / 100, n, t:`${where}: ${st} ${dir}.${why}${fix}`});
+      }
+      if (n.d != null && n.t1 - n.t0 >= 0.3) { if (n.d >= 1.8) out.push({w:0.55, n, t:`${where}: held about ${n.d.toFixed(1)}× as long as in the recording. Move on sooner.`}); else if (n.d <= 0.45) out.push({w:0.55, n, t:`${where}: much shorter than in the recording. Hold it longer.`}); }
+    });
+    return out.sort((x, y) => y.w - x.w);
+  }
+  const noteSummary = r => { const N = (r.notes || []).filter(n => !n.miss && n.c != null); return N.length ? {ok:N.filter(n => Math.abs(n.c) < 50).length, of:(r.notes || []).length} : null; };
   function melodyMatch(ref, att) {
     const rv = clean(grid(ref)), av = clean(grid(att)), ri = voicedIdx(rv), ai = voicedIdx(av);
     if (ri.length < 20) return {err:"ref"}; if (ai.length < 12) return {err:"No clear pitch found."};
@@ -908,7 +984,8 @@ var ZEMA = (function(){
     // of that range, the score is scaled down (a single note keeps 30%).
     const spread = x => { const v = x.slice().sort((p, q) => p - q); return v[Math.floor(v.length * 0.9)] - v[Math.floor(v.length * 0.1)]; };
     const rs = spread(r), as = spread(a), span = rs >= 2 ? Math.min(1, as / rs / 0.5) : 1; overall *= 0.3 + 0.7 * span;
-    return {overall:Math.round(overall), pitch:Math.round(pitch), rhythm, quarters, tempo, off, cover, rDev, span:Math.round(span * 100) / 100, rs, as};
+    const notes = noteCompare(rv, av, rI, aI, p, a, off, tempo);
+    return {overall:Math.round(overall), pitch:Math.round(pitch), rhythm, quarters, tempo, off, cover, rDev, span:Math.round(span * 100) / 100, rs, as, notes, lineDur:rv.length * 0.05};
   }
   // ---------- where the chant starts (v69) ----------
   // Many recordings open with spoken words (a title, an announcement) before the chant. Sung notes hold steady pitch;
@@ -935,7 +1012,7 @@ var ZEMA = (function(){
     const ornRatio = (orE(att) + 0.02) / (orE(refC) + 0.02), orn = Math.max(0, Math.round(100 - Math.abs(Math.log2(ornRatio)) * 55));
     const fold = M.off - 12 * Math.round(M.off / 12), key = Math.max(0, Math.round(100 - Math.abs(fold) * 25));
     // key and ornaments are reported but not scored: singing in your own key is normal, and the ornament measure is rough
-    return Object.assign(base, {span:M.span, rs:M.rs, as:M.as, score:M.pitch, rhythm:M.rhythm, quarters:M.quarters, tempo:M.tempo, off:M.off, cover:M.cover, orn, ornRatio, key, fold, overall:M.overall, drift:M.rDev});
+    return Object.assign(base, {notes:M.notes, lineDur:M.lineDur, span:M.span, rs:M.rs, as:M.as, score:M.pitch, rhythm:M.rhythm, quarters:M.quarters, tempo:M.tempo, off:M.off, cover:M.cover, orn, ornRatio, key, fold, overall:M.overall, drift:M.rDev});
   }
   function detailFeedback(r) {
     const out = feedback(r).filter(t => !/starting note/.test(t));
@@ -951,6 +1028,7 @@ var ZEMA = (function(){
     if (!r || r.err) return "";
     const part = ["start", "second quarter", "third quarter", "end"], st = x => Math.abs(x).toFixed(1) + " semitone" + (Math.abs(x).toFixed(1) === "1.0" ? "" : "s");
     if (r.cover != null && r.cover < 0.6) return "Tip: you sang only part of the line. Keep going to the end of the words.";
+    const NI = noteIssues(r, r.scale); if (NI.length && NI[0].w >= 0.5) return ((r.overall || 0) >= 85 ? "Very good. To polish: " : "Tip: ") + NI[0].t;
     if (r.span != null && r.span < 0.8) return `Tip: the melody moves over about ${r.rs.toFixed(0)} semitones here, but you stayed within ${r.as.toFixed(1)}. Follow where it rises and falls.`;
     const c = [], q = r.quarters || [];
     q.forEach((v, i) => { if (Math.abs(v) >= 0.6) c.push([Math.abs(v), `Tip: the ${part[i]} of the line was ${st(v)} ${v > 0 ? "high" : "low"}. Listen to that part again.`]); });
@@ -972,8 +1050,11 @@ var ZEMA = (function(){
     const other = detailFeedback(r).filter(t => !/^Part \d|follows the reference closely/.test(t)).map(fix);
     const li = (txt, btn) => `<li style="margin:6px 0">${esc(txt)}${btn || ""}</li>`;
     const btn = i => o.part ? ` <button class="btn ghost" ${o.part(i)} style="min-height:34px;padding:0 10px;font-size:14px;margin-left:4px">▶ Hear part ${i + 1}</button>` : "";
-    let notes = parts.slice(0, 3).map(x => li(`Part ${x.i + 1} of ${4}: about ${st(x.q)} too ${x.q > 0 ? "high" : "low"} compared with ${who}'s melody shape.`, btn(x.i))).join("");
-    if (!parts.length) notes += li(`The shape of your melody followed ${who} in all four parts of the line.`);
+    const NI = noteIssues(r, o.scale), NS = noteSummary(r), segB = n => o.seg ? ` <button class="btn ghost" ${o.seg(n.t0, n.t1)} style="min-height:34px;padding:0 10px;font-size:14px;margin-left:4px">▶ Hear note ${n.k + 1}</button>` : "";
+    let notes = NS ? li(`${NS.ok} of ${NS.of} notes within a quarter tone (50 cents) of ${who}'s.`) : "";
+    notes += NI.slice(0, 4).map(x => li(x.t.replace(/the recording/g, who), segB(x.n))).join("");
+    if (!NI.length) notes += parts.slice(0, 3).map(x => li(`Part ${x.i + 1} of ${4}: about ${st(x.q)} too ${x.q > 0 ? "high" : "low"} compared with ${who}'s melody shape.`, btn(x.i))).join("");
+    if (!parts.length && !NI.length) notes += li(`The shape of your melody followed ${who} in all four parts of the line.`);
     notes += other.slice(0, 3).map(t => li(t)).join("");
     let trend = "";
     if (o.prev != null && !r.err) { const d = r.overall - o.prev; trend = `<p style="margin:8px 0;font-weight:700;color:${d >= 4 ? "var(--green)" : "var(--ink)"}">${d >= 4 ? "▲ Closer than your best attempt on this line." : d > -4 ? "≈ About the same as your best attempt." : "Not as close as your best attempt. Listen again, then try."}</p>`; }
@@ -1640,6 +1721,6 @@ var ZEMA = (function(){
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
     _test: {yin, midi, compare, melodyMatch, chantStart, synthContour, EX, BASE},
-    _api: {tone:(m, d) => playNotes([{st:0, d:d || 0.7}], m), tip, chantStart, cleanLine:c => { if (!c || !c.length) return []; const t0 = c[0][0]; return clean(grid(c.map(q => [q[0] - t0, q[1]]))).map((m, i) => [t0 + i * 0.05, m]); }, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
+    _api: {notesOf, noteCompare, scaleOf, onScale, noteIssues, noteSummary, tone:(m, d) => playNotes([{st:0, d:d || 0.7}], m), tip, chantStart, cleanLine:c => { if (!c || !c.length) return []; const t0 = c[0][0]; return clean(grid(c.map(q => [q[0] - t0, q[1]]))).map((m, i) => [t0 + i * 0.05, m]); }, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

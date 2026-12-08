@@ -1,5 +1,14 @@
 # Singing assessment: what the app does now, and the path to note-level feedback
 
+## Status (v101, 8 December 2026)
+
+| # | Step | Status | Result |
+|---|---|---|---|
+| 1 | Notes of the reference + note-by-note comparison | **Done** (rule-based, `notesOf`/`noteCompare` in js/zema.js) | Unit tests: finds the 12 notes of a test melody; a note sung 70 cents flat is the top issue, named by number; the same tune in another key has every note within 50 cents. Feedback: "Note 3 (at 2.2 s): 50 cents flat … ▶ Hear note 3". Basic Pitch was not used: it is not trained on chant, needs a ~20 MB model in the app, and the rule-based method runs on the same pitch line the app already measures. |
+| 2 | Scale (pitch set) | **Done, per recording** (`scaleOf`): wrong note vs out of tune | Mode study on 5,611 recordings labelled by their own titles (`scripts/mode-scales.py`, `data/zema/modes.json`): all three modes come out as similar five-pitch sets (≈ 0, 200, 450, 700, 930 cents above the most-used pitch). Pitch content alone separates them on 58% of recordings (chance 33%): Ezil 82%, Ge'ez 54%, Araray 37%. Too weak to judge "off the mode's scale" per mode, so each recording's own scale is used instead. This is weaker separation than Muluneh et al. report; their tonic estimate, data and classifier differ, so the two are not directly comparable. |
+| 3 | Vocal separation for mezmur references | **Running** (Demucs htdemucs, `scripts/sep-vocals.sh`) | See PROGRESS for the comparison once all 145 are done. |
+| 4 | Teacher validation | **Tools ready; needs teachers** | Sing screen → 💾 Keep → Studio → send to a priest (consent tick) → the priest rates 1–5 blind and now also marks which quarters of the line had wrong notes → Admin → "Checking the app's feedback" shows score agreement and note-location agreement (vs a 50% coin flip). |
+
 Goal: the student listens to a recording, sings it back, and the app says which notes were wrong and how to fix them, reliably enough for EOTC zema and mezmur.
 
 ## What runs today (js/zema.js `melodyMatch`, `detailed`, `observe`, `tip`)

@@ -33,6 +33,7 @@ SOURCES = [
 items, seen = [], set()
 def add(it):
     key = it["a"] or (it["t"] + "|" + (it["l"][0] if it["l"] else ""))
+    if not (it["a"] or it["y"]): return  # only mezmurs that play inside the app (owner's rule, v101)
     if key in seen or not any(ETH.search(l) for l in it["l"]) or re.search(r"ወረብ", it["t"]): return
     seen.add(key); items.append(it)
 
@@ -72,7 +73,7 @@ for p in sorted(pages, key=lambda p: p["id"]):
         y = re.search(r"youtube\.com/embed/([\w-]{11})", sec)
         rest = re.sub(r"<figure.*?</figure>", "", sec.split("</p>", 1)[-1], flags=re.S)
         lines = clean(sum((text(x).split("\n") + [""] for x in re.findall(r"<p[^>]*>(.*?)</p>", rest, re.S)), []))
-        add({"t": t, "s": 1, "g": kind + " · " + date, "a": (a.group(1).replace("http://", "https://") if a else ""),
+        add({"t": t, "s": 1, "g": "St Mary EOTC Sunday school (" + kind.lower() + ")", "a": (a.group(1).replace("http://", "https://") if a else ""),
              "y": y.group(1) if y else "", "u": p["link"], "l": lines})
 
 # 3. stmaryutah-eotc.org PDFs: songs are split where a centred title line is followed by a line that starts the same way
@@ -93,6 +94,18 @@ for f in sorted(glob.glob(os.path.join(SRC, "utpdf", "*.txt"))):
     for sg in songs:
         add({"t": sg["t"], "s": 2, "g": PDFS[base], "a": "", "y": "", "u": SOURCES[2]["url"], "l": clean(sg["l"])})
 
+# Feast groups in church-year order, with the English name and date (Ethiopian calendar). Movable feasts follow Easter.
+FEASTS = [("መስቀል", "Meskel · Finding of the Cross (Meskerem 17)"), ("ብዙኃን ማርያም", "Buzuhan Mariam (Meskerem 21)"),
+          ("ዘመነ ጽጌ", "Zemene Tsige · Season of Flowers (Meskerem 26 – Hidar 6)"), ("አብርሃ ወአጽብሐ", "Abreha we Atsbeha (Tikimt 4)"),
+          ("ቅዱስ ሚካኤል", "St Michael (Hidar 12)"), ("ዘመነ ጥምቀት", "Timket · Epiphany season (from Tir 11)"),
+          ("ቃና ዘገሊላ", "Qana ze Gelila · Wedding at Cana (Tir 12)"), ("ወርኃ ጾም", "Abiy Tsom · Great Lent"),
+          ("ሆሣዕና", "Hosanna · Palm Sunday"), ("ሰሙነ ሕማማት", "Semune Himamat · Holy Week")]
+def feast(g):
+    for k, (am, en) in enumerate(FEASTS):
+        if g.startswith(am): return k, am + " · " + en.split(" · ", 1)[-1] if " · " in en else am + " · " + en
+    return 99, g
+for i in items: i["o"], i["g"] = feast(i["g"])
+items.sort(key=lambda i: i["o"])  # stable: keeps each site's own order inside a feast
 out = {"note": "Words as published by each Sunday school, with a link back. Audio and video play from the source.",
        "sources": SOURCES, "items": [[i["t"], i["s"], i["g"], i["a"], i["y"], i["u"], i["l"]] for i in items]}
 dst = os.path.join(ROOT, "data/mezmur-web.json")

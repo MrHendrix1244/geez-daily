@@ -34,6 +34,7 @@ for r in rows(0):
     inc = incipit(r)
     if not inc: continue
     a = re.search(r"uploads/(\d+)\.mp3", r.get("audio") or "")
+    if not a: continue  # only mezmurs the site has audio for: everything in the Mezmur tab plays in the app (v101)
     items.append([int(mid), first.get(mid, -1), inc, int(a.group(1)) if a else 0])
 items.sort(key=lambda x: (x[1] if x[1] >= 0 else 99, x[2]))
 out = {"src": "https://www.awdemehret.org/apps/mezmur/", "note": "Index only (opening words). Words and audio stay on awdemehret.org.",

@@ -18,6 +18,8 @@ These rebuild the data files the app ships. None of them copy audio into the rep
 | `build-ss-mezmur.py <dir>` | `data/mezmur-ss.json`: index (opening words, category, audio id) of the awdemehret.org Sunday-school mezmur book. Words are not copied; the app loads them from the site. Wereb left out. |
 | `build-web-mezmur.py <dir>` | `data/mezmur-web.json`: mezmurs with their words from eotc-gssu.org (posts API), stmaryeotc.org (pages API) and two stmaryutah-eotc.org PDFs (`pdftotext -layout`). Words stored with a link back; audio and video stream from the sites. Skips wereb, items without words, and PDFs in the old Power Ge'ez font encoding. |
 | `build-webmez.py <zmelody out>` | Sing-back scoring for those mezmurs: `data/zema/webmez.json`, `webmez-<n>.json` (melody lines from `zmelody.js` on each mp3), `webmez-words.json`, and each item's place in `data/mezmur-web.json`. Run after `build-web-mezmur.py`. Not in `index.json` (reached from the Mezmur tab only). |
+| `sep-vocals.sh <catalog> <work dir> <python>` | Separates the voices from the accompaniment (Demucs, free, CPU, ~1 min per song) so `zmelody.js` can take mezmur melody lines from the voices only. Offline; nothing is published but the derived lines. |
+| `mode-scales.py` | Pitch sets of the Ge'ez, Ezil and Araray modes from recordings labelled by their own titles, and a check of how well pitch content alone separates them → `data/zema/modes.json`. |
 
 ## Zema data rules
 
