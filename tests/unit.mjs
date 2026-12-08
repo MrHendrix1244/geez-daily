@@ -87,7 +87,7 @@ t("mezmur data: lines fit the recordings and are singable lengths", () => { cons
 t("web mezmurs: every item has a title, Ge'ez words, a source link, https media and no wereb", () => { const D = JSON.parse(fs.readFileSync("data/mezmur-web.json", "utf8"));
   assert.ok(D.items.length >= 100, "only " + D.items.length);
   for (const [t, s, g, a, y, u, l] of D.items) { assert.ok(t && D.sources[s], t); assert.ok(l.some(x => /[\u1200-\u137F]/.test(x)), t + ": no words"); assert.ok(/^https:\/\//.test(u), t + ": link");
-    assert.ok(!a || /^https:\/\/.+\.mp3$/.test(a), t + ": audio"); assert.ok(!y || /^[\w-]{11}$/.test(y), t + ": video"); assert.ok(!/ወረብ/.test(t + g), t + ": wereb"); } });
+    assert.ok(!a || /^https:\/\/.+\.mp3$/.test(a), t + ": audio"); assert.ok(!y || /^[\w-]{11}$/.test(y), t + ": video"); assert.ok(!/ወረብ/.test(t + g), t + ": wereb"); assert.ok(a || y, t + ": does not play in the app"); } });
 t("web mezmurs: every recording has a melody line to score against, and words to sing", () => { const D = JSON.parse(fs.readFileSync("data/mezmur-web.json", "utf8")), M = JSON.parse(fs.readFileSync("data/zema/webmez.json", "utf8")), W = JSON.parse(fs.readFileSync("data/zema/webmez-words.json", "utf8"));
   for (const x of D.items) { if (!x[3]) continue; assert.ok(x[7], x[0] + ": no melody"); const it = M.groups[x[7][0]][1][x[7][1]]; assert.equal(it[0], x[0]);
     const ch = JSON.parse(fs.readFileSync(`data/zema/webmez-${it[5][0]}.json`, "utf8")); assert.ok(ch[it[5][1]] && ch[it[5][1]].length > 100, x[0] + ": contour"); assert.ok(it[4].length >= 2 && W[it[1]] && W[it[1]][1].some(Boolean), x[0]); } });

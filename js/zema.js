@@ -146,7 +146,7 @@ var ZEMA = (function(){
     return `<p class="note" style="margin:8px 0 2px">${L.length} mezmur${L.length === 1 ? "" : "s"}</p>` + L.slice(0, zWn).map(x => {
       const open = zWopen === x.k, src = zW.sources[x[1]];
       const media = x[3] ? dockBtn(`data-zwplay="${x.k}"`, "w" + x.k) + (x.m ? `<button class="btn ghost" data-zwsing="${x.k}" style="width:100%;min-height:48px;margin-bottom:8px">🎤 Sing it back: score out of 100</button>` : "")
-        : x[4] ? `<div style="position:relative;padding-top:56.25%;margin-bottom:8px;border-radius:12px;overflow:hidden"><iframe src="https://www.youtube-nocookie.com/embed/${esc(x[4])}?playsinline=1&rel=0" title="${esc(x[0])} (YouTube)" allow="encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>`
+        : x[4] ? `<div style="position:relative;padding-top:56.25%;margin-bottom:8px;border-radius:12px;overflow:hidden"><iframe src="https://www.youtube-nocookie.com/embed/${esc(x[4])}?playsinline=1&rel=0" title="${esc(x[0])} (YouTube)" allow="encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div><p class="note" style="margin:0 0 8px">Plays from YouTube. No sing-back score for this one: YouTube's sound can't be analysed in the app.</p>`
         : `<p class="note" style="margin:0 0 8px">No recording on the site. <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[0] + " መዝሙር")}" target="_blank" rel="noopener">Look for one on YouTube ↗</a></p>`;
       return `<div style="border-top:1px solid var(--line)"><button data-zw="${x.k}" aria-expanded="${open}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${x[3] ? "🔊" : x[4] ? "▶" : "📖"}</span><span style="flex:1;min-width:0"><b class="gz">${esc(x[0])}</b><br><span class="note">${esc(x[2])} · ${esc(src.short)}</span></span><span aria-hidden="true">${open ? "▾" : "›"}</span></button>
         ${open ? `<div style="padding:0 0 12px">${media}<div style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);max-height:65vh;overflow:auto">${wWords(x)}</div>
@@ -154,7 +154,7 @@ var ZEMA = (function(){
     }).join("") + (L.length > zWn ? `<button class="btn ghost" data-zwmore style="width:100%;margin-top:8px;min-height:44px">Show more (${L.length - zWn} left)</button>` : "");
   }
   // the next fixed feast (Ethiopian calendar) that has mezmurs here; movable feasts (Lent, Hosanna, Holy Week) are left out
-  const WFEAST = [["መስቀል", 1, 17], ["ብዙኃን ማርያም", 1, 21], ["ዘመነ ጽጌ", 1, 26, 3, 6], ["አብርሃ ወአጽብሐ", 2, 4], ["ቅዱስ ሚካኤል", 3, 12], ["ዘመነ ጥምቀት", 5, 11, 5, 30], ["ቃና ዘገሊላ", 5, 12]];
+  const WFEAST = [["መስቀል", 1, 17], ["ብዙኃን ማርያም", 1, 21], ["ዘመነ ጽጌ", 1, 26, 3, 6], ["አብርሃ ወአጽብሐ", 2, 4], ["ቅዱስ ሚካኤል", 3, 12], ["ልደት", 4, 29], ["ዘመነ ጥምቀት", 5, 11, 5, 30], ["ቃና ዘገሊላ", 5, 12]];
   function wNextFeast(groups) {
     let e = null; try { e = window.ZKNOWN && ZKNOWN._eth(); } catch(err) {} if (!e) return "";
     const today = (e.month - 1) * 30 + e.day; let best = null;
