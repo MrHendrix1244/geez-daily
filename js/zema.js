@@ -63,15 +63,6 @@ var ZEMA = (function(){
           <p class="note" style="margin:6px 0 0">Words${x[3] ? " and audio" : ""} from the Sunday-school mezmur book on awdemehret.org, loaded from their site each time. <a href="${SSB}viewMezmur.php?mid=${x[0]}" target="_blank" rel="noopener">Open there ↗</a></p></div>` : ""}</div>`;
     }).join("") + (L.length > zSSn ? `<button class="btn ghost" data-zssmore style="width:100%;margin-top:8px;min-height:44px">Show more (${(L.length - zSSn).toLocaleString()} left)</button>` : "");
   }
-  function ssCard() {
-    if (!zSS && !zSSLoad) { zSSLoad = true; fetch("data/mezmur-ss.json").then(r => r.json()).then(d => { zSS = d; draw(); }).catch(() => { zSSLoad = false; }); }
-    const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)";
-    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">More Sunday-school mezmurs${zSS ? ` (${zSS.items.length.toLocaleString()})` : ""}</h2>
-      <p class="note" style="margin:0 0 8px">From the Sunday-school mezmur book of awdemehret.org: the ones with a recording, by season and saint. Tap one to listen and read its words.</p>
-      ${zSS ? `<div style="display:grid;gap:8px"><input id="zSSq" type="search" value="${esc(zSSq)}" placeholder="First words, e.g. ሰላም ለኪ" aria-label="Search Sunday-school mezmurs" class="gz" style="${sel}">
-        <select id="zSSc" aria-label="Season or saint" style="${sel}"><option value="-1">All seasons and saints</option>${zSS.cats.map((c, k) => [c, k, zSS.items.filter(x => x[1] === k).length]).filter(x => x[2]).map(([c, k, n]) => `<option value="${k}" ${k === zSSc ? "selected" : ""}>${esc(c)} (${n})</option>`).join("")}</select></div>
-        <div id="zSSres">${ssRows()}</div>` : `<p class="note">${zSSLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}</div>`;
-  }
   const zSSW = {};  // mid → {title, lines} or {err}, for this session only (not saved)
   function ssWordsHtml(mid) {
     const w = zSSW[mid];
@@ -145,7 +136,7 @@ var ZEMA = (function(){
     if (!L.length) return `<p class="note" style="margin:8px 0 0">Nothing found${zWq ? ` for “${esc(zWq)}”` : ""}. Try a word from the mezmur.</p>`;
     return `<p class="note" style="margin:8px 0 2px">${L.length} mezmur${L.length === 1 ? "" : "s"}</p>` + L.slice(0, zWn).map(x => {
       const open = zWopen === x.k, src = zW.sources[x[1]];
-      const media = x[3] ? dockBtn(`data-zwplay="${x.k}"`, "w" + x.k) + (x.m ? `<button class="btn ghost" data-zwsing="${x.k}" style="width:100%;min-height:48px;margin-bottom:8px">🎤 Sing it back: score out of 100</button>` : "")
+      const media = x[3] ? dockBtn(`data-zwplay="${x.k}"`, "w" + x.k) + (x.m ? `<button class="btn" data-zwsing="${x.k}" style="width:100%;min-height:52px;margin-bottom:8px">🎤 Hear a line, sing it back: score out of 100</button>` : "")
         : x[4] ? `<div style="position:relative;padding-top:56.25%;margin-bottom:8px;border-radius:12px;overflow:hidden"><iframe src="https://www.youtube-nocookie.com/embed/${esc(x[4])}?playsinline=1&rel=0" title="${esc(x[0])} (YouTube)" allow="encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div><p class="note" style="margin:0 0 8px">Plays from YouTube. No sing-back score for this one: YouTube's sound can't be analysed in the app.</p>`
         : `<p class="note" style="margin:0 0 8px">No recording on the site. <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[0] + " መዝሙር")}" target="_blank" rel="noopener">Look for one on YouTube ↗</a></p>`;
       return `<div style="border-top:1px solid var(--line)"><button data-zw="${x.k}" aria-expanded="${open}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${x[3] ? "🔊" : x[4] ? "▶" : "📖"}</span><span style="flex:1;min-width:0"><b class="gz">${esc(x[0])}</b><br><span class="note">${esc(x[2])} · ${esc(src.short)}</span></span><span aria-hidden="true">${open ? "▾" : "›"}</span></button>
@@ -154,7 +145,7 @@ var ZEMA = (function(){
     }).join("") + (L.length > zWn ? `<button class="btn ghost" data-zwmore style="width:100%;margin-top:8px;min-height:44px">Show more (${L.length - zWn} left)</button>` : "");
   }
   // the next fixed feast (Ethiopian calendar) that has mezmurs here; movable feasts (Lent, Hosanna, Holy Week) are left out
-  const WFEAST = [["መስቀል", 1, 17], ["ብዙኃን ማርያም", 1, 21], ["ዘመነ ጽጌ", 1, 26, 3, 6], ["አብርሃ ወአጽብሐ", 2, 4], ["ቅዱስ ሚካኤል", 3, 12], ["ልደት", 4, 29], ["ዘመነ ጥምቀት", 5, 11, 5, 30], ["ቃና ዘገሊላ", 5, 12]];
+  const WFEAST = [["ዐውደ ዓመት", 1, 1], ["መስቀል", 1, 17], ["ብዙኃን ማርያም", 1, 21], ["ዘመነ ጽጌ", 1, 26, 3, 6], ["አብርሃ ወአጽብሐ", 2, 4], ["ቅዱስ ሚካኤል", 3, 12], ["ልደት", 4, 29], ["ዘመነ ጥምቀት", 5, 11, 5, 30], ["ቃና ዘገሊላ", 5, 12]];
   function wNextFeast(groups) {
     let e = null; try { e = window.ZKNOWN && ZKNOWN._eth(); } catch(err) {} if (!e) return "";
     const today = (e.month - 1) * 30 + e.day; let best = null;
@@ -167,8 +158,8 @@ var ZEMA = (function(){
     wLoad(draw);
     const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)";
     const groups = zW ? [...new Set(zW.items.map(x => x[2]))] : [];
-    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Listen and read the words${zW ? ` (${zW.items.length})` : ""}</h2>
-      <p class="note" style="margin:0 0 8px">Mezmurs from Sunday-school websites, grouped by feast in church-year order. Tap one: the recording plays here, the words stay on screen, and 🎤 lets you sing it back for a score.</p>
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Sing it back${zW ? ` (${zW.items.length} mezmurs)` : ""}</h2>
+      <p class="note" style="margin:0 0 8px">Every mezmur here works the same way: read the words, hear one line, it stops, you sing it back and get a score out of 100. Grouped by feast in church-year order.</p>
       ${zW && !zWg && !zWq ? (() => { const g = wNextFeast(groups); return g ? `<button class="btn ghost" data-zwfeast="${esc(g)}" style="width:100%;min-height:44px;margin-bottom:8px;text-align:left">📅 Coming up: <span class="gz">${esc(g)}</span></button>` : ""; })() : ""}
       ${zW ? `<div style="display:grid;gap:8px"><input id="zWq" type="search" value="${esc(zWq)}" placeholder="Any word, e.g. መስቀል" aria-label="Search mezmurs with words" class="gz" style="${sel}">
         <select id="zWg" aria-label="Season or feast" style="${sel}"><option value="">All seasons and feasts</option>${groups.map(g => `<option value="${esc(g)}" ${g === zWg ? "selected" : ""}>${esc(g)} (${zW.items.filter(x => x[2] === g).length})</option>`).join("")}</select></div>
@@ -222,10 +213,9 @@ var ZEMA = (function(){
   function zSearchDraw() {
     const box = document.getElementById("zSearchRes"); if (!box) return;
     if (!zQ.trim()) { box.innerHTML = ""; return; }
-    if (zMode === "mezmur" && !zSS && !zSSLoad) { zSSLoad = true; fetch("data/mezmur-ss.json").then(r => r.json()).then(d => { zSS = d; zSearchDraw(); }).catch(() => { zSSLoad = false; }); }
     if (!zIdx && zMode !== "mezmur") { box.innerHTML = `<p class="note" style="margin:8px 0 0">Loading the list…</p>`; zLoadIdx().then(zSearchDraw, () => { box.innerHTML = `<p class="note" style="margin:8px 0 0;color:var(--red)">Couldn't load the list. Check your connection.</p>`; }); return; }
     if (zMode === "mezmur") wLoad(zSearchDraw);
-    const r = zFind(zQ), L = r.list || [], W = r.web || [], Y = r.yt || [], SSr = r.ss || [], n = L.length + W.length + Y.length + SSr.length;
+    const r = zFind(zQ), L = r.list || [], W = r.web || [], Y = zMode === "mezmur" ? [] : r.yt || [], SSr = zMode === "mezmur" ? [] : r.ss || [], n = L.length + W.length + Y.length + SSr.length;
     const rowB = (attr, icon, t, sub) => `<button ${attr} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${icon}</span><span style="flex:1;min-width:0"><b class="gz">${esc(t)}</b><br><span class="note">${esc(sub)}</span></span><span aria-hidden="true">›</span></button>`;
     box.innerHTML = !n ? `<p class="note" style="margin:8px 0 0">Nothing found for “${esc(zQ)}”. Try fewer words, or the first words of the chant in Ge'ez.</p>`
       : `<p class="note" style="margin:8px 0 2px">${n > 60 ? "First 60 of " + n : n} found</p>` + L.slice(0, 60).map(x => rowB(`data-zs="${x.cat}:${x.g}:${x.i}"`, x.w ? "📖" : "🎤", x.t, x.cn + " · " + x.gn + (x.w ? " · " + x.w.slice(0, 40) : ""))).join("")
@@ -321,6 +311,42 @@ var ZEMA = (function(){
     return sr / (tau + sh);
   }
   const midi = hz => 69 + 12 * Math.log2(hz / 440);
+  // pYIN (Mauch & Dixon 2014, ICASSP): every YIN dip gets a probability from a Beta(2,18) prior over thresholds, then a
+  // Viterbi path over (pitch bin, voiced/unvoiced) picks the most likely melody instead of one guess per frame.
+  // On the Vocadito singing set (40 tracks, CC BY 4.0), tuned on tracks 1-20 and tested on 21-40, frames within 50 cents
+  // of the hand-checked pitch rose from 86.4% to 91.8% (81.5% to 89.9% with room noise 10 dB below the voice).
+  // Benchmark: scripts/pitch-bench.mjs. Used for finished recordings; the live meter keeps plain YIN (needs no lookahead).
+  const PY_W = (() => { const w = []; let s = 0; for (let i = 1; i <= 100; i++) { const x = i / 100 - 0.005, v = x * Math.pow(1 - x, 17); w.push(v); s += v; } return w.map(v => v / s); })();
+  function pyinCands(x, sr, gate) { // -> [[midi, probability]] for one frame
+    let rms = 0; for (let i = 0; i < x.length; i++) rms += x[i]*x[i]; rms = Math.sqrt(rms / x.length);
+    if (rms < gate) return [];
+    const W = Math.floor(x.length / 2), tMin = Math.floor(sr / 1000), tMax = Math.min(W - 1, Math.floor(sr / 65));
+    const d = new Float32Array(tMax + 2); let run = 0;
+    for (let t = 1; t <= tMax + 1; t++) { let s = 0; for (let i = 0; i < W; i++) { const v = x[i] - x[i+t]; s += v*v; } run += s; d[t] = run ? s * t / run : 1; }
+    const mins = []; for (let t = Math.max(2, tMin); t < tMax; t++) if (d[t] < d[t-1] && d[t] <= d[t+1]) mins.push(t);
+    const p = new Map();  // each threshold gives its weight to the first dip below it
+    for (let i = 0; i < 100; i++) { const th = (i + 1) / 100, t = mins.find(t => d[t] < th); if (t != null) p.set(t, (p.get(t) || 0) + PY_W[i]); }
+    const out = []; for (const [t, pr] of p) { const a = d[t-1], b = d[t], c = d[t+1], den = a + c - 2*b, sh = den ? (a - c) / (2*den) : 0, f = sr / (t + sh); if (f > 60 && f < 1100) out.push([midi(f), pr]); }
+    return out;
+  }
+  async function pyinPath(C) { // C: per-frame candidates -> per-frame MIDI or null
+    const LO = 35, ST = 0.2, NB = 255, J = 25, VW = 0.25, T = C.length, S = 2 * NB, lt = new Float64Array(J + 1);
+    { let s = 0; for (let k = 0; k <= J; k++) { lt[k] = J + 1 - k; s += (k ? 2 : 1) * lt[k]; } for (let k = 0; k <= J; k++) lt[k] = Math.log(lt[k] / s); }
+    const ls = Math.log(0.99), lw = Math.log(0.01), back = new Int16Array(T * S), obs = new Float64Array(S); let prev = new Float64Array(S), cur = new Float64Array(S);
+    for (let t = 0; t < T; t++) {
+      obs.fill(0); let sp = 0; for (const [m, p] of C[t]) { const b = Math.round((m - LO) / ST); if (b >= 0 && b < NB) { obs[b] += p; sp += p; } }
+      const uv = Math.max(0, 1 - sp) / NB; for (let b = 0; b < NB; b++) { obs[b] = Math.log(obs[b] * VW + 1e-9); obs[NB + b] = Math.log(uv + 1e-9); }
+      for (let v = 0; v < 2; v++) for (let b = 0; b < NB; b++) { let best = -Infinity, bi = 0;
+        for (let k = -J; k <= J; k++) { const q = b + k; if (q < 0 || q >= NB) continue; const tr = lt[k < 0 ? -k : k], a = prev[q] + tr + (v ? lw : ls), c = prev[NB + q] + tr + (v ? ls : lw);
+          if (a > best) { best = a; bi = q; } if (c > best) { best = c; bi = NB + q; } }
+        cur[v * NB + b] = best + obs[v * NB + b]; back[t * S + v * NB + b] = bi; }
+      [prev, cur] = [cur, prev]; if (t % 500 === 499) await new Promise(r => setTimeout(r));
+    }
+    let s = 0; for (let k = 1; k < S; k++) if (prev[k] > prev[s]) s = k;
+    const out = new Array(T);
+    for (let t = T - 1; t >= 0; t--) { if (s < NB) { const c = LO + s * ST; let m = c, dm = 1e9; for (const [mm] of C[t]) { const d = Math.abs(mm - c); if (d < dm) { dm = d; m = mm; } } out[t] = dm <= ST * 1.5 ? m : c; } else out[t] = null; s = back[t * S + s]; }
+    return out;
+  }
   const NOTE = ["C","C♯","D","E♭","E","F","F♯","G","A♭","A","B♭","B"];
   const nName = m => NOTE[((Math.round(m) % 12) + 12) % 12] + (Math.floor(Math.round(m) / 12) - 1);
   function down2(x) { const y = new Float32Array(x.length >> 1); for (let i = 0; i < y.length; i++) y[i] = (x[2*i] + x[2*i+1]) / 2; return y; }
@@ -331,8 +357,9 @@ var ZEMA = (function(){
     const ch = buf.getChannelData(0), sr = buf.sampleRate / 2, x = down2(ch), N = 1024, hop = Math.max(64, Math.round(sr * 0.02)), out = [];
     const lv = []; for (let s = 0; s + N < x.length; s += hop * 4) { let q = 0; for (let k = s; k < s + N; k++) q += x[k] * x[k]; lv.push(Math.sqrt(q / N)); }
     const gate = gateFor(lv);
-    for (let s = 0; s + N < x.length; s += hop) { const f = yin(x.subarray(s, s + N), sr, gate); out.push([s / sr, f > 60 && f < 1100 ? midi(f) : null]); if (out.length % 200 === 0) await new Promise(r => setTimeout(r)); }
-    return raw ? smooth(out) : trim(smooth(out));
+    const C = []; for (let s = 0; s + N < x.length; s += hop) { C.push(pyinCands(x.subarray(s, s + N), sr, gate)); out.push([s / sr, null]); if (out.length % 200 === 0) await new Promise(r => setTimeout(r)); }
+    const m = await pyinPath(C); out.forEach((p, i) => { p[1] = m[i]; });
+    return raw ? out : trim(out);
   }
   // a tenth of the recording's loud level (90th percentile frame), between 0.002 and the old fixed 0.008; YIN's own
   // periodicity test (d < 0.15) still rejects room noise that passes the gate
@@ -412,7 +439,8 @@ var ZEMA = (function(){
         const finish = async () => {
           const blob = chunks.length ? new Blob(chunks, {type:chunks[0].type || mime || "audio/mp4"}) : null;
           let contour = trim(smooth(out)), q = fr.length >= 10 ? quality(fr) : {issues:[]}, how = "live";
-          if (me.meter !== true && blob) { try { const b = await decodeAB(await blob.arrayBuffer()); contour = await contourFromBuffer(b); how = "file"; } catch(e) { how = "failed: " + (e && e.message || e); } }
+          // the score always comes from the file read with pYIN (more accurate than the live frames); live frames are the fallback
+          if (blob) { try { const b = await decodeAB(await blob.arrayBuffer()), c = await contourFromBuffer(b); if (c.some(p => p[1] != null) || me.meter !== true) { contour = c; how = "file"; } } catch(e) { how = me.meter === true ? "live (file unreadable)" : "failed: " + (e && e.message || e); } }
           lastQ = q; if (me.meter === true) { try { qualityToast(q); } catch(e) {} }
           lastMic = {ok:true, at:Date.now(), secs:Math.round(t * 10) / 10, meter:me.meter, pitch:how, voiced:contour.filter(p => p[1] != null).length, frames:contour.length, type:blob ? blob.type : "none", bytes:blob ? blob.size : 0, rate:A ? A.sampleRate : 0, ctx:A ? A.state : "none", q};
           resolve({contour, blob, quality:q, meter:me.meter});
@@ -1349,7 +1377,7 @@ var ZEMA = (function(){
       ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
     const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? (k === "mezmur" ? "var(--gold-ink)" : "var(--red)") : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
     const h1 = document.querySelector("#zemaHead"); if (h1) h1.innerHTML = zMode === "mezmur" ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>';
-    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + webCard() + ytCard(row) + ssCard(); }
+    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + webCard(); }  // only mezmurs that can be sung back and scored (v103)
     setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + todayCard(row) + savedCard(row) + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   // Ge'ez mezmurs with words, sound and a score (Mahlete Tsige texts matched to ethiopianorthodox.org recordings)
@@ -1360,20 +1388,6 @@ var ZEMA = (function(){
       <p class="note" style="margin:0 0 6px">Ge'ez mezmurs of the Tsige season${n ? ` (${n})` : ""}. Tap one: hear each line with its words on screen, say it back, get a score out of 100 and see where you went off.</p>
       ${zGez ? zGez.slice(0, 6).map((v, k) => row(`data-zgez="${k}"`, "🎤", v.title, v.group + (v.style ? " · " + v.style : ""))).join("") + (n > 6 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More (${n - 6})</summary>${zGez.slice(6).map((v, k) => row(`data-zgez="${k + 6}"`, "🎤", v.title, v.group + (v.style ? " · " + v.style : ""))).join("")}</details>` : "") : `<p class="note">${zGezLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}
       <p class="note" style="margin:10px 0 0">Recordings: ethiopianorthodox.org (Aquaquam, Tsige season). Words: Mahlete Tsige on awdemehret.org, found automatically from each title's opening words, so the line timing is approximate. Check with your priest.</p></div>`;
-  }
-  function ytCard(row) {
-    if (!zYt && !zYtLoad) { zYtLoad = true; fetch("data/mezmur-yt.json").then(r => r.json()).then(d => { zYt = d.videos || []; draw(); }).catch(() => { zYtLoad = false; }); }
-    const F = [["words", "Words on screen"], ["am", "Amharic"], ["en", "English"], ["all", "All"]];
-    const L = (zYt || []).map((v, k) => [k, v]).filter(([, v]) => zYtF === "all" || (zYtF === "words" ? v.lyr : v.lang === zYtF))
-      .sort((a, b) => (b[1].lyr ? 1 : 0) - (a[1].lyr ? 1 : 0));
-    const sub = v => (v.lyr ? "📝 words on screen · " : v.lang === "en" ? "sung in English · " : "") + v.channel;
-    const cnt = f => (zYt || []).filter(v => f === "all" || (f === "words" ? v.lyr : v.lang === f)).length;
-    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Mezmur with the words</h2>
-      <p class="note" style="margin:0 0 6px">EOTC mezmurs from YouTube in Amharic and English. In the 📝 ones the words are shown in the video while it sings, so you read and hear together. Tap one to listen, loop a part, slow it down, and record yourself singing along.</p>
-      <div style="display:flex;gap:8px;overflow-x:auto;margin:6px 0 8px">${F.map(([f, n]) => `<button class="chip" data-zytf="${f}" aria-pressed="${zYtF === f}" style="flex:none;padding:7px 12px;border-radius:99px;border:1px solid ${zYtF === f ? "var(--red)" : "var(--line)"};background:${zYtF === f ? "var(--red)" : "var(--card)"};color:${zYtF === f ? "#fff" : "var(--ink)"};font-weight:700;cursor:pointer">${n}${zYt ? ` <span style="opacity:.75;font-weight:500">${cnt(f)}</span>` : ""}</button>`).join("")}</div>
-      ${zYt ? L.slice(0, 8).map(([k, v]) => row(`data-zyt="${k}"`, "▶", v.title, sub(v))).join("") + (L.length > 8 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More (${L.length - 8})</summary>${L.slice(8).map(([k, v]) => row(`data-zyt="${k}"`, "▶", v.title, sub(v))).join("")}</details>` : "") : `<p class="note">${zYtLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}
-      <p class="note" style="margin:10px 0 0"><b>No score for these:</b> the app can't read YouTube's sound, so it can't compare you with it. For a score out of 100, practise zema in the Zema section.</p>
-      <p class="note" style="margin:6px 0 0">📝 means the title says lyrics (በግጥም, ከግጥም ጋር). Each one checked that YouTube lets it play in other apps. Uploaded by the channels shown; the words belong to their writers.</p></div>`;
   }
   // your last sessions' scores as small bars (oldest left), so progress is visible at a glance
   function spark(h) {
@@ -1720,7 +1734,7 @@ var ZEMA = (function(){
     terms: TERMS,
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
-    _test: {yin, midi, compare, melodyMatch, chantStart, synthContour, EX, BASE},
+    _test: {yin, pyinCands, pyinPath, midi, compare, melodyMatch, chantStart, synthContour, EX, BASE},
     _api: {notesOf, noteCompare, scaleOf, onScale, noteIssues, noteSummary, tone:(m, d) => playNotes([{st:0, d:d || 0.7}], m), tip, chantStart, cleanLine:c => { if (!c || !c.length) return []; const t0 = c[0][0]; return clean(grid(c.map(q => [q[0] - t0, q[1]]))).map((m, i) => [t0 + i * 0.05, m]); }, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

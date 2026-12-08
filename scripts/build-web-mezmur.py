@@ -4,10 +4,10 @@ Usage: python3 -I scripts/build-web-mezmur.py <src dir> [repo root]
   <src>/gs/posts*.json  eotc-gssu.org/a/wp-json/wp/v2/posts?per_page=100&page=N&_fields=id,link,title,content
   <src>/sm/pages*.json  www.stmaryeotc.org/wp-json/wp/v2/pages?per_page=100&_fields=id,link,title,content
   <src>/utpdf/*.txt     pdftotext -layout of the mezmur PDFs on www.stmaryutah-eotc.org/Mezmur
-  <src>/tg/*.html       t.me/s/yeorthodoxmezmur?before=N (public web preview, every page)
-  <src>/tg/oembed.json  {ytId: {title, author}} from www.youtube.com/oembed for each linked video (absent = not embeddable)
+  <src>/aw/index.json   data/mezmur-ss.json (build-ss-mezmur.py: id, category, opening words, audio number)
+  <src>/aw/<id>.html    www.awdemehret.org/apps/mezmur/viewMezmur.php?mid=<id> for each of those
 The words are copied as the sites publish them (no edits, no additions). Audio is NOT copied: the app streams it from
-the site's own mp3 link, or plays the site's YouTube embed. Every item keeps a link back to its page.
+the site's own mp3 link. Only mezmurs with audio are kept, so every one can be sung back and scored. Every item keeps a link back to its page.
 Left out: wereb, sections without words (St Mary's Nov 2020 pages are videos only), and PDFs whose text layer is not
 Unicode (Melbourne "Mezmur Tiraz"; St Mary's Mezmur-1.pdf and Tekle Sawiros book use the old Power Ge'ez font encoding).
 """
@@ -31,13 +31,12 @@ SOURCES = [
     {"name": "EOTC Patriarchate Sunday School Department", "short": "eotc-gssu.org", "url": "https://eotc-gssu.org/a/"},
     {"name": "St Mary EOTC (Debre Tsion) Sunday School", "short": "stmaryeotc.org", "url": "https://www.stmaryeotc.org/sunday-school/"},
     {"name": "St Mary EOTC Utah Sunday School", "short": "stmaryutah-eotc.org", "url": "https://www.stmaryutah-eotc.org/Mezmur"},
-    {"name": "ye-Orthodox Mezmur (Telegram channel); videos by the channels it links, e.g. Mahibere Kidusan Zema WeTibeb",
-     "short": "t.me/yeorthodoxmezmur", "url": "https://t.me/s/yeorthodoxmezmur"},
+    {"name": "Awde Mehret Sunday-school mezmur book", "short": "awdemehret.org", "url": "https://www.awdemehret.org/apps/mezmur/"},
 ]
 items, seen = [], set()
 def add(it):
     key = it["a"] or (it["t"] + "|" + (it["l"][0] if it["l"] else ""))
-    if not (it["a"] or it["y"]): return  # only mezmurs that play inside the app (owner's rule, v101)
+    if not it["a"]: return  # only mezmurs with audio: each one can be heard line by line and sung back for a score (v103)
     if key in seen or not any(ETH.search(l) for l in it["l"]) or re.search(r"ወረብ", it["t"]): return
     seen.add(key); items.append(it)
 
@@ -98,31 +97,24 @@ for f in sorted(glob.glob(os.path.join(SRC, "utpdf", "*.txt"))):
     for sg in songs:
         add({"t": sg["t"], "s": 2, "g": PDFS[base], "a": "", "y": "", "u": SOURCES[2]["url"], "l": clean(sg["l"])})
 
-# 4. Telegram channel: a post that has both the words and a YouTube link plays that video. Two link-only posts are paired with
-#    the channel's own words post that has the same title (79 -> 77, 82 -> 81). Videos that oEmbed refuses are left out.
-#    The feast group comes from the video's own title (the channel labels them), never guessed from the words.
-tgp, OE = {}, (json.load(open(os.path.join(SRC, "tg", "oembed.json"), encoding="utf-8")) if os.path.exists(os.path.join(SRC, "tg", "oembed.json")) else {})
-for f in sorted(glob.glob(os.path.join(SRC, "tg", "*.html"))):
-    for p in re.split(r'<div class="tgme_widget_message_wrap', open(f, encoding="utf-8").read())[1:]:
-        m = re.search(r'data-post="yeorthodoxmezmur/(\d+)"', p)
-        tx = re.search(r'<div class="tgme_widget_message_text[^>]*>(.*?)</div>', p, re.S)
-        if m: tgp[int(m.group(1))] = (text(tx.group(1)) if tx else "", re.findall(r"(?:youtu\.be/|youtube\.com/(?:watch\?v=|embed/))([\w-]{11})", p))
-TGPAIR = {79: 77, 82: 81}
-TGFEAST = [("የመስቀል", "መስቀል"), ("የልደት", "ልደት"), ("የጥምቀት", "ዘመነ ጥምቀት")]
-for k in sorted(tgp):
-    words, ids = tgp[TGPAIR.get(k, k)][0], tgp[k][1]
-    y = next((i for i in ids if i in OE), "")
-    if y and "ማስታወቂያ" in OE[y]["title"]: continue  # the channel's advert, not a mezmur
-    lines = clean([l for l in words.replace("\u200b", "").split("\n") if not re.search(r"https?://|youtu|@\w|እንኳን አደረሳችሁ", l)])
-    if not y or sum(1 for l in lines if ETH.search(l)) < 4: continue
-    t = re.sub(r"[#✞✝*♦_]+", " ", lines[0]).strip(); t = re.sub(r"\s+", " ", re.sub(r"/?\s*አዲስ .*መዝሙር\s*/?", "", t)).strip()
-    if lines[1:] and lines[1].replace(" ", "").startswith(t.replace(" ", "")[:6]): lines = lines[1:]
-    else: lines = lines[1:] if len(lines[0]) < 40 else lines
-    g = next((fg for kw, fg in TGFEAST if kw in OE[y]["title"]), "Telegram ye-Orthodox Mezmur · videos: " + OE[y]["author"].split(" - ")[0])
-    add({"t": t, "s": 3, "g": g, "a": "", "y": y, "u": "https://t.me/yeorthodoxmezmur/" + str(TGPAIR.get(k, k)), "l": clean(lines)})
+# 4. awdemehret.org: the mezmurs from its book that have audio; words from each mezmur's page (<p id="mezmurText">).
+AWFEAST = [("ዐውድ ዓመት", "ዐውደ ዓመት"), ("መስቅል", "መስቀል"), ("ጽጌ", "ዘመነ ጽጌ"), ("ሚካኤል", "ቅዱስ ሚካኤል"), ("ልደት", "ልደት"), ("ሆሣዕና", "ሆሣዕና")]
+awi = os.path.join(SRC, "aw", "index.json")
+if os.path.exists(awi):
+    AW = json.load(open(awi, encoding="utf-8"))
+    for mid, ci, inc, an in AW["items"]:
+        f = os.path.join(SRC, "aw", f"{mid}.html")
+        if not an or not os.path.exists(f): continue
+        h = open(f, encoding="utf-8").read()
+        m = re.search(r'<h1>(.*?)</h1>\s*<p id="mezmurText">(.*?)</p>', h, re.S)
+        if not m: continue
+        cat = AW["cats"][ci] if 0 <= ci < len(AW["cats"]) else ""
+        g = next((fg for kw, fg in AWFEAST if kw in cat), "awdemehret.org · " + cat if cat else "awdemehret.org")
+        add({"t": text(m.group(1)).strip(), "s": 3, "g": g, "a": f"https://awdemehret.org/apps/uploads/{an}.mp3", "y": "",
+             "u": f"https://www.awdemehret.org/apps/mezmur/viewMezmur.php?mid={mid}", "l": clean(text(m.group(2)).split("\n"))})
 
 # Feast groups in church-year order, with the English name and date (Ethiopian calendar). Movable feasts follow Easter.
-FEASTS = [("መስቀል", "Meskel · Finding of the Cross (Meskerem 17)"), ("ብዙኃን ማርያም", "Buzuhan Mariam (Meskerem 21)"),
+FEASTS = [("ዐውደ ዓመት", "Enkutatash · New Year and St John (Meskerem 1)"), ("መስቀል", "Meskel · Finding of the Cross (Meskerem 17)"), ("ብዙኃን ማርያም", "Buzuhan Mariam (Meskerem 21)"),
           ("ዘመነ ጽጌ", "Zemene Tsige · Season of Flowers (Meskerem 26 – Hidar 6)"), ("አብርሃ ወአጽብሐ", "Abreha we Atsbeha (Tikimt 4)"),
           ("ቅዱስ ሚካኤል", "St Michael (Hidar 12)"),
           ("ልደት", "Lidet · Christmas (Tahsas 29)"), ("ዘመነ ጥምቀት", "Timket · Epiphany season (from Tir 11)"),

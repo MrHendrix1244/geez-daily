@@ -7,6 +7,7 @@
 | 1 | Notes of the reference + note-by-note comparison | **Done** (rule-based, `notesOf`/`noteCompare` in js/zema.js) | Unit tests: finds the 12 notes of a test melody; a note sung 70 cents flat is the top issue, named by number; the same tune in another key has every note within 50 cents. Feedback: "Note 3 (at 2.2 s): 50 cents flat … ▶ Hear note 3". Basic Pitch was not used: it is not trained on chant, needs a ~20 MB model in the app, and the rule-based method runs on the same pitch line the app already measures. |
 | 2 | Scale (pitch set) | **Done, per recording** (`scaleOf`): wrong note vs out of tune | Mode study on 5,611 recordings labelled by their own titles (`scripts/mode-scales.py`, `data/zema/modes.json`): all three modes come out as similar five-pitch sets (≈ 0, 200, 450, 700, 930 cents above the most-used pitch). Pitch content alone separates them on 58% of recordings (chance 33%): Ezil 82%, Ge'ez 54%, Araray 37%. Too weak to judge "off the mode's scale" per mode, so each recording's own scale is used instead. This is weaker separation than Muluneh et al. report; their tonic estimate, data and classifier differ, so the two are not directly comparable. |
 | 3 | Vocal separation for mezmur references | **Running** (Demucs htdemucs, `scripts/sep-vocals.sh`) | See PROGRESS for the comparison once all 145 are done. |
+| 5 | Better pitch reading of the student | **Done** (v103, pYIN) | See the Student's pitch row below; end-to-end in the browser: a synthetic voice on the right melody scores 93–98, monotone 12–28, another line's melody 16–48 (higher when the lines share a tune). |
 | 4 | Teacher validation | **Tools ready; needs teachers** | Sing screen → 💾 Keep → Studio → send to a priest (consent tick) → the priest rates 1–5 blind and now also marks which quarters of the line had wrong notes → Admin → "Checking the app's feedback" shows score agreement and note-location agreement (vs a 50% coin flip). |
 
 Goal: the student listens to a recording, sings it back, and the app says which notes were wrong and how to fix them, reliably enough for EOTC zema and mezmur.
@@ -15,7 +16,7 @@ Goal: the student listens to a recording, sings it back, and the app says which 
 
 | Step | Method | Limit |
 |---|---|---|
-| Student's pitch | YIN-style tracker in the browser, 20 frames/s | One voice only; noisy rooms lower it |
+| Student's pitch | pYIN (probabilistic YIN + Viterbi path, Mauch & Dixon 2014) on the finished recording, 20 frames/s; plain YIN only for the live meter. Vocadito test (held-out tracks 21–40): frames within 50 cents 86.4% → 91.8% clean, 81.5% → 89.9% with room noise 10 dB below the voice (`scripts/pitch-bench.mjs`) | One voice only; voicing false alarms rose 11% → 15% (breaths and room sound read as voice) |
 | Recording's pitch | Pre-computed offline: YIN for solo chant (`zcontour.js`), predominant-melody tracking for choirs with drums or organ (`zmelody.js`, sub-harmonic summation) | Choirs: octave often unclear, folded to one octave |
 | Alignment | Dynamic time warping (DTW) after removing the key difference | Finds the best match, so a wrong but similar shape can still score |
 | Score /100 | Melody (pitch error along the path) weighted with rhythm (local durations after removing overall tempo); reduced if under 60% of the line was sung | **Not yet checked against teachers' marks** |

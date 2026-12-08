@@ -3,7 +3,7 @@
 Usage: python3 -I scripts/build-webmez.py <zmelody out.json> [repo root]
   1. python3 -I scripts/build-web-mezmur.py <src> .      -> data/mezmur-web.json
   2. node scripts/zmelody.js <catalog.json> <mel.json>    catalog: [{"url": <percent-encoded mp3 url>}] of items with audio
-  3. this script                                          -> data/zema/webmez.json, webmez-<n>.json, webmez-words.json,
+  3. this script (drops items without a melody line)     -> data/zema/webmez.json, webmez-<n>.json, webmez-words.json,
                                                              and each item's [group, index] in data/mezmur-web.json
 Same format as the other Known-zema categories (zbuild.py, mezbuild.py), so the Sing screen scores it the same way:
 the melody line comes from the recording (predominant melody, choirs folded to one octave), no audio is copied.
@@ -46,7 +46,8 @@ for i, ch in enumerate(chunks): json.dump(ch, open(os.path.join(D, f"webmez-{i}.
 meta = {"cat": "webmez", "name": "Sunday-school mezmurs", "desc": "Mezmurs with words from Sunday-school websites", "base": "", "groups": [[g, v] for g, v in groups.items()]}
 json.dump(meta, open(os.path.join(D, "webmez.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 json.dump(words, open(os.path.join(D, "webmez-words.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-web["items"] = items
+skipped = [x for x in items if len(x) < 8]
+web["items"] = [x for x in items if len(x) == 8]  # the Mezmur tab lists only mezmurs that can be sung back and scored
 json.dump(web, open(WP, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 n = sum(len(v) for v in groups.values())
-print("scored", n, "of", sum(1 for x in items if x[3]), "with audio;", len(chunks), "chunks;", "skipped:", sorted({(mel.get(urllib.parse.quote(x[3], safe=':/')) or {}).get("skip", "not run") for x in items if x[3] and len(x) < 8}))
+print("scored", n, "of", len(items), ";", len(chunks), "chunks; left out:", [(x[0], (mel.get(urllib.parse.quote(x[3], safe=':/')) or {}).get("skip", "not run")) for x in skipped])

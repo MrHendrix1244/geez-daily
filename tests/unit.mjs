@@ -43,6 +43,16 @@ t("placement questions come from the course", () => { const T = PC.PLACE._test; 
     t("quality: continuous singing is not called noisy", () => assert.equal(ids(Q(mk(100, () => ({rms:0.1, clip:false, voiced:true})))), ""));
     t("quality: too quiet", () => assert.equal(ids(Q(mk(100, () => ({rms:0.004, clip:false, voiced:true})))), "quiet"));
     t("quality: noisy room", () => assert.equal(ids(Q(mk(100, i => ({rms:i < 30 ? 0.03 : 0.06, clip:false, voiced:i >= 30})))), "noisy"));
+    // pYIN: a sung-like tone (harmonics, vibrato, breath noise) A3 then silence then E4: right notes, silence unvoiced
+    { const Zp = ZC.ZEMA._test, sr = 22050, seg = [[220, 1.2], [0, 0.5], [329.63, 1.2]], x = []; let ph = 0, sd = 7;
+      const rn = () => ((sd = (sd * 16807) % 2147483647) / 2147483647 - 0.5);
+      for (const [f, d] of seg) for (let i = 0; i < d * sr; i++) { const fi = f * (1 + 0.01 * Math.sin(2 * Math.PI * 5.5 * i / sr)); ph += 2 * Math.PI * fi / sr;
+        x.push(f ? 0.2 * (Math.sin(ph) + 0.5 * Math.sin(2 * ph) + 0.3 * Math.sin(3 * ph) + 0.15 * Math.sin(4 * ph)) + 0.004 * rn() : 0.001 * rn()); }
+      const X = Float32Array.from(x), N = 1024, hop = 441, C = [], ts = []; for (let s = 0; s + N < X.length; s += hop) { C.push(Zp.pyinCands(X.subarray(s, s + N), sr, 0.004)); ts.push((s + N / 2) / sr); }
+      const m = await Zp.pyinPath(C), at = (a, b) => m.filter((v, i) => ts[i] > a && ts[i] < b);
+      t("pyin: A3 tone read as MIDI 57 within 50 cents", () => { const v = at(0.1, 1.1); assert.ok(v.every(q => q != null && Math.abs(q - 57) < 0.5), JSON.stringify(v.slice(0, 5))); });
+      t("pyin: silence is unvoiced", () => assert.ok(at(1.3, 1.65).every(q => q == null)));
+      t("pyin: E4 tone read as MIDI 64 within 50 cents", () => { const v = at(1.85, 2.8); assert.ok(v.every(q => q != null && Math.abs(q - 64) < 0.5)); }); }
     // melody match: same melody in another key and tempo scores high; a different melody low
     const Zt = ZC.ZEMA._test, notes = [0, 2, 4, 2, 5, 4, 2, 0, -1, 0, 3, 2], mel = (ns, k, sp, tr) => { const c = []; let t = 0; ns.forEach((st, i) => { const d = (0.5 + (i % 3) * 0.25) * sp; for (let x = 0; x < d; x += 1 / 60) c.push([t + x, 55 + k + st + (tr ? tr(i, ns.length) : 0) + 0.15 * Math.sin(30 * (t + x))]); t += d; c.push([t, null]); t += 1 / 60; }); return c; };
     const ref = mel(notes, 0, 1), sc = att => Zt.melodyMatch(ref, att).overall;
@@ -87,8 +97,8 @@ t("mezmur data: lines fit the recordings and are singable lengths", () => { cons
 t("web mezmurs: every item has a title, Ge'ez words, a source link, https media and no wereb", () => { const D = JSON.parse(fs.readFileSync("data/mezmur-web.json", "utf8"));
   assert.ok(D.items.length >= 100, "only " + D.items.length);
   for (const [t, s, g, a, y, u, l] of D.items) { assert.ok(t && D.sources[s], t); assert.ok(l.some(x => /[\u1200-\u137F]/.test(x)), t + ": no words"); assert.ok(/^https:\/\//.test(u), t + ": link");
-    assert.ok(!a || /^https:\/\/.+\.mp3$/.test(a), t + ": audio"); assert.ok(!y || /^[\w-]{11}$/.test(y), t + ": video"); assert.ok(!/ወረብ/.test(t + g), t + ": wereb"); assert.ok(a || y, t + ": does not play in the app"); } });
+    assert.ok(!a || /^https:\/\/.+\.mp3$/.test(a), t + ": audio"); assert.ok(!y || /^[\w-]{11}$/.test(y), t + ": video"); assert.ok(!/ወረብ/.test(t + g), t + ": wereb"); assert.ok(a, t + ": no audio, so it cannot be sung back and scored"); } });
 t("web mezmurs: every recording has a melody line to score against, and words to sing", () => { const D = JSON.parse(fs.readFileSync("data/mezmur-web.json", "utf8")), M = JSON.parse(fs.readFileSync("data/zema/webmez.json", "utf8")), W = JSON.parse(fs.readFileSync("data/zema/webmez-words.json", "utf8"));
-  for (const x of D.items) { if (!x[3]) continue; assert.ok(x[7], x[0] + ": no melody"); const it = M.groups[x[7][0]][1][x[7][1]]; assert.equal(it[0], x[0]);
+  for (const x of D.items) { assert.ok(x[3] && x[7], x[0] + ": cannot be scored (no audio or melody)"); const it = M.groups[x[7][0]][1][x[7][1]]; assert.equal(it[0], x[0]);
     const ch = JSON.parse(fs.readFileSync(`data/zema/webmez-${it[5][0]}.json`, "utf8")); assert.ok(ch[it[5][1]] && ch[it[5][1]].length > 100, x[0] + ": contour"); assert.ok(it[4].length >= 2 && W[it[1]] && W[it[1]][1].some(Boolean), x[0]); } });
 console.log(n + " checks passed");
