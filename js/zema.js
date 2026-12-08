@@ -10,6 +10,39 @@ var ZEMA = (function(){
     t.disabled = false; if (zStartMsg && window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
   // Zema | Mezmur switch at the top of the tab, remembered on this phone
   // YouTube lyric videos for the Mezmur tab (data/mezmur-yt.json): played in YouTube's own player through the practice studio
+  // "Today in the church year": groups named for today's Ethiopian date (data/zema/calendar.json, built by scripts/zsearch.py)
+  let zCal = null, zCalLoad = false, zCatN = {};
+  const ZMON = ["Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazya","Ginbot","Sene","Hamle","Nehase","Pagume"];
+  function todayCard(row) {
+    if (!zCal && !zCalLoad) { zCalLoad = true; Promise.all([fetch("data/zema/calendar.json").then(r => r.json()), fetch("data/zema/index.json").then(r => r.json())])
+      .then(([c, ix]) => { zCal = c; ix.cats.forEach(x => zCatN[x.cat] = x.name.split(" (")[0]); draw(); }).catch(() => { zCalLoad = false; }); }
+    if (!zCal || !window.ZKNOWN) return "";
+    let e = ZKNOWN._eth(), m = e.month, d = e.day, skip = 0, L = zCal[m + "-" + d];
+    while (!L && skip < 30) { skip++; d++; if (d > (m === 13 ? 6 : 30)) { d = 1; m = m % 13 + 1; } L = zCal[m + "-" + d]; }
+    if (!L) return "";
+    const when = skip === 0 ? "Today, " + d + " " + ZMON[m - 1] : "Next: " + d + " " + ZMON[m - 1] + (skip === 1 ? " (tomorrow)" : ` (in ${skip} days)`);
+    const lab = x => x[2].split(" · ").slice(-1)[0].replace(/^=\s*/, "");
+    const rows = L.slice().sort((a, b) => b[3] - a[3]);
+    const r = x => row(`data-ztoday="${x[0]}:${x[1]}"`, "📅", lab(x), (zCatN[x[0]] || x[0]) + " · " + x[3] + " chant" + (x[3] === 1 ? "" : "s"));
+    return `<div class="card" style="border:2px solid var(--gold);margin-bottom:14px"><h2 style="margin:4px 0 2px">${when}</h2>
+      <p class="note" style="margin:0 0 6px">Chants the recordings set for this day of the church year, from ${new Set(L.map(x => x[0])).size} book${new Set(L.map(x => x[0])).size === 1 ? "" : "s"}. Tap one to listen and sing it.</p>
+      ${rows.slice(0, 5).map(r).join("")}${rows.length > 5 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More for this day (${rows.length - 5})</summary>${rows.slice(5).map(r).join("")}</details>` : ""}
+      <p class="note" style="margin:8px 0 0">Found from the names the teachers gave their recordings on ethiopianorthodox.org, so a day's list may be incomplete.</p></div>`;
+  }
+  function savedCard(row) {
+    const o = window.ZKNOWN ? ZKNOWN.saved() : {}, L = Object.entries(o).sort((a, b) => b[1].at - a[1].at);
+    if (!L.length) return "";
+    const r = ([u, v]) => row(`data-zsaved="${esc(v.c)}" data-u="${esc(u)}"`, "★", v.t, (zCatN[v.c] || v.c) + (v.g ? " · " + v.g : ""));
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 6px">Your saved chants (${L.length})</h2>${L.slice(0, 4).map(r).join("")}${L.length > 4 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">All saved (${L.length})</summary>${L.slice(4).map(r).join("")}</details>` : ""}</div>`;
+  }
+  document.addEventListener("click", async e => {
+    const t = e.target.closest && e.target.closest("[data-ztoday],[data-zsaved]"); if (!t || !window.ZKNOWN || !window.ZEMA) return;
+    let ok = true;
+    if (t.dataset.ztoday) { const [c, g] = t.dataset.ztoday.split(":"); ZKNOWN.select(c, +g, 0, 0); }
+    else { t.disabled = true; try { ok = await ZKNOWN.openUrl(t.dataset.zsaved, t.dataset.u); } catch(err) { ok = false; } t.disabled = false; }
+    if (!ok) { zStartMsg = "Couldn't find that chant any more."; ZEMA._api.draw(); return; }
+    ZEMA.open("known"); ZEMA._api.draw(); const m = document.getElementById("main"); if (m) m.scrollTop = 0;
+  });
   let zYt = null, zYtLoad = false, zYtF = "words", zGez = null, zGezLoad = false;
   // ---- search every zema and mezmur (data/zema/search.json, built by scripts/zsearch.py) ----
   let zIdx = null, zIdxLoad = null, zQ = "";
@@ -1079,7 +1112,7 @@ var ZEMA = (function(){
     const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? (k === "mezmur" ? "var(--gold-ink)" : "var(--red)") : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
     const h1 = document.querySelector("#zemaHead"); if (h1) h1.innerHTML = zMode === "mezmur" ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>';
     if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + ytCard(row) + gezCard(row) + mezCard(row, mHist) + weakCard; }
-    setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+    setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + todayCard(row) + savedCard(row) + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   // Ge'ez mezmurs with words, sound and a score (Mahlete Tsige texts matched to ethiopianorthodox.org recordings)
   function gezCard(row) {

@@ -228,7 +228,8 @@ var ZKNOWN = (function(){
       h += `<div style="display:flex;gap:8px;margin:-4px 0 12px"><button class="btn ghost" data-zk="pchant" ${hasPrev ? "" : "disabled"} style="flex:1;min-height:44px">‹ Previous chant</button><button class="btn ghost" data-zk="nchant" ${hasNext ? "" : "disabled"} style="flex:1;min-height:44px">Next chant ›</button></div>`; }
     const H = hist();
     const SL = singLines(it);
-    h += `<div class="card qcard"><div class="gz" style="font-size:19px;font-weight:700;line-height:1.4">${esc(it.title)}</div>`;
+    const isSv = !!saved()[it.url];
+    h += `<div class="card qcard"><div style="display:flex;gap:8px;align-items:flex-start"><div class="gz" style="flex:1;font-size:19px;font-weight:700;line-height:1.4">${esc(it.title)}</div><button data-zk="save" aria-pressed="${isSv}" aria-label="${isSv ? "Remove from saved chants" : "Save this chant"}" style="flex:none;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:${isSv ? "var(--gold-ink)" : "var(--mute)"};font-size:22px;cursor:pointer">${isSv ? "★" : "☆"}</button></div>`;
     if (K.autoSing && SL && SL.lines.length) { K.autoSing = false; setTimeout(() => openSing(it), 0); } else if (K.autoSing && SL === null && (!FCATS.includes(K.cat) || FW[K.cat])) K.autoSing = false;
     if (SL && SL.lines.length) h += `<button class="btn wide" data-zk="sing" style="margin:10px 0 2px;min-height:56px;font-size:18px">🎤 Sing it: the words move with the chant</button>`;
     h += `<div class="note">${esc(it.g)} · ${it.dur >= 299 ? "over 5 min · lines from the first 5 min" : mmss(it.dur)} · ${it.ph.length} line${it.ph.length === 1 ? "" : "s"}</div>
@@ -369,6 +370,7 @@ var ZKNOWN = (function(){
     const it = item(), a = d.zk;
     if (a !== "rate4" && a !== "keep" && a !== "me" && a !== "cmp" && a !== "part") K.rated = null;
     if (K.exam && ["cat", "today", "ph", "next", "prev"].includes(a)) K.exam = null;
+    if (a === "save" && it) { toggleSave(it); redraw(); return true; }
     if (a === "mon") { A().stopPlay(); K.mon = !K.mon; K.res = null;
       if (K.mon) { const C = K.cats[K.cat], mg = C ? monthGroups(C) : [], day = ethToday().day; // jump to the group for today's date, or the next one after it
         const dist = k => { const m = C.groups[k][0].match(/(?:^|[^0-9])([12]?[0-9]|30)(?![0-9])/); return m ? (+m[1] - day + 30) % 30 : 99; };
@@ -464,6 +466,15 @@ var ZKNOWN = (function(){
     if (FCATS.includes(cat) && !FW[cat]) { try { FW[cat] = await getJSON("data/zema/" + cat + "-words.json"); } catch(e) { FW[cat] = {}; } fwLoad[cat] = true; }
     if (cat === "misbak") PSW = FW.misbak;
   }
+  // ★ saved chants (this phone + account): {url: {t, c, g, at}}; opened by url, so they survive the lists being rebuilt
+  const SV = "geez-zk-saved";
+  const saved = () => { try { return JSON.parse(localStorage.getItem(SV) || "{}"); } catch(e) { return {}; } };
+  function toggleSave(it) { const o = saved(); if (o[it.url]) delete o[it.url]; else o[it.url] = {t:it.title, c:K.cat, g:it.g, at:Date.now()}; try { localStorage.setItem(SV, JSON.stringify(o)); } catch(e) {} if (window.SYNC) SYNC.soon(); }
+  async function openUrl(cat, url) {
+    await loadFor(cat); const C = K.cats[cat]; if (!C) return false;
+    for (let g = 0; g < C.groups.length; g++) { const i = C.groups[g][1].findIndex(x => x[1] === url || (C.base || "") + x[1] === url || url.endsWith("/" + x[1])); if (i >= 0) { select(cat, g, i, 0); return true; } }
+    return false;
+  }
   // reopen a chant on the Sing screen at one line (from "Lines to work on")
   async function singAt(cat, g, i, line) {
     if (!window.SING) return false; await loadFor(cat);
@@ -511,5 +522,5 @@ var ZKNOWN = (function(){
       out.push({g:gi, i:ii, title:eq >= 0 ? t.slice(eq + 1).trim() : t, style:eq >= 0 ? t.slice(0, eq).trim() : "", group:g[0].replace(/^Mezmur · /, "")}); }); });
     return out;
   }
-  return {singToday, singAt, mezmur, singMezmur, gezMezmur, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
+  return {saved, openUrl, singToday, singAt, mezmur, singMezmur, gezMezmur, autoSing:() => { K.autoSing = true; }, view, click, change, today, select, catalog, _dec:dec, _eth:ethToday};
 })();
