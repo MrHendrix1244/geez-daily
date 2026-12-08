@@ -43,6 +43,40 @@ var ZEMA = (function(){
     if (!ok) { zStartMsg = "Couldn't find that chant any more."; ZEMA._api.draw(); return; }
     ZEMA.open("known"); ZEMA._api.draw(); const m = document.getElementById("main"); if (m) m.scrollTop = 0;
   });
+  // Sunday-school mezmur book on awdemehret.org (data/mezmur-ss.json: index of opening words only, scripts/build-ss-mezmur.py).
+  // Tapping one shows the site's own page (its words) inside the app, with its audio when the site has some.
+  let zSS = null, zSSLoad = false, zSSq = "", zSSc = -1, zSSn = 12, zSSopen = 0;
+  const SSB = "https://www.awdemehret.org/apps/mezmur/";
+  function ssList() {
+    if (!zSS) return [];
+    const toks = zNorm(zSSq).split(" ").filter(Boolean);
+    return zSS.items.filter(x => (zSSc < 0 || x[1] === zSSc) && (!toks.length || toks.every(t => (x.n || (x.n = zNorm(x[2]))).includes(t))));
+  }
+  function ssRows() {
+    const L = ssList(), esc2 = esc;
+    if (!L.length) return `<p class="note" style="margin:8px 0 0">Nothing found${zSSq ? ` for “${esc2(zSSq)}”` : ""}. Try the first words of the mezmur.</p>`;
+    return `<p class="note" style="margin:8px 0 2px">${L.length.toLocaleString()} mezmur${L.length === 1 ? "" : "s"}</p>` + L.slice(0, zSSn).map(x => {
+      const open = zSSopen === x[0], cat = x[1] >= 0 ? zSS.cats[x[1]] : "";
+      return `<div style="border-top:1px solid var(--line)"><button data-zss="${x[0]}" aria-expanded="${open}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${x[3] ? "🔊" : "📖"}</span><span style="flex:1;min-width:0"><b class="gz">${esc2(x[2])}</b><br><span class="note">${esc2(cat)}${x[3] ? " · has audio" : ""}</span></span><span aria-hidden="true">${open ? "▾" : "›"}</span></button>
+        ${open ? `<div style="padding:0 0 12px">${x[3] ? `<audio controls preload="none" src="https://awdemehret.org/apps/uploads/${x[3]}.mp3" style="width:100%;margin-bottom:8px"></audio>` : `<p class="note" style="margin:0 0 8px">No audio for this one on the site. <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[2] + " መዝሙር")}" target="_blank" rel="noopener">Look for a recording on YouTube ↗</a></p>`}
+          <iframe src="${SSB}viewMezmur.php?mid=${x[0]}" title="Words of ${esc2(x[2])} on awdemehret.org" loading="lazy" referrerpolicy="no-referrer" style="width:100%;height:60vh;border:1px solid var(--line);border-radius:12px;background:#fff"></iframe>
+          <p class="note" style="margin:6px 0 0">Words and audio shown from awdemehret.org's Sunday-school mezmur book. <a href="${SSB}viewMezmur.php?mid=${x[0]}" target="_blank" rel="noopener">Open there ↗</a></p></div>` : ""}</div>`;
+    }).join("") + (L.length > zSSn ? `<button class="btn ghost" data-zssmore style="width:100%;margin-top:8px;min-height:44px">Show more (${(L.length - zSSn).toLocaleString()} left)</button>` : "");
+  }
+  function ssCard() {
+    if (!zSS && !zSSLoad) { zSSLoad = true; fetch("data/mezmur-ss.json").then(r => r.json()).then(d => { zSS = d; draw(); }).catch(() => { zSSLoad = false; }); }
+    const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)";
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Sunday-school mezmurs${zSS ? ` (${zSS.items.length.toLocaleString()})` : ""}</h2>
+      <p class="note" style="margin:0 0 8px">The mezmur book of awdemehret.org's Sunday schools, by season and saint. Tap one to read its words while you listen (🔊 = the site has audio).</p>
+      ${zSS ? `<div style="display:grid;gap:8px"><input id="zSSq" type="search" value="${esc(zSSq)}" placeholder="First words, e.g. ሰላም ለኪ" aria-label="Search Sunday-school mezmurs" class="gz" style="${sel}">
+        <select id="zSSc" aria-label="Season or saint" style="${sel}"><option value="-1">All seasons and saints</option>${zSS.cats.map((c, k) => `<option value="${k}" ${k === zSSc ? "selected" : ""}>${esc(c)} (${zSS.items.filter(x => x[1] === k).length})</option>`).join("")}</select></div>
+        <div id="zSSres">${ssRows()}</div>` : `<p class="note">${zSSLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}</div>`;
+  }
+  const ssRedraw = () => { const b = document.getElementById("zSSres"); if (b) b.innerHTML = ssRows(); };
+  document.addEventListener("input", e => { if (e.target && e.target.id === "zSSq") { zSSq = e.target.value; zSSn = 12; clearTimeout(ssRedraw.t); ssRedraw.t = setTimeout(ssRedraw, 150); } });
+  document.addEventListener("change", e => { if (e.target && e.target.id === "zSSc") { zSSc = +e.target.value; zSSn = 12; zSSopen = 0; ssRedraw(); } });
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zss],[data-zssmore]"); if (!t) return;
+    if (t.hasAttribute("data-zssmore")) zSSn += 24; else zSSopen = zSSopen === +t.dataset.zss ? 0 : +t.dataset.zss; ssRedraw(); });
   let zYt = null, zYtLoad = false, zYtF = "words", zGez = null, zGezLoad = false;
   // ---- search every zema and mezmur (data/zema/search.json, built by scripts/zsearch.py) ----
   let zIdx = null, zIdxLoad = null, zQ = "";
@@ -1111,7 +1145,7 @@ var ZEMA = (function(){
       ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
     const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? (k === "mezmur" ? "var(--gold-ink)" : "var(--red)") : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
     const h1 = document.querySelector("#zemaHead"); if (h1) h1.innerHTML = zMode === "mezmur" ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>';
-    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + ytCard(row) + gezCard(row) + mezCard(row, mHist) + weakCard; }
+    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + ytCard(row) + ssCard() + gezCard(row) + mezCard(row, mHist) + weakCard; }
     setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + todayCard(row) + savedCard(row) + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
   }
   // Ge'ez mezmurs with words, sound and a score (Mahlete Tsige texts matched to ethiopianorthodox.org recordings)

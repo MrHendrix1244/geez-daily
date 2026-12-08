@@ -93,3 +93,25 @@ Videos in the Mezmur list by channel (from data/mezmur-yt.json, 2026-12-07). Fil
 | Aba Yohannes Tesfamariam | 1 | Own channel | | |
 | OTYDallas (Orthodox Tewahedo Youth Dallas) | 1 | English translation | | |
 | 35 other channels, 1 video each | 35 | Mostly re-uploads: ask the zemari | | |
+
+---
+
+## awdemehret.org Sunday-school mezmur book (one request covers ~1,700 mezmurs)
+
+Since v97 the app lists the book's mezmurs by their opening words and shows each one's page from awdemehret.org inside the app (their words, plus their audio file where they have one). With permission, the words could be shown directly in the app's own Words box, which is easier to read and lets people tap along line by line.
+
+**To:** the contact on awdemehret.org
+**Subject:** Ge'ez Daily: showing your Sunday-school mezmur book in a free learning app / የሰንበት ትምህርት ቤት መዝሙራት
+
+Selam,
+
+I run Ge'ez Daily, a free, non-commercial app for learning EOTC zema and mezmur: https://mrhendrix1244.github.io/geez-daily/
+
+The app now links to your mezmur book (apps/mezmur). People search it by first words and season or saint, and each mezmur opens your own page inside the app, with your audio where you have it. We credit awdemehret.org on every one.
+
+May we also show the words as text in the app, so singers can follow them line by line while the audio plays? We would keep your name and a link on every mezmur, never sell or advertise on them, and remove them within 7 days if you ask. If some mezmurs were sent in by Sunday schools or zemarian who should be asked separately, please tell us which.
+
+Thank you for this service to the Church.
+
+[YOUR NAME]
+[YOUR CONTACT]
