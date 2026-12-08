@@ -58,7 +58,7 @@ var ZEMA = (function(){
     return `<p class="note" style="margin:8px 0 2px">${L.length.toLocaleString()} mezmur${L.length === 1 ? "" : "s"}</p>` + L.slice(0, zSSn).map(x => {
       const open = zSSopen === x[0], cat = x[1] >= 0 ? zSS.cats[x[1]] : "";
       return `<div style="border-top:1px solid var(--line)"><button data-zss="${x[0]}" aria-expanded="${open}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${x[3] ? "🔊" : "📖"}</span><span style="flex:1;min-width:0"><b class="gz">${esc2(x[2])}</b><br><span class="note">${esc2(cat)}${x[3] ? " · has audio" : ""}</span></span><span aria-hidden="true">${open ? "▾" : "›"}</span></button>
-        ${open ? `<div style="padding:0 0 12px">${x[3] ? `<audio controls preload="none" src="https://awdemehret.org/apps/uploads/${x[3]}.mp3" style="width:100%;margin-bottom:8px"></audio>` : `<p class="note" style="margin:0 0 8px">No audio for this one on the site. <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[2] + " መዝሙር")}" target="_blank" rel="noopener">Look for a recording on YouTube ↗</a></p>`}
+        ${open ? `<div style="padding:0 0 12px">${x[3] ? dockBtn(`data-zssplay="${x[0]}"`, "s" + x[0]) : `<p class="note" style="margin:0 0 8px">No audio for this one on the site. <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[2] + " መዝሙር")}" target="_blank" rel="noopener">Look for a recording on YouTube ↗</a></p>`}
           <div id="zSSw" style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);max-height:65vh;overflow:auto">${ssWordsHtml(x[0])}</div>
           <p class="note" style="margin:6px 0 0">Words${x[3] ? " and audio" : ""} from the Sunday-school mezmur book on awdemehret.org, loaded from their site each time. <a href="${SSB}viewMezmur.php?mid=${x[0]}" target="_blank" rel="noopener">Open there ↗</a></p></div>` : ""}</div>`;
     }).join("") + (L.length > zSSn ? `<button class="btn ghost" data-zssmore style="width:100%;margin-top:8px;min-height:44px">Show more (${(L.length - zSSn).toLocaleString()} left)</button>` : "");
@@ -98,10 +98,35 @@ var ZEMA = (function(){
   document.addEventListener("change", e => { if (e.target && e.target.id === "zSSc") { zSSc = +e.target.value; zSSn = 12; zSSopen = 0; ssRedraw(); } });
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zss],[data-zssmore]"); if (!t) return;
     if (t.hasAttribute("data-zssmore")) zSSn += 24; else zSSopen = zSSopen === +t.dataset.zss ? 0 : +t.dataset.zss; ssRedraw(); });
+  // One audio player that lives outside the redrawn screen (between the page and the tab bar), so a recording keeps playing
+  // when the Zema screen redraws (sync, messages, loading) or while you scroll and read the words.
+  const DOCK = (() => {
+    let el = null, au = null, key = "";
+    function ensure() {
+      if (el && el.isConnected) return;
+      const nav = document.querySelector("#app > nav"); if (!nav) return;
+      el = document.createElement("div"); el.id = "mezDock"; el.setAttribute("role", "region"); el.setAttribute("aria-label", "Now playing");
+      el.style.cssText = "display:none;border-top:1px solid var(--line);background:var(--card);padding:6px max(12px,env(safe-area-inset-left,0px)) 6px max(12px,env(safe-area-inset-right,0px))";
+      el.innerHTML = `<div style="max-width:760px;margin:0 auto;display:flex;align-items:center;gap:8px"><div style="flex:1;min-width:0"><div id="mezDockT" class="gz" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><audio id="mezDockA" controls preload="auto" style="width:100%;height:40px;display:block"></audio></div><button id="mezDockX" aria-label="Stop and close the player" style="flex:none;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:18px;cursor:pointer">✕</button></div>`;
+      nav.parentNode.insertBefore(el, nav); au = el.querySelector("audio");
+      el.querySelector("#mezDockX").addEventListener("click", stop);
+      ["play", "pause", "ended"].forEach(ev => au.addEventListener(ev, () => document.dispatchEvent(new CustomEvent("mezdock"))));
+    }
+    function play(src, title, k) {
+      ensure(); if (!au) return;
+      if (key !== k) { au.src = src; key = k; el.querySelector("#mezDockT").textContent = title; }
+      el.style.display = ""; const p = au.play(); if (p && p.catch) p.catch(() => {});
+      document.dispatchEvent(new CustomEvent("mezdock"));
+    }
+    function stop() { if (au) { au.pause(); au.removeAttribute("src"); au.load(); } key = ""; if (el) el.style.display = "none"; document.dispatchEvent(new CustomEvent("mezdock")); }
+    return {play, stop, pause:() => { if (au) au.pause(); }, on:k => !!key && key === k, playing:k => !!au && key === k && !au.paused};
+  })();
+  const dockBtn = (attr, k) => DOCK.on(k) ? `<button class="btn ghost" ${attr} data-pause="1" style="width:100%;min-height:48px;margin-bottom:8px">${DOCK.playing(k) ? "⏸ Pause (player is at the bottom)" : "▶ Resume (player is at the bottom)"}</button>`
+    : `<button class="btn" ${attr} style="width:100%;min-height:48px;margin-bottom:8px">▶ Play the recording</button>`;
   // Mezmurs with their words from Sunday-school websites (data/mezmur-web.json, scripts/build-web-mezmur.py).
   // Words are stored in the app with a link back; audio streams from the site's own mp3, video plays the site's YouTube embed.
   let zW = null, zWLoad = false, zWq = "", zWg = "", zWn = 12, zWopen = -1;
-  const wLoad = then => { if (!zW && !zWLoad) { zWLoad = true; fetch("data/mezmur-web.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => { zW = d; zW.items.forEach((x, k) => { x.k = k; x.n = zNorm(x[0] + " " + x[2] + " " + x[6].join(" ")); }); then(); }).catch(() => { zWLoad = false; then(); }); } };
+  const wLoad = then => { if (!zW && !zWLoad) { zWLoad = true; fetch("data/mezmur-web.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => { zW = d; zW.items.forEach((x, k) => { x.k = k; x.m = x[7] || null; x.n = zNorm(x[0] + " " + x[2] + " " + x[6].join(" ")); }); then(); }).catch(() => { zWLoad = false; then(); }); } };
   function wList() {
     if (!zW) return [];
     const toks = zNorm(zWq).split(" ").filter(Boolean);
@@ -120,7 +145,7 @@ var ZEMA = (function(){
     if (!L.length) return `<p class="note" style="margin:8px 0 0">Nothing found${zWq ? ` for “${esc(zWq)}”` : ""}. Try a word from the mezmur.</p>`;
     return `<p class="note" style="margin:8px 0 2px">${L.length} mezmur${L.length === 1 ? "" : "s"}</p>` + L.slice(0, zWn).map(x => {
       const open = zWopen === x.k, src = zW.sources[x[1]];
-      const media = x[3] ? `<audio controls preload="none" src="${esc(x[3])}" style="width:100%;margin-bottom:8px"></audio>`
+      const media = x[3] ? dockBtn(`data-zwplay="${x.k}"`, "w" + x.k) + (x.m ? `<button class="btn ghost" data-zwsing="${x.k}" style="width:100%;min-height:48px;margin-bottom:8px">🎤 Sing it back: score out of 100</button>` : "")
         : x[4] ? `<div style="position:relative;padding-top:56.25%;margin-bottom:8px;border-radius:12px;overflow:hidden"><iframe src="https://www.youtube-nocookie.com/embed/${esc(x[4])}?playsinline=1&rel=0" title="${esc(x[0])} (YouTube)" allow="encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div>`
         : `<p class="note" style="margin:0 0 8px">No recording on the site. <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[0] + " መዝሙር")}" target="_blank" rel="noopener">Look for one on YouTube ↗</a></p>`;
       return `<div style="border-top:1px solid var(--line)"><button data-zw="${x.k}" aria-expanded="${open}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${x[3] ? "🔊" : x[4] ? "▶" : "📖"}</span><span style="flex:1;min-width:0"><b class="gz">${esc(x[0])}</b><br><span class="note">${esc(x[2])} · ${esc(src.short)}</span></span><span aria-hidden="true">${open ? "▾" : "›"}</span></button>
@@ -138,6 +163,17 @@ var ZEMA = (function(){
         <select id="zWg" aria-label="Season or feast" style="${sel}"><option value="">All seasons and feasts</option>${groups.map(g => `<option value="${esc(g)}" ${g === zWg ? "selected" : ""}>${esc(g)} (${zW.items.filter(x => x[2] === g).length})</option>`).join("")}</select></div>
         <div id="zWres">${wRows()}</div>` : `<p class="note">${zWLoad ? "Loading…" : "Couldn't load the list. Check your connection."}</p>`}</div>`;
   }
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zwplay],[data-zssplay]"); if (!t) return;
+    const k = t.dataset.zwplay != null ? "w" + t.dataset.zwplay : "s" + t.dataset.zssplay;
+    if (t.dataset.pause) { if (DOCK.playing(k)) DOCK.pause(); else DOCK.play("", "", k); return; }
+    if (t.dataset.zwplay != null) { const x = zW && zW.items[+t.dataset.zwplay]; if (x) DOCK.play(x[3], x[0], k); }
+    else { const x = zSS && zSS.items.find(y => y[0] === +t.dataset.zssplay); if (x) DOCK.play(`https://awdemehret.org/apps/uploads/${x[3]}.mp3`, x[2], k); } });
+  document.addEventListener("mezdock", () => { if (document.getElementById("zWres")) wRedraw(); if (document.getElementById("zSSres")) ssRedraw(); });
+  // sing it back: the recording's melody line (data/zema/webmez.json, scripts/build-webmez.py) scored on the Sing screen
+  document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zwsing]"); if (!t || !zW) return;
+    const x = zW.items[+t.dataset.zwsing]; if (!x || !x.m || !window.ZKNOWN) return; DOCK.stop(); t.disabled = true;
+    let ok = false; try { ok = await ZKNOWN.singAt("webmez", x.m[0], x.m[1], 0); } catch(err) {}
+    t.disabled = false; if (!ok) { t.textContent = "Couldn't open the singing screen. Check your connection."; } });
   const wRedraw = () => { const b = document.getElementById("zWres"); if (b) b.innerHTML = wRows(); };
   document.addEventListener("input", e => { if (e.target && e.target.id === "zWq") { zWq = e.target.value; zWn = 12; clearTimeout(wRedraw.t); wRedraw.t = setTimeout(wRedraw, 150); } });
   document.addEventListener("change", e => { if (e.target && e.target.id === "zWg") { zWg = e.target.value; zWn = 12; zWopen = -1; wRedraw(); } });
@@ -867,7 +903,12 @@ var ZEMA = (function(){
     // how much of the line was sung (voiced time vs the reference, allowing for tempo)
     const cover = Math.min(1, (ai.length / ri.length) / Math.max(0.5, tempo));
     let overall = MM.wP * pitch + (1 - MM.wP) * rhythm; if (cover < 0.6) overall *= cover / 0.6;
-    return {overall:Math.round(overall), pitch:Math.round(pitch), rhythm, quarters, tempo, off, cover, rDev};
+    // range check (v100): DTW can stretch one held note along a moving melody, so a monotone scored 57-65 on lines that
+    // move 5-7 semitones. If the line moves at least 2 semitones (10th-90th percentile) and the take covers under half
+    // of that range, the score is scaled down (a single note keeps 30%).
+    const spread = x => { const v = x.slice().sort((p, q) => p - q); return v[Math.floor(v.length * 0.9)] - v[Math.floor(v.length * 0.1)]; };
+    const rs = spread(r), as = spread(a), span = rs >= 2 ? Math.min(1, as / rs / 0.5) : 1; overall *= 0.3 + 0.7 * span;
+    return {overall:Math.round(overall), pitch:Math.round(pitch), rhythm, quarters, tempo, off, cover, rDev, span:Math.round(span * 100) / 100, rs, as};
   }
   // ---------- where the chant starts (v69) ----------
   // Many recordings open with spoken words (a title, an announcement) before the chant. Sung notes hold steady pitch;
@@ -894,7 +935,7 @@ var ZEMA = (function(){
     const ornRatio = (orE(att) + 0.02) / (orE(refC) + 0.02), orn = Math.max(0, Math.round(100 - Math.abs(Math.log2(ornRatio)) * 55));
     const fold = M.off - 12 * Math.round(M.off / 12), key = Math.max(0, Math.round(100 - Math.abs(fold) * 25));
     // key and ornaments are reported but not scored: singing in your own key is normal, and the ornament measure is rough
-    return Object.assign(base, {score:M.pitch, rhythm:M.rhythm, quarters:M.quarters, tempo:M.tempo, off:M.off, cover:M.cover, orn, ornRatio, key, fold, overall:M.overall, drift:M.rDev});
+    return Object.assign(base, {span:M.span, rs:M.rs, as:M.as, score:M.pitch, rhythm:M.rhythm, quarters:M.quarters, tempo:M.tempo, off:M.off, cover:M.cover, orn, ornRatio, key, fold, overall:M.overall, drift:M.rDev});
   }
   function detailFeedback(r) {
     const out = feedback(r).filter(t => !/starting note/.test(t));
@@ -910,6 +951,7 @@ var ZEMA = (function(){
     if (!r || r.err) return "";
     const part = ["start", "second quarter", "third quarter", "end"], st = x => Math.abs(x).toFixed(1) + " semitone" + (Math.abs(x).toFixed(1) === "1.0" ? "" : "s");
     if (r.cover != null && r.cover < 0.6) return "Tip: you sang only part of the line. Keep going to the end of the words.";
+    if (r.span != null && r.span < 0.8) return `Tip: the melody moves over about ${r.rs.toFixed(0)} semitones here, but you stayed within ${r.as.toFixed(1)}. Follow where it rises and falls.`;
     const c = [], q = r.quarters || [];
     q.forEach((v, i) => { if (Math.abs(v) >= 0.6) c.push([Math.abs(v), `Tip: the ${part[i]} of the line was ${st(v)} ${v > 0 ? "high" : "low"}. Listen to that part again.`]); });
     if (r.tempo > 1.35) c.push([(r.tempo - 1) * 2, "Tip: you took longer than the recording. Keep moving where it moves on."]);

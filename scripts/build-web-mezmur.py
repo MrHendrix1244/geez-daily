@@ -52,7 +52,7 @@ for p in sorted(posts, key=lambda p: p["id"]):
     for sec in re.split(r"<section class='av_toggle_section", p["content"]["rendered"])[1:]:
         m = re.search(r'data-title="([^"]*)"', sec)
         t = html.unescape(m.group(1)) if m else ""
-        t = re.sub(r"^መዝሙር\s*\d*\s*[-–:]\s*", "", t).strip()
+        for _ in range(2): t = re.sub(r"^[-–\s]*(መዝሙር\s*)?\d*\s*[-–.:]\s*", "", t).strip() or t  # "መዝሙር 17 - ", "-መዝሙር 291 - ", "መዝሙር - 293 - "
         a = re.search(r'<source[^>]+src="([^"?]+\.mp3)', sec)
         body = re.sub(r"<audio.*?</audio>", "", sec.split("toggle_content", 1)[-1], flags=re.S)
         lines = clean(sum((text(x).split("\n") + [""] for x in re.findall(r"<p[^>]*>(.*?)</p>", body, re.S)), []))

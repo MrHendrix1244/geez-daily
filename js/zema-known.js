@@ -57,7 +57,7 @@ var ZKNOWN = (function(){
   // Misbak words found in the app's Ge'ez Psalter by the title's opening words (scripts/build-misbak-words.py)
   // Words found automatically from the title's opening words: Misbak in the app's Ge'ez Psalter
   // (scripts/build-misbak-words.py), Aquaquam in Mahlete Tsige and Kidan in Tselote Kidan (scripts/build-zema-words.py)
-  const FCATS = ["misbak", "aquaquam", "kidan", "tsige", "digua", "aqfeast", "zimare", "mewaseat", "meeraf", "mezaq", "wereb"], FW = {}, fwLoad = {};
+  const FCATS = ["misbak", "aquaquam", "kidan", "tsige", "digua", "aqfeast", "zimare", "mewaseat", "meeraf", "mezaq", "wereb", "webmez"], FW = {}, fwLoad = {};
   let PSW = null; // kept for older checks: set once the current category's words have loaded
   function fwGet(cat) {
     if (FW[cat]) return FW[cat];
@@ -110,8 +110,23 @@ var ZKNOWN = (function(){
       return {lines:SING.distribute(m.lines.map(l => l.g), it.ph), approx:true, source:"Your words (timing approximate: tap along to fix it)"};
     }
     const W = words(it); if (!W || !window.SING) return null;
+    if (K.cat === "webmez" && W.src !== "priest") return {lines:mezLines(W.lines.map(l => l.g), it.auto), approx:true, source:"Words from " + W.label + " (spread over the recording by length, so the timing is approximate)"};
     if (W.src === "priest") return {lines:W.row.lines.filter(l => (l.g || "").trim()).map(l => ({a:l.t0, b:l.t1, g:l.g, en:l.en || ""})), approx:false, source:W.row.source || "", who:"reviewed by " + (W.who || "a priest")};
-    return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:W.label + " (found automatically)"};
+    return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:K.cat === "webmez" ? "Words from " + W.label + " (spread over the recording, so the timing is approximate)" : W.label + " (found automatically)"};
+  }
+  // Mezmur words onto the recording's lines, whole text lines only: "አዝ" (chorus) is expanded to the first stanza,
+  // a line marked /2/ or (፪) counts twice as long; a recording line with no new text keeps the line before (often a repeat).
+  function mezLines(text, phrases) {
+    const st = []; let cur = []; text.forEach(l => { if (!l) { if (cur.length) st.push(cur); cur = []; } else cur.push(l); }); if (cur.length) st.push(cur);
+    const chorus = st[0] || [], isAz = l => /^አዝ[\s.…:።፡-]*$/.test(l.trim()), L = [];
+    text.forEach(l => { if (!l) return; if (isAz(l)) L.push(...chorus); else L.push(l); });
+    if (!L.length || !phrases.length) return [];
+    const rep = l => { const m = l.match(/[/(]\s*([2-9]|[፪-፱])\s*[/)]/); return m ? ("23456789".indexOf(m[1]) + 2 || "፪፫፬፭፮፯፰፱".indexOf(m[1]) + 2) : 1; };
+    const w = L.map(l => Math.max(1, l.replace(/[^ሀ-፿]/g, "").length) * rep(l)), tot = w.reduce((a, b) => a + b, 0);
+    const durs = phrases.map(p => p[1] - p[0]), D = durs.reduce((a, b) => a + b, 0) || 1, out = phrases.map(p => ({a:p[0], b:p[1], g:[]}));
+    let acc = 0, k = 0, edge = durs[0] / D;
+    L.forEach((l, i) => { const mid = (acc + w[i] / 2) / tot; while (k < phrases.length - 1 && mid > edge) { k++; edge += durs[k] / D; } out[k].g.push(l); acc += w[i]; });
+    let last = ""; return out.map(o => { const g = o.g.join("  ·  "); if (g) last = g; return {a:o.a, b:o.b, g:g || last}; });
   }
   function openSing(it, line) {
     let D = singLines(it); if (!D || !D.lines.length) D = {lines:it.ph.map(p => ({a:p[0], b:p[1], g:""})), approx:false, source:""};

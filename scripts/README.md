@@ -17,6 +17,7 @@ These rebuild the data files the app ships. None of them copy audio into the rep
 | `zsearch.py` | Search index for the Zema tab (`data/zema/search.json`): every recording's title, group and first words. |
 | `build-ss-mezmur.py <dir>` | `data/mezmur-ss.json`: index (opening words, category, audio id) of the awdemehret.org Sunday-school mezmur book. Words are not copied; the app loads them from the site. Wereb left out. |
 | `build-web-mezmur.py <dir>` | `data/mezmur-web.json`: mezmurs with their words from eotc-gssu.org (posts API), stmaryeotc.org (pages API) and two stmaryutah-eotc.org PDFs (`pdftotext -layout`). Words stored with a link back; audio and video stream from the sites. Skips wereb, items without words, and PDFs in the old Power Ge'ez font encoding. |
+| `build-webmez.py <zmelody out>` | Sing-back scoring for those mezmurs: `data/zema/webmez.json`, `webmez-<n>.json` (melody lines from `zmelody.js` on each mp3), `webmez-words.json`, and each item's place in `data/mezmur-web.json`. Run after `build-web-mezmur.py`. Not in `index.json` (reached from the Mezmur tab only). |
 
 ## Zema data rules
 
