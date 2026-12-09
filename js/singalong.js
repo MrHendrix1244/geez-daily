@@ -89,7 +89,7 @@ var SING = (function(){
     if (S.phase === "along") return `<b style="color:var(--red)">🎤 Sing along</b> · ${L}`;
     if (S.phase === "scoring") return `<span class="qspin"></span> Comparing…`;
     if (S.phase === "result" && !r) return `Line ${S.i + 1} done.`;
-    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<span style="display:block;font-size:40px;font-weight:800;line-height:1.05;color:${tone(r.overall)}">${Math.round(r.overall)}<span style="font-size:18px;color:var(--mute)"> / 100</span></span><span class="note">Line ${S.i + 1} · ${word(r.overall)}${S.best[S.i] > r.overall ? ` · your best ${S.best[S.i]}` : ""} · <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button></span>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}${r.q ? `<br><span class="note">🎙 ${esc(r.q)}</span>` : ""}`;
+    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<span style="display:block;font-size:40px;font-weight:800;line-height:1.05;color:${tone(r.overall)}">${Math.round(r.overall)}<span style="font-size:18px;color:var(--mute)"> / 100</span></span><span class="note">Line ${S.i + 1} · ${word(r.overall)}${S.best[S.i] > r.overall ? ` · your best ${S.best[S.i]}` : ""} · <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button></span>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}${S.going ? `<br><span class="note">${S.only || S.i >= S.lines.length - 1 ? "Finishing…" : "Next line in a moment…"} Tap Try again to stay.</span>` : ""}${r.q ? `<br><span class="note">🎙 ${esc(r.q)}</span>` : ""}`;
     if (S.phase === "done") { const avg = avgBest(), nb = Object.keys(S.best).length;
       if (avg == null) return `<b>✓ Finished.</b> ${S.mic ? "No line could be scored. Sing a little louder, closer to the phone." : "Turn on 🎤 Score me in Options to get a score."}`;
       const prev = S.prev, weak = Object.entries(S.best).filter(([, v]) => v < 75).sort((a, b) => a[1] - b[1])[0], link = (k, t) => `<button data-sing="${k}" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">${t}</button>`;
@@ -122,10 +122,10 @@ var SING = (function(){
         <p id="singMsg" role="status" style="margin:0 0 10px;min-height:22px;text-align:center">${banner()}</p>
         ${S.showDetails && S.res[S.i] && S.res[S.i].html ? `<div class="card" style="max-height:30vh;overflow:auto">${S.res[S.i].html}</div>` : ""}
         <div id="singCtl">${controls()}</div>
-        <details style="margin-top:10px"${S.opts ? " open" : ""}><summary class="note" data-sing="opts" style="cursor:pointer;text-align:center">Options: ${S.mode === "repeat" ? (S.auto ? "hands-free" : "hear, then say it back") : "sing along"} · ${S.rate}× · ${S.mic ? "score me" : "no recording"}</summary>
+        <details style="margin-top:10px"${S.opts ? " open" : ""}><summary class="note" data-sing="opts" style="cursor:pointer;text-align:center">Options: ${S.mode === "repeat" ? (S.auto ? "always move on" : "move on at 70+") : "sing along"} · ${S.rate}× · ${S.mic ? "score me" : "no recording"}</summary>
           <div style="display:grid;gap:8px;margin-top:8px">
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("mode", "repeat", "Listen → say it back", S.mode === "repeat")}${seg("mode", "along", "Sing along", S.mode === "along")}</div>
-            ${S.mode === "repeat" ? `<div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("auto", "0", "I tap Next line", !S.auto)}${seg("auto", "1", "Hands-free (next line by itself)", S.auto)}</div>
+            ${S.mode === "repeat" ? `<div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("auto", "0", "Move on at 70+", !S.auto)}${seg("auto", "1", "Always move on", S.auto)}</div>
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("cue", "1", "♪ Starting note first", S.cue)}${seg("cue", "0", "No starting note", !S.cue)}</div>` : ""}
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${[1, 0.75, 0.5].map(r => seg("rate", r, r + "×", S.rate === r)).join("")}</div>
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("mic", "1", "🎤 Score me", S.mic)}${seg("mic", "0", "Just practise", !S.mic)}</div>
@@ -224,7 +224,7 @@ var SING = (function(){
   }
   // 1. hear the line
   async function listenLine() {
-    const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; prepLine(); draw(); focusLine(true);
+    const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; S.going = false; prepLine(); draw(); focusLine(true);
     if (S.mode === "repeat" && canScore() && E().warm) E().warm().catch(() => {}); // mic ready by the time the line ends
     if (S.mode === "along") {
       S.phase = "along"; setMsg();
@@ -251,7 +251,9 @@ var SING = (function(){
     S.ended = true; if (dead(tok)) return;
     if (!heard(take)) { S.res[S.i] = {err:"I didn't hear you sing. Sing a little louder, about 30 cm from the phone, then tap Try again."}; S.phase = "result"; return setMsg(); }
     await scoreTake(take, tok); if (dead(tok)) return;
-    if (S.auto) { await wait(S.res[S.i] && S.res[S.i].tip ? 3200 : 2200); if (!dead(tok)) advance(); }
+    // a good line (70+) moves on by itself after 2 s; below 70 it waits so you can try again (hands-free: always moves on)
+    const r = S.res[S.i], pass = r && !r.err && r.overall >= 70;
+    if (pass || S.auto) { S.going = true; setMsg(); await wait(pass ? 2000 : (r && r.tip ? 3200 : 2200)); if (dead(tok)) return; S.going = false; advance(); }
   }
   // a take counts as sung if the live meter heard a voice, or (phones with no live meter) the recorded file has some pitch
   const heard = take => S.vFirst != null || !!(take && take.contour && take.contour.filter(p => p[1] != null).length >= 8);
@@ -307,7 +309,7 @@ var SING = (function(){
       au.play().then(() => { S.raf = requestAnimationFrame(tick); }).catch(() => end(false)); });
   }
   function dropMe() { if (!S) return; try { if (S.meA) S.meA.pause(); } catch(e) {} if (S.meU) URL.revokeObjectURL(S.meU); S.meA = S.meU = null; }
-  function stop() { S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} try { if (S.meA) S.meA.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
+  function stop() { S.tok++; S.going = false; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} try { if (S.meA) S.meA.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
   function click(e) {
     const t = e.target.closest("[data-sing],[data-singline]"); if (!t || !S) return; const a = t.dataset.sing, v = t.dataset.v;
     if (a === "words" && S.onWords) { const f = S.onWords; stop(); close(); f(); return; }
