@@ -1,6 +1,6 @@
 // Offline support. App files: network first (so updates arrive), cache when offline.
 // Fonts: cache first. Supabase (messages, recordings) is never cached here.
-const VERSION = "geez-daily-v109";
+const VERSION = "geez-daily-v110";
 const SHELL = [
   "./", "./index.html", "./config.js", "./manifest.webmanifest",
   "./vendor/supabase.js",
