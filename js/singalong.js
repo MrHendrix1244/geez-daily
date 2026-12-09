@@ -65,7 +65,7 @@ var SING = (function(){
   }
   function close() {
     if (!S) { const el = document.getElementById("singOv"); if (el) el.remove(); return; }
-    S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); if (E() && E().cool) E().cool(); dropMe();
+    S.tok++; clearTimeout(S.warmT); cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); if (E() && E().cool) E().cool(); dropMe();
     if (S.src instanceof Blob && S.url) URL.revokeObjectURL(S.url);
     const el = document.getElementById("singOv"); if (el) el.remove(); const done = S.onExit; S = null; if (done) done(); else if (window.ZEMA && ZEMA._api && ZEMA._api.draw) ZEMA._api.draw();
   }
@@ -225,7 +225,10 @@ var SING = (function(){
   // 1. hear the line
   async function listenLine() {
     const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; S.going = false; prepLine(); draw(); focusLine(true);
-    if (S.mode === "repeat" && canScore() && E().warm) E().warm().catch(() => {}); // mic ready by the time the line ends
+    // open the mic only for the last ~1.2 s of the line (an open mic can make iPhone playback quieter), so it is ready
+    // the moment the line ends; closed again while the next line plays
+    clearTimeout(S.warmT); if (E() && E().cool && !E().recording()) E().cool();
+    if (S.mode === "repeat" && canScore() && E().warm) S.warmT = setTimeout(() => { if (!dead(tok)) E().warm().catch(() => {}); }, Math.max(0, dur * 1000 - 1200));
     if (S.mode === "along") {
       S.phase = "along"; setMsg();
       if (canScore()) { S.liveT = dur + 0.8; S.vFirst = null; S.noMeter = false; const recP = E().recordFile(dur + 0.8, onVoice); const ok = await playLine(tok); let take = null, err = null; try { take = await recP; } catch(e) { err = e; } if (!ok || dead(tok)) return;
@@ -243,6 +246,7 @@ var SING = (function(){
     try { S.audio.pause(); } catch(e) {}
     const first = S.cue ? firstNote(S.refC[S.i]) : null;
     if (first != null && A() && A().tone) { S.phase = "cue"; draw(); paint(0); A().tone(first, 0.45); await wait(500); if (dead(tok)) return; }
+    if (canScore() && E().warm) { try { await E().warm(); } catch(e) {} if (dead(tok)) return; } // "Recording" shows only once the mic is really on
     S.phase = "turn"; draw(); paint(0);
     if (!canScore()) { await sweep(dur + 0.6, tok); if (dead(tok)) return; S.phase = "result"; setMsg(); if (S.auto) { await wait(600); if (!dead(tok)) advance(); } return; }
     const max = dur * 1.8 + 3; S.liveT = Math.max(dur + 1.5, 2); S.noMeter = false; S.vFirst = null; S.vLast = null; S.recT0 = performance.now(); S.ended = false;
@@ -309,7 +313,7 @@ var SING = (function(){
       au.play().then(() => { S.raf = requestAnimationFrame(tick); }).catch(() => end(false)); });
   }
   function dropMe() { if (!S) return; try { if (S.meA) S.meA.pause(); } catch(e) {} if (S.meU) URL.revokeObjectURL(S.meU); S.meA = S.meU = null; }
-  function stop() { S.tok++; S.going = false; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} try { if (S.meA) S.meA.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
+  function stop() { S.tok++; S.going = false; clearTimeout(S.warmT); cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} try { if (S.meA) S.meA.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); }
   function click(e) {
     const t = e.target.closest("[data-sing],[data-singline]"); if (!t || !S) return; const a = t.dataset.sing, v = t.dataset.v;
     if (a === "words" && S.onWords) { const f = S.onWords; stop(); close(); f(); return; }
