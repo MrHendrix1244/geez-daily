@@ -59,6 +59,8 @@ var ZKNOWN = (function(){
   // (scripts/build-misbak-words.py), Aquaquam in Mahlete Tsige and Kidan in Tselote Kidan (scripts/build-zema-words.py)
   const FCATS = ["misbak", "aquaquam", "kidan", "tsige", "digua", "aqfeast", "zimare", "mewaseat", "meeraf", "mezaq", "wereb", "webmez"], FW = {}, fwLoad = {};
   let PSW = null; // kept for older checks: set once the current category's words have loaded
+  let TIMES = null, timesLoad = false; // data/zema/times.json: line times from scripts/align-words.py, confident clips only
+  function timesGet() { if (!TIMES && !timesLoad) { timesLoad = true; getJSON("data/zema/times.json").then(j => { TIMES = j; redraw(); }).catch(() => { TIMES = {}; }); } return TIMES; }
   function fwGet(cat) {
     if (FW[cat]) return FW[cat];
     if (!fwLoad[cat]) { fwLoad[cat] = true; getJSON("data/zema/" + cat + "-words.json").then(j => { FW[cat] = j; if (cat === K.cat) PSW = j; redraw(); }).catch(() => { FW[cat] = {}; }); }
@@ -66,7 +68,7 @@ var ZKNOWN = (function(){
   }
   function psalter(it) {
     if (!it || !FCATS.includes(K.cat)) return null;
-    const W = fwGet(K.cat); if (!W) return null; PSW = W;
+    const W = fwGet(K.cat); timesGet(); if (!W) return null; PSW = W;
     const m = W[it.rel]; if (!m) return null;
     return K.cat === "misbak" ? {ps:m[0], v:m[1], lines:m[2], label:"Psalm " + m[0] + ":" + m[1] + ", Ge'ez Psalter"} : {lines:m[1], label:m[0]};
   }
@@ -112,6 +114,11 @@ var ZKNOWN = (function(){
     const W = words(it); if (!W || !window.SING) return null;
     if (K.cat === "webmez" && W.src !== "priest") return {lines:mezLines(W.lines.map(l => l.g), it.auto), approx:true, source:"Words from " + W.label + " (spread over the recording by length, so the timing is approximate)"};
     if (W.src === "priest") return {lines:W.row.lines.filter(l => (l.g || "").trim()).map(l => ({a:l.t0, b:l.t1, g:l.g, en:l.en || ""})), approx:false, source:W.row.source || "", who:"reviewed by " + (W.who || "a priest")};
+    const T = timesGet(), tt = T && T[K.cat] && T[K.cat][it.rel];
+    if (tt && tt.length === it.auto.length) { // words per phrase, placed by a speech aligner (scripts/build-times.py)
+      const ws = W.lines.flatMap(l => l.g.split(/[\s፡]+/).filter(Boolean));
+      if (tt.reduce((x, y) => x + y, 0) === ws.length) { let k = 0; return {lines:it.auto.map((p, i) => ({a:p[0], b:p[1], g:ws.slice(k, k += tt[i]).join(" ")})).filter(l => l.g), approx:true, source:W.label + " (found automatically; words placed by a speech aligner)"}; }
+    }
     return {lines:SING.distribute(W.lines.map(l => l.g), it.auto), approx:true, source:K.cat === "webmez" ? "Words from " + W.label + " (spread over the recording, so the timing is approximate)" : W.label + " (found automatically)"};
   }
   // Mezmur words onto the recording's lines, whole text lines only: "አዝ" (chorus) is expanded to the first stanza,
@@ -491,6 +498,7 @@ var ZKNOWN = (function(){
     if (!K.cats[cat]) K.cats[cat] = await getJSON("data/zema/" + cat + ".json");
     if (FCATS.includes(cat) && !FW[cat]) { try { FW[cat] = await getJSON("data/zema/" + cat + "-words.json"); } catch(e) { FW[cat] = {}; } fwLoad[cat] = true; }
     if (cat === "misbak") PSW = FW.misbak;
+    if (!TIMES) { timesLoad = true; try { TIMES = await getJSON("data/zema/times.json"); } catch(e) { TIMES = {}; } }
   }
   // ★ saved chants (this phone + account): {url: {t, c, g, at}}; opened by url, so they survive the lists being rebuilt
   const SV = "geez-zk-saved";
