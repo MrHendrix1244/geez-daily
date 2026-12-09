@@ -89,17 +89,18 @@ var SING = (function(){
     if (S.phase === "along") return `<b style="color:var(--red)">🎤 Sing along</b> · ${L}`;
     if (S.phase === "scoring") return `<span class="qspin"></span> Comparing…`;
     if (S.phase === "result" && !r) return `Line ${S.i + 1} done.`;
-    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<b>Line ${S.i + 1}: <span style="color:${tone(r.overall)}">about ${Math.round(r.overall)}%</span> like ${esc(S.who || "the priest")}</b>${S.best[S.i] > r.overall ? ` <span class="note">(best ${S.best[S.i]}%)</span>` : ""} <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}${r.q ? `<br><span class="note">🎙 ${esc(r.q)}</span>` : ""}`;
+    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<span style="display:block;font-size:40px;font-weight:800;line-height:1.05;color:${tone(r.overall)}">${Math.round(r.overall)}<span style="font-size:18px;color:var(--mute)"> / 100</span></span><span class="note">Line ${S.i + 1} · ${word(r.overall)}${S.best[S.i] > r.overall ? ` · your best ${S.best[S.i]}` : ""} · <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button></span>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}${r.q ? `<br><span class="note">🎙 ${esc(r.q)}</span>` : ""}`;
     if (S.phase === "done") { const avg = avgBest(), nb = Object.keys(S.best).length;
       if (avg == null) return `<b>✓ Finished.</b> ${S.mic ? "No line could be scored. Sing a little louder, closer to the phone." : "Turn on 🎤 Score me in Options to get a score."}`;
       const prev = S.prev, weak = Object.entries(S.best).filter(([, v]) => v < 75).sort((a, b) => a[1] - b[1])[0], link = (k, t) => `<button data-sing="${k}" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">${t}</button>`;
-      return `<span style="display:block;font-size:38px;font-weight:800;line-height:1.1;color:${tone(avg)}">${avg}%</span><b>Your score</b> · ${nb} of ${S.lines.length} lines scored${Object.values(S.tries || {}).some(n => n > 1) ? " (best try per line)" : ""}
+      return `<span style="display:block;font-size:38px;font-weight:800;line-height:1.1;color:${tone(avg)}">${avg}<span style="font-size:18px;color:var(--mute)"> / 100</span></span><b>Your score</b> · ${nb} of ${S.lines.length} lines scored${Object.values(S.tries || {}).some(n => n > 1) ? " (best try per line)" : ""}
         ${prev ? `<br><span class="note">Last time ${prev.s}%${prev.best > prev.s ? ` · your best ${prev.best}%` : ""}${avg > prev.best ? " · <b>new best</b>" : avg > prev.s ? ` · up ${avg - prev.s}` : ""}</span>` : ""}
         <span style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px 0 4px">${S.lines.map((l, i) => `<button data-singline="${i}" aria-label="Line ${i + 1}: ${S.best[i] != null ? S.best[i] + "%" : "not scored"}" style="min-width:44px;min-height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:${S.best[i] != null ? tone(S.best[i]) : "var(--mute)"};font:inherit;font-weight:700;cursor:pointer">${S.best[i] != null ? S.best[i] : "–"}</button>`).join("")}</span>
         ${fixList()}${weak ? link("weak", "Practise line " + (+weak[0] + 1) + " again") + " · " : ""}${link("main", "sing it all again")}`; }
     if (S.phase === "paused") return `Paused at ${L}`;
-    return `${n} line${n === 1 ? "" : "s"}. ${S.mode === "repeat" ? "You'll hear each line, then say it back and get a score." : "Sing with the recording."}`;
+    return `${n} line${n === 1 ? "" : "s"}. ${S.mode === "repeat" ? "Tap ▶: hear a line, sing it back, get a score out of 100." : "Tap ▶ and sing with the recording."}<br><span class="note">Tap any line to start there.</span>`;
   }
+  const word = v => v >= 85 ? "excellent" : v >= 70 ? "good" : v >= 50 ? "getting there" : "listen again and copy the shape";
   // where to work: the weakest lines (under 75 %), each with what went wrong in its last try
   function fixList() {
     const w = Object.entries(S.best).filter(([, v]) => v < 75).sort((a, b) => a[1] - b[1]).slice(0, 3); if (!w.length) return "";
@@ -189,16 +190,14 @@ var SING = (function(){
   function controls() {
     const pill = (k, label, aria, red) => `<button data-sing="${k}" aria-label="${aria}" style="flex:1;max-width:320px;min-height:64px;border-radius:32px;border:0;background:${red ? "var(--red)" : "var(--card)"};color:${red ? "light-dark(#fff,#2a0006)" : "var(--ink)"};font:inherit;font-size:20px;font-weight:800;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)">${label}</button>`;
     const small = (k, label, dis) => `<button class="btn ghost" data-sing="${k}" style="min-height:48px;flex:1;max-width:160px" ${dis ? "disabled" : ""}>${label}</button>`;
+    const link = (k, label, dis) => `<button data-sing="${k}" style="border:0;background:none;color:var(--red);font:inherit;font-size:15px;font-weight:600;cursor:pointer;min-height:40px;padding:0 10px" ${dis ? "disabled" : ""}>${label}</button>`;
     const last = S.i >= S.lines.length - 1;
     if (S.phase === "wait") return `<div style="display:flex;justify-content:center">${pill("main", "🎤 Say it back", "Say it back", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("hear", "🎧 Hear again")}${small("next", last ? "Finish ›" : "Skip ›")}</div>`;
     if (S.phase === "turn") return `<div style="display:flex;justify-content:center">${pill("main", "■ Done", "Done singing", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("hear", "🎧 Hear again")}</div>`;
-    if (S.phase === "result") return `<div style="display:flex;justify-content:center">${pill("main", last || S.only ? "See my score ›" : "Next line ›", last ? "See my score" : "Next line", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("say", "🎤 Try again")}${small("hear", "🎧 Hear again")}</div>${S.last && !(S.res[S.i] || {}).err ? `<div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("me", "▶ Me")}${small("both", "⇄ Compare")}${window.STUDIO ? small("keep", S.kept === S.last ? "✓ Kept" : "💾 Keep", S.kept === S.last) : ""}</div>` : ""}`;
+    if (S.phase === "result") return `<div style="display:flex;justify-content:center">${pill("main", last || S.only ? "See my score ›" : "Next line ›", last ? "See my score" : "Next line", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("say", "🎤 Try again")}${small("hear", "🎧 Hear again")}</div>${S.last && !(S.res[S.i] || {}).err ? `<div style="display:flex;gap:4px;justify-content:center;margin-top:6px">${link("me", "▶ Hear me")}${link("both", "⇄ Compare")}${window.STUDIO ? link("keep", S.kept === S.last ? "✓ Kept" : "💾 Keep", S.kept === S.last) : ""}</div>` : ""}`;
     const running = RUN.includes(S.phase);
     return `<div style="display:flex;align-items:center;justify-content:center;gap:14px">
-          <button class="btn ghost" data-sing="prev" aria-label="Previous line" style="min-width:52px;min-height:52px" ${S.i ? "" : "disabled"}>‹</button>
-          <button data-sing="main" aria-label="${running ? "Pause" : "Start"}" style="width:76px;height:76px;border-radius:50%;border:0;background:var(--red);color:light-dark(#fff,#2a0006);font-size:30px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18)" ${S.phase === "scoring" ? "disabled" : ""}>${running ? "❚❚" : "▶"}</button>
-          <button class="btn ghost" data-sing="hear" aria-label="Hear this line again" style="min-width:52px;min-height:52px">↻</button>
-          <button class="btn ghost" data-sing="next" aria-label="Next line" style="min-width:52px;min-height:52px" ${!last ? "" : "disabled"}>›</button></div>`;
+          <button data-sing="main" aria-label="${running ? "Pause" : "Start"}" style="width:76px;height:76px;border-radius:50%;border:0;background:var(--red);color:light-dark(#fff,#2a0006);font-size:30px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.18)" ${S.phase === "scoring" ? "disabled" : ""}>${running ? "❚❚" : "▶"}</button></div>`;
   }
   const setMsg = () => { const m = document.getElementById("singMsg"); if (m) m.innerHTML = banner();
     const c = document.getElementById("singCtl"); if (c) c.innerHTML = controls();
@@ -312,7 +311,7 @@ var SING = (function(){
   function click(e) {
     const t = e.target.closest("[data-sing],[data-singline]"); if (!t || !S) return; const a = t.dataset.sing, v = t.dataset.v;
     if (a === "words" && S.onWords) { const f = S.onWords; stop(); close(); f(); return; }
-    if (t.dataset.singline != null && a == null) { const wasDone = S.phase === "done"; stop(); S.i = +t.dataset.singline; if (wasDone && S.saved) { S.only = true; return listenLine(); } S.phase = "paused"; draw(); focusLine(true); return; }
+    if (t.dataset.singline != null && a == null) { const wasDone = S.phase === "done"; stop(); S.i = +t.dataset.singline; if (wasDone && S.saved) S.only = true; return listenLine(); } // tap a line: start there
     if (a === "close") return close();
     if (a === "main") {
       if (S.phase === "wait") return sayBack();
