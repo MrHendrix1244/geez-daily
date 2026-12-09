@@ -98,7 +98,7 @@
   };
 
   // ---------- recordings: private storage bucket ----------
-  const EXT = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/heic":"heic","video/quicktime":"mov","video/webm":"webm","video/mp4v":"mp4","audio/mp4":"m4a","audio/x-m4a":"m4a","audio/m4a":"m4a","video/mp4":"m4a","audio/aac":"aac","audio/mpeg":"mp3","audio/mp3":"mp3","audio/wav":"wav","audio/x-wav":"wav","audio/wave":"wav","audio/webm":"webm","audio/ogg":"ogg"};
+  const EXT = {"audio/mpeg":"mp3","audio/mp3":"mp3","audio/wav":"wav","audio/x-wav":"wav","audio/webm":"webm","audio/ogg":"ogg","audio/aac":"aac","image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/heic":"heic","video/quicktime":"mov","video/webm":"webm","video/mp4v":"mp4","audio/mp4":"m4a","audio/x-m4a":"m4a","audio/m4a":"m4a","video/mp4":"m4a","audio/aac":"aac","audio/mpeg":"mp3","audio/mp3":"mp3","audio/wav":"wav","audio/x-wav":"wav","audio/wave":"wav","audio/webm":"webm","audio/ogg":"ogg"};
   const assets = {
     any:true,
     async upload(blob, opts) {

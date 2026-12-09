@@ -64,3 +64,9 @@
 - Tested on the local Postgres copy: student writes and reads own rows; lesson priest reads; another user reads 0 rows and
   cannot write; a student cannot write as someone else; the priest's update changes 0 rows; anon is refused; scores clamp to 0–100.
 - The student can stop sharing (Sing screen → Options); the app then sends nothing. The About page lists it.
+
+
+## Mezmurs added by members (v104)
+- Collection `mezmurs` in `docs` (update-21 adds it to `can_write`); audio in the private `audio` bucket, in the uploader's own folder (25 MB limit). Readable by members only; changed or deleted only by the uploader or the admin (existing policies).
+- Each document holds the title, feast group, words, line timings, the melody line as numbers, the uploader's display name and user id. No email.
+- Reports go privately to the admin through `report_video` with the id `mezmur:<id>`.

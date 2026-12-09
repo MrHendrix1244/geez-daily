@@ -177,6 +177,77 @@ var ZEMA = (function(){
     let ok = false; try { ok = await ZKNOWN.singAt("webmez", x.m[0], x.m[1], 0); } catch(err) {}
     t.disabled = false; if (!ok) { t.textContent = "Couldn't open the singing screen. Check your connection."; } });
   const wRedraw = () => { const b = document.getElementById("zWres"); if (b) b.innerHTML = wRows(); };
+  // ---------- Zema "Sing it back": the Known-zema lines that have words (data/zema/sing.json, scripts/build-zema-sing.py) ----------
+  // Same steps as the Mezmur list: pick a collection and a feast month, read the words, hear a line, sing it back, score /100.
+  let zS = null, zSLoad = false, zSErr = false, zSq = "", zSc = "", zSg = null, zSn = 12, zSopen = "";
+  const zSW = {};
+  const curMon = () => { try { return (window.ZKNOWN && ZKNOWN._eth().month) || 0; } catch(e) { return 0; } };
+  function sLoad() {
+    if (zS || zSLoad) return; zSLoad = true;
+    fetch("data/zema/sing.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+      zS = {cats:d.cats.map(c => [c[0], c[1], c[3].length]), items:[]};
+      d.cats.forEach(([cat, name, , groups]) => { let w = 0; groups.forEach(([gn, mon, rows], gk) => rows.forEach(([t, g, i, first]) => zS.items.push({cat, name, gn, gk, mon, t, g, i, first, w:w++, k:cat + ":" + g + ":" + i, n:zNorm(t + " " + first + " " + gn)}))); });
+      zSLoad = false; draw(); }).catch(() => { zSLoad = false; zSErr = true; draw(); });
+  }
+  function sList() {
+    if (!zS) return []; const m = curMon(), toks = zNorm(zSq).split(" ").filter(Boolean);
+    return zS.items.filter(x => (!zSc || x.cat === zSc) && (zSg === "mon" ? x.mon === m : zSg != null && zSg !== "" ? x.gk === +zSg : true) && toks.every(t => x.n.includes(t)));
+  }
+  function sWords(x) {
+    const W = zSW[x.cat];
+    if (!W) { if (W !== false) { zSW[x.cat] = false; fetch("data/zema/sing-" + x.cat + ".json").then(r => r.json()).then(j => { zSW[x.cat] = j; sRedraw(); }).catch(() => { delete zSW[x.cat]; }); } return `<p class="note" style="margin:0">Loading the words…</p>`; }
+    const w = W[x.w]; if (!w) return "";
+    return `<div class="gz" style="font-size:20px;font-weight:700;margin-bottom:8px">${esc(x.t)}</div>` + w[1].map(l => l.trim() ? `<div class="gz" style="font-size:19px;line-height:1.6">${esc(l)}</div>` : `<div style="height:10px"></div>`).join("")
+      + `<p class="note" style="margin:8px 0 0">Words: ${esc(w[0])}. Recording: ethiopianorthodox.org.</p>`;
+  }
+  function sRows() {
+    const L = sList();
+    if (!L.length) return `<p class="note" style="margin:8px 0 0">Nothing found${zSq ? ` for “${esc(zSq)}”` : ""}. Try another word, or choose all months.</p>`;
+    return `<p class="note" style="margin:8px 0 2px">${L.length.toLocaleString()} zema line${L.length === 1 ? "" : "s"}</p>` + L.slice(0, zSn).map(x => {
+      const open = zSopen === x.k;
+      return `<div style="border-top:1px solid var(--line)"><button data-zsx="${esc(x.k)}" aria-expanded="${open}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">🎤</span><span style="flex:1;min-width:0"><b class="gz">${esc(x.t)}</b><br><span class="note">${esc(x.gn)} · ${esc(x.name)}</span></span><span aria-hidden="true">${open ? "▾" : "›"}</span></button>
+        ${open ? `<div style="padding:0 0 12px"><button class="btn" data-zssing="${esc(x.k)}" style="width:100%;min-height:52px;margin-bottom:8px">🎤 Hear a line, sing it back: score out of 100</button><div style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);max-height:65vh;overflow:auto">${sWords(x)}</div></div>` : ""}</div>`;
+    }).join("") + (L.length > zSn ? `<button class="btn ghost" data-zsmore style="width:100%;margin-top:8px;min-height:44px">Show more (${(L.length - zSn).toLocaleString()} left)</button>` : "");
+  }
+  function zemaSingCard() {
+    sLoad();
+    const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)", m = curMon();
+    if (zS && zSg == null) zSg = zS.items.some(x => x.mon === m) ? "mon" : "";
+    const inCat = zS ? zS.items.filter(x => !zSc || x.cat === zSc) : [], monN = inCat.filter(x => x.mon === m).length;
+    const groups = zS && zSc ? [...new Map(inCat.map(x => [x.gk, x.gn])).entries()] : [];
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Sing it back${zS ? ` (${zS.items.length.toLocaleString()} zema lines)` : ""}</h2>
+      <p class="note" style="margin:0 0 8px">Every line here works the same way: read the words, hear one line, it stops, you sing it back and get a score out of 100. Grouped by collection and by the month of the feast.</p>
+      ${zS ? `<div style="display:grid;gap:8px"><input id="zSq" type="search" value="${esc(zSq)}" placeholder="Any word, e.g. ሚካኤል" aria-label="Search zema with words" class="gz" style="${sel}">
+        <select id="zSc" aria-label="Collection" style="${sel}"><option value="">All collections</option>${zS.cats.map(c => `<option value="${c[0]}" ${c[0] === zSc ? "selected" : ""}>${esc(c[1])} (${zS.items.filter(x => x.cat === c[0]).length})</option>`).join("")}</select>
+        <select id="zSg" aria-label="Month or group" style="${sel}"><option value="">${zSc ? "All groups" : "All months"}</option>${m && monN ? `<option value="mon" ${zSg === "mon" ? "selected" : ""}>📅 This month: ${ZMON[m - 1]} (${monN})</option>` : ""}${groups.map(([gk, gn]) => `<option value="${gk}" ${String(gk) === String(zSg) ? "selected" : ""}>${esc(gn)}</option>`).join("")}</select></div>
+        <div id="zSres">${sRows()}</div>` : `<p class="note">${zSErr ? "Couldn't load the list. Check your connection." : "Loading…"}</p>`}</div>`;
+  }
+  const sRedraw = () => { const b = document.getElementById("zSres"); if (b) b.innerHTML = sRows(); };
+  document.addEventListener("input", e => { if (e.target && e.target.id === "zSq") { zSq = e.target.value; zSn = 12; clearTimeout(sRedraw.t); sRedraw.t = setTimeout(sRedraw, 150); } });
+  document.addEventListener("change", e => { const id = e.target && e.target.id; if (id === "zSc") { zSc = e.target.value; zSg = ""; zSn = 12; zSopen = ""; draw(); } else if (id === "zSg") { zSg = e.target.value; zSn = 12; zSopen = ""; sRedraw(); } });
+  document.addEventListener("click", async e => { const t = e.target.closest && e.target.closest("[data-zsx],[data-zsmore],[data-zssing]"); if (!t) return;
+    if (t.hasAttribute("data-zsmore")) { zSn += 24; return sRedraw(); }
+    if (t.dataset.zsx != null) { zSopen = zSopen === t.dataset.zsx ? "" : t.dataset.zsx; return sRedraw(); }
+    const [cat, g, i] = t.dataset.zssing.split(":"); if (!window.ZKNOWN) return; DOCK.stop(); t.disabled = true;
+    let ok = false; try { ok = await ZKNOWN.singAt(cat, +g, +i, 0); } catch(err) {}
+    t.disabled = false; if (!ok) t.textContent = "Couldn't open the singing screen. Check your connection."; });
+  // ---------- side bar: the practice tools (a column on wide screens, a row of buttons on phones) ----------
+  function sideBar(mode) {
+    const T = mode === "mezmur"
+      ? [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-zt="studio"', "🎙", "My takes"], ['data-zmic="1"', "🎤", "Mic check"]]
+      : [['data-zt="known"', "♫", "Known zemas"], ['data-zt="studio"', "🎙", "My takes"], ['data-zt="modes"', "🎧", "Hear the modes"], ['data-zt="signs"', "ፍ", "Yared's signs"], ['data-zt="lab"', "↗", "Pitch warm-ups"],
+         ['data-zt="quiz"', "👂", "Ear check"], ['data-zt="rhythm"', "🥁", "Aquaquam rhythm"], ['data-zjump="zPriest"', "🧑‍🏫", "Practise with your priest"], ['data-goteach="1"', "👥", "Classes and teaching"],
+         ['data-zmic="1"', "🎤", "Mic check"], ['data-zt="learn"', "📘", "About zema & aquaquam"], ['data-zt="wereb"', "♪", "Werebs"], ['data-zt="lib"', "📚", "Mergeta library"], ['data-zt="refs"', "💾", "Saved on this phone"]];
+    return `<nav class="zside" aria-label="Practice tools"><div class="note zside-h">Practice tools</div>${T.map(([a, ic, t]) => `<button ${a} class="zside-b"><span aria-hidden="true" class="zside-i">${ic}</span>${esc(t)}</button>`).join("")}</nav>`;
+  }
+  const ZSIDE_CSS = `<style id="zsidecss">.zlayout{display:block}.zside{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding-bottom:4px;scrollbar-width:none}.zside::-webkit-scrollbar{display:none}
+    .zside-h{display:none}.zside-b{flex:none;display:flex;gap:6px;align-items:center;min-height:44px;padding:8px 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+    .zside-i{font-size:18px}
+    @media (min-width:900px){.zlayout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;align-items:start;width:min(1100px,calc(100vw - 48px));margin-left:calc((100% - min(1100px,calc(100vw - 48px))) / 2)}
+      .zside{position:sticky;top:12px;flex-direction:column;overflow:visible;margin:0;padding:10px;border-radius:18px;background:var(--card)}.zside-h{display:block;padding:4px 8px 6px}
+      .zside-b{width:100%;border:0;border-radius:12px;background:none;white-space:normal;text-align:left}.zside-b:hover{background:var(--bg)}}</style>`;
+  const layout = (mode, main) => ZSIDE_CSS + `<div class="zlayout">${sideBar(mode)}<div class="zmain">${main}</div></div>`;
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zjump]"); if (!t) return; const el = document.getElementById(t.dataset.zjump); if (el) el.scrollIntoView({behavior:"smooth", block:"start"}); });
   document.addEventListener("input", e => { if (e.target && e.target.id === "zWq") { zWq = e.target.value; zWn = 12; clearTimeout(wRedraw.t); wRedraw.t = setTimeout(wRedraw, 150); } });
   document.addEventListener("change", e => { if (e.target && e.target.id === "zWg") { zWg = e.target.value; zWn = 12; zWopen = -1; wRedraw(); } });
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zw],[data-zwmore]"); if (!t) return;
@@ -1354,7 +1425,6 @@ var ZEMA = (function(){
       ${!hasPriest ? `<p class="mute" style="margin:0">Unlocks once the priest has recorded.</p>` : `<p class="mute" style="margin:0 0 14px">${Q.res && Q.rec !== "student" ? "Your match is below. Record again as often as you like." : "Listen to the priest first. Then tap the button and sing the same line. You can sing in your own key."}</p>${bigButton("student", Q.res ? "Student: record again" : "Student: record", "#0b5e40", true)}`}</div>`;
     const step3 = Q.res && c ? `<div class="card qcard">${stepHead(3, "Your match", true, false)}${vResult(c)}</div>` : hasPriest ? `<div class="card qcard" style="opacity:.55">${stepHead(3, "Your match", false, false)}<p class="mute" style="margin:0">Appears after you sing.</p></div>` : "";
     const status = (z.micBlocked ? micHelp() : "") + (Q.busy ? `<div class="card" style="display:flex;gap:10px;align-items:center"><span class="qspin"></span>${esc(Q.busy)}</div>` : "") + (Q.msg ? `<div class="card" style="background:var(--bad)">${esc(Q.msg)}</div>` : "");
-    const more = [["learn","About zema & aquaquam"],["wereb","Werebs"],["lib","Mergeta library"],["lab","Pitch warm-ups"],["quiz","Ear check"],["rhythm","Aquaquam rhythm"],["refs","Saved on this phone"]];
     hookFeedback();
     const S = window.SOCIAL, priest = S && S.isPriest(), tc = S ? S.teachCount() : 0;
     const teachCard = `<button class="card qcard" data-goteach="1" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--green);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--green);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">${priest ? "✣" : "♪"}</span><span style="flex:1"><b style="font-size:18px">${priest ? "Priest dashboard" : "Learn with a priest"}</b><br><span class="note">${priest ? "Students, requests, classes, lessons and feedback" : "Find a priest, get lessons and voice feedback"}</span></span><span class="tcount" ${tc ? "" : "hidden"} style="background:var(--red);color:#fff;border-radius:99px;padding:2px 9px;font-weight:800">${tc}</span><span style="color:var(--mute);font-size:22px">›</span></button>`;
@@ -1377,8 +1447,9 @@ var ZEMA = (function(){
       ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
     const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? (k === "mezmur" ? "var(--gold-ink)" : "var(--red)") : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
     const h1 = document.querySelector("#zemaHead"); if (h1) h1.innerHTML = zMode === "mezmur" ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>';
-    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + webCard(); }  // only mezmurs that can be sung back and scored (v103)
-    setTimeout(zSearchDraw, 0); return tabs + zSearchCard() + todayCard(row) + savedCard(row) + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? `<h2 style="margin:14px 0 10px">Zema school</h2>` + ZTRAIN.hub() : knownCard) + teachCard + `<h3 style="margin:6px 0 10px">Practise on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + `<details class="card" style="margin-top:20px"><summary style="cursor:pointer;font-weight:700">More practice tools</summary><div style="display:grid;gap:8px;margin-top:12px">${more.map(m => `<button class="list-row" data-zt="${m[0]}" style="padding:10px 0">${m[1]}<span style="margin-left:auto;color:var(--mute)">›</span></button>`).join("")}</div></details>`;
+    if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + layout("mezmur", zSearchCard() + webCard() + (window.MEZADD ? MEZADD.card() : "")); }  // only mezmurs that can be sung back and scored (v103)
+    // v104: the main section is the zema list with words (like Mezmur); every practice tool is in the side bar
+    setTimeout(zSearchDraw, 0); return tabs + layout("zema", zSearchCard() + zemaSingCard() + todayCard(row) + savedCard(row) + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? "" : knownCard) + teachCard + `<h3 id="zPriest" style="margin:6px 0 10px;scroll-margin-top:12px">Practise with your priest on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c));
   }
   // Ge'ez mezmurs with words, sound and a score (Mahlete Tsige texts matched to ethiopianorthodox.org recordings)
   function gezCard(row) {
@@ -1735,6 +1806,6 @@ var ZEMA = (function(){
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },
     _test: {yin, pyinCands, pyinPath, midi, compare, melodyMatch, chantStart, synthContour, EX, BASE},
-    _api: {notesOf, noteCompare, scaleOf, onScale, noteIssues, noteSummary, tone:(m, d) => playNotes([{st:0, d:d || 0.7}], m), tip, chantStart, cleanLine:c => { if (!c || !c.length) return []; const t0 = c[0][0]; return clean(grid(c.map(q => [q[0] - t0, q[1]]))).map((m, i) => [t0 + i * 0.05, m]); }, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
+    _api: {encC, notesOf, noteCompare, scaleOf, onScale, noteIssues, noteSummary, tone:(m, d) => playNotes([{st:0, d:d || 0.7}], m), tip, chantStart, cleanLine:c => { if (!c || !c.length) return []; const t0 = c[0][0]; return clean(grid(c.map(q => [q[0] - t0, q[1]]))).map((m, i) => [t0 + i * 0.05, m]); }, quality, qualityHTML, lastQuality:() => lastQ, curAudio:() => curEl, esc, z, decC, trim, detailed, detailFeedback, observe, plot, bar, recordLive, decodeFile, contourFromBuffer, playSrc, stopPlay, playing, micFail, micHelp, hasMic, nName, draw, stopLive:() => { if (live) live.stop = true; }, isLive:() => !!live}
   };
 })();

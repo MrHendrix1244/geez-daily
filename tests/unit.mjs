@@ -101,4 +101,13 @@ t("web mezmurs: every item has a title, Ge'ez words, a source link, https media 
 t("web mezmurs: every recording has a melody line to score against, and words to sing", () => { const D = JSON.parse(fs.readFileSync("data/mezmur-web.json", "utf8")), M = JSON.parse(fs.readFileSync("data/zema/webmez.json", "utf8")), W = JSON.parse(fs.readFileSync("data/zema/webmez-words.json", "utf8"));
   for (const x of D.items) { assert.ok(x[3] && x[7], x[0] + ": cannot be scored (no audio or melody)"); const it = M.groups[x[7][0]][1][x[7][1]]; assert.equal(it[0], x[0]);
     const ch = JSON.parse(fs.readFileSync(`data/zema/webmez-${it[5][0]}.json`, "utf8")); assert.ok(ch[it[5][1]] && ch[it[5][1]].length > 100, x[0] + ": contour"); assert.ok(it[4].length >= 2 && W[it[1]] && W[it[1]][1].some(Boolean), x[0]); } });
+t("zema sing list: every line has words, a valid place in its collection, and a month 0-13", () => { const D = JSON.parse(fs.readFileSync("data/zema/sing.json", "utf8")); let n = 0;
+  for (const [cat, name, base, groups] of D.cats) { const W = JSON.parse(fs.readFileSync(`data/zema/sing-${cat}.json`, "utf8")), C = JSON.parse(fs.readFileSync(`data/zema/${cat}.json`, "utf8")); let w = 0;
+    for (const [gn, mon, rows] of groups) { assert.ok(mon >= 0 && mon <= 13, gn); for (const [t, g, i] of rows) { assert.equal(C.groups[g][1][i][0], t); assert.ok(W[w] && W[w][1].some(l => /[\u1200-\u137F]/.test(l)), t + ": words"); w++; n++; } }
+    assert.equal(w, W.length, cat); }
+  assert.ok(n > 1500, "only " + n); });
+{ const MZ = load("js/mezadd.js", {window:{}, document:{addEventListener(){}}}).window.MEZADD, v = [];
+  for (const [len, gap] of [[40, 12], [30, 6], [44, 2], [36, 0]]) { for (let k = 0; k < len; k++) v.push(600); for (let k = 0; k < gap; k++) v.push(-1); }
+  t("add a mezmur: automatic timing cuts at the long pauses", () => { const L = MZ._autoLines(v, ["a", "b", "c", "d"]);
+    assert.deepEqual(L.map(l => l.g), ["a", "b", "c", "d"]); assert.equal(L[0].a, 0); assert.ok(Math.abs(L[1].a - 46 * 0.05) < 0.2, L[1].a); assert.ok(Math.abs(L[2].a - 85 * 0.05) < 0.2, L[2].a); assert.ok(L[3].a > L[2].a && L[3].b > L[3].a); }); }
 console.log(n + " checks passed");
