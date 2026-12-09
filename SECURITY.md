@@ -70,3 +70,11 @@
 - Collection `mezmurs` in `docs` (update-21 adds it to `can_write`); audio in the private `audio` bucket, in the uploader's own folder (25 MB limit). Readable by members only; changed or deleted only by the uploader or the admin (existing policies).
 - Each document holds the title, feast group, words, line timings, the melody line as numbers, the uploader's display name and user id. No email.
 - Reports go privately to the admin through `report_video` with the id `mezmur:<id>`.
+
+## Training data for the zema AI (update-22, v111)
+- Off by default. A student switches on "Help teach the AI" (Zema → 🤖 Teach the AI). Only then is each scored line kept: the recording of that line (private bucket `ai`, in the student's own folder, 5 MB limit), the app's measurements and melody lines as numbers, and which reference line it was (`ai_takes`).
+- Who can see it: the student, priests and the admin (row-level security on `ai_takes` and on bucket `ai`). Other members cannot.
+- Priests rate takes blind (the app's score is not shown) in `ai_ratings`; a priest cannot rate their own takes. Ratings are readable by priests and the admin.
+- The student can switch off at any time (no more uploads) and delete every take they gave, with its ratings, from the same screen.
+- The admin's download replaces student and rater ids with short random labels; the audio stays in the private store.
+- A trained rater (`data/ai/rater.json`) holds only model weights, no recordings, and is published only when it agrees with priests better than the current score on takes it was not trained on.

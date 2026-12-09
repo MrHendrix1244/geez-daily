@@ -89,7 +89,7 @@ var SING = (function(){
     if (S.phase === "along") return `<b style="color:var(--red)">🎤 Sing along</b> · ${L}`;
     if (S.phase === "scoring") return `<span class="qspin"></span> Comparing…`;
     if (S.phase === "result" && !r) return `Line ${S.i + 1} done.`;
-    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<span style="display:block;font-size:40px;font-weight:800;line-height:1.05;color:${tone(r.overall)}">${Math.round(r.overall)}<span style="font-size:18px;color:var(--mute)"> / 100</span></span><span class="note">Line ${S.i + 1} · ${word(r.overall)}${S.best[S.i] > r.overall ? ` · your best ${S.best[S.i]}` : ""} · <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button></span>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}${S.going ? `<br><span class="note">${S.only || S.i >= S.lines.length - 1 ? "Finishing…" : "Next line in a moment…"} Tap Try again to stay.</span>` : ""}${r.q ? `<br><span class="note">🎙 ${esc(r.q)}</span>` : ""}`;
+    if (S.phase === "result" && r) return r.err ? `<span style="color:var(--red)">${esc(r.err)}</span>` : `<span style="display:block;font-size:40px;font-weight:800;line-height:1.05;color:${tone(r.overall)}">${Math.round(r.overall)}<span style="font-size:18px;color:var(--mute)"> / 100</span></span><span class="note">Line ${S.i + 1} · ${word(r.overall)}${r.ai ? " · 🤖 rated like a priest" : ""}${S.best[S.i] > r.overall ? ` · your best ${S.best[S.i]}` : ""} · <button data-sing="details" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">details</button></span>${r.tip ? `<br><span style="font-size:15px">${esc(r.tip)}</span>` : ""}${S.going ? `<br><span class="note">${S.only || S.i >= S.lines.length - 1 ? "Finishing…" : "Next line in a moment…"} Tap Try again to stay.</span>` : ""}${r.q ? `<br><span class="note">🎙 ${esc(r.q)}</span>` : ""}`;
     if (S.phase === "done") { const avg = avgBest(), nb = Object.keys(S.best).length;
       if (avg == null) return `<b>✓ Finished.</b> ${S.mic ? "No line could be scored. Sing a little louder, closer to the phone." : "Turn on 🎤 Score me in Options to get a score."}`;
       const prev = S.prev, weak = Object.entries(S.best).filter(([, v]) => v < 75).sort((a, b) => a[1] - b[1])[0], link = (k, t) => `<button data-sing="${k}" style="border:0;background:none;color:var(--red);text-decoration:underline;font:inherit;cursor:pointer;padding:0">${t}</button>`;
@@ -298,7 +298,10 @@ var SING = (function(){
   async function scoreTake(take, tok) {
     S.phase = "scoring"; setMsg();
     try { const r = await S.score(S.i, take); if (dead(tok)) return; S.res[S.i] = r || {err:"No score for this line."}; const qi = take && take.quality && take.quality.issues && take.quality.issues[0]; if (qi) S.res[S.i] = Object.assign({}, S.res[S.i], {q:qi[1]}); S.tries = S.tries || {}; S.tries[S.i] = (S.tries[S.i] || 0) + 1;
-      if (r && r.overall != null) S.best[S.i] = Math.max(S.best[S.i] || 0, Math.round(r.overall)); }
+      // the trained zema AI rater (only present once it has beaten the current score against priests' ratings)
+      if (r && r.overall != null && window.AITRAIN && AITRAIN.rater()) { const v = AITRAIN.rate(S.refC[S.i], take && take.contour); if (v != null) { r.measured = r.overall; r.overall = v; r.ai = true; } }
+      if (r && r.overall != null) S.best[S.i] = Math.max(S.best[S.i] || 0, Math.round(r.overall));
+      if (r && r.overall != null && window.AITRAIN && AITRAIN.on()) { const l = S.lines[S.i]; AITRAIN.collect({key:S.key || S.title, line:S.i, src:S.srcRef || (typeof S.src === "string" ? S.src : ""), a:(S.offset || 0) + l.a, b:(S.offset || 0) + l.b, title:S.title, words:l.g || "", take, refC:S.refC[S.i], score:r.overall}); } }
     catch(e) { if (dead(tok)) return; S.res[S.i] = {err:(e && e.message) || "Couldn't compare this take."}; }
     dropMe(); if (take) take.voiceAt = S.mode === "repeat" && S.vFirst != null ? S.vFirst : 0; S.last = take; S.phase = "result"; setMsg();
   }

@@ -234,10 +234,10 @@ var ZEMA = (function(){
   // ---------- side bar: the practice tools (a column on wide screens, a row of buttons on phones) ----------
   function sideBar(mode) {
     const T = mode === "mezmur"
-      ? [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-zt="studio"', "🎙", "My takes"], ['data-zmic="1"', "🎤", "Mic check"]]
+      ? [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-zt="studio"', "🎙", "My takes"], ['data-zmic="1"', "🎤", "Mic check"], ['data-aitrain="1"', "🤖", "Teach the AI"]]
       : [['data-zt="known"', "♫", "Known zemas"], ['data-zt="studio"', "🎙", "My takes"], ['data-zt="modes"', "🎧", "Hear the modes"], ['data-zt="signs"', "ፍ", "Yared's signs"], ['data-zt="lab"', "↗", "Pitch warm-ups"],
          ['data-zt="quiz"', "👂", "Ear check"], ['data-zt="rhythm"', "🥁", "Aquaquam rhythm"], ['data-zjump="zPriest"', "🧑‍🏫", "Practise with your priest"], ['data-goteach="1"', "👥", "Classes and teaching"],
-         ['data-zmic="1"', "🎤", "Mic check"], ['data-zt="learn"', "📘", "About zema & aquaquam"], ['data-zt="wereb"', "♪", "Werebs"], ['data-zt="lib"', "📚", "Mergeta library"], ['data-zt="refs"', "💾", "Saved on this phone"]];
+         ['data-zmic="1"', "🎤", "Mic check"], ['data-aitrain="1"', "🤖", "Teach the AI"], ['data-zt="learn"', "📘", "About zema & aquaquam"], ['data-zt="wereb"', "♪", "Werebs"], ['data-zt="lib"', "📚", "Mergeta library"], ['data-zt="refs"', "💾", "Saved on this phone"]];
     return `<nav class="zside" aria-label="Practice tools"><div class="note zside-h">Practice tools</div>${T.map(([a, ic, t]) => `<button ${a} class="zside-b"><span aria-hidden="true" class="zside-i">${ic}</span>${esc(t)}</button>`).join("")}</nav>`;
   }
   const ZSIDE_CSS = `<style id="zsidecss">.zlayout{display:block}.zside{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;padding-bottom:4px;scrollbar-width:none}.zside::-webkit-scrollbar{display:none}
@@ -590,6 +590,7 @@ var ZEMA = (function(){
     }
   }
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-zmic]")) micCheck(); });
+  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-aitrain]") && window.AITRAIN) AITRAIN.open(); });
 
   // ---------- synth ----------
   const BASE = {low:45, mid:50, high:57}; // A2, D3, A3

@@ -48,7 +48,7 @@ window.MEZADD = (() => {
     let src; try { src = await window.__mediaUrl(x.audio); } catch(e) { alert("Couldn't load the recording. Check your connection."); return; }
     const grid = Z.decC(x.c), lines = x.lines.filter(l => l.b > l.a);
     const refAt = (a, b) => { const d = grid.filter(q => q[0] >= a - 0.001 && q[0] <= b + 0.001), out = Z.trim(d); out.lead = ((d.find(q => q[1] != null) || [a])[0]) - a; return out; };
-    SING.open({title:x.title, who:(x.by && x.by.name) || "the recording", src, offset:0, lines:lines.map(l => ({a:l.a, b:l.b, g:l.g})), approx:!!x.auto,
+    SING.open({srcRef:x.audio, title:x.title, who:(x.by && x.by.name) || "the recording", src, offset:0, lines:lines.map(l => ({a:l.a, b:l.b, g:l.g})), approx:!!x.auto,
       source:"Added by " + ((x.by && x.by.name) || "a member") + (x.auto ? " (lines timed automatically)" : ""), key:"cm:" + x.id,
       score:async (i, take) => {
         const l = lines[i]; if (!take.contour) return null;
