@@ -476,7 +476,16 @@ var ZEMA = (function(){
   // made after the mic is granted, and time comes from the page clock. If the meter still gets no samples, the
   // recording carries on and the pitch line is read from the recorded file afterwards (meter:false).
   let lastMic = null;
-  async function getMic() {
+  // a warm microphone: kept open while the Sing screen is open, so each "say it back" starts recording at once
+  // (opening the mic on iPhone takes about 0.5-1.5 s, and the first sung notes were lost in that gap)
+  let warmS = null, warmP = null;
+  const liveS = s => s && s.getTracks().some(t => t.readyState === "live");
+  function warmMic() { if (liveS(warmS)) return Promise.resolve(warmS); if (warmP) return warmP;
+    try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch(e) {}
+    warmP = openMic().then(s => { warmS = s; warmP = null; return s; }, e => { warmP = null; throw e; }); return warmP; }
+  function coolMic() { if (warmS) warmS.getTracks().forEach(t => { try { t.stop(); } catch(e) {} }); warmS = null; if (!live) { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {} } }
+  async function getMic() { if (liveS(warmS)) return warmS; if (warmP) { try { const s = await warmP; if (liveS(s)) return s; } catch(e) {} } return openMic(); }
+  async function openMic() {
     const md = navigator.mediaDevices; if (!md || !md.getUserMedia) { const e = new Error("This browser can't use the microphone here."); e.name = "NotSupportedError"; throw e; }
     try { return await md.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); }
     catch(e) { if (e && (e.name === "OverconstrainedError" || e.name === "TypeError")) return await md.getUserMedia({audio:true}); throw e; }
@@ -484,13 +493,13 @@ var ZEMA = (function(){
   async function recordLive(seconds, onFrame) {
     const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch(e) {} };
     session("play-and-record");
-    let stream; try { stream = await getMic(); } catch(e) { session("playback"); lastMic = {ok:false, err:(e && e.name || "") + ": " + (e && e.message || e), at:Date.now()}; throw e; }
+    let stream; try { stream = await getMic(); } catch(e) { if (!liveS(warmS)) session("playback"); lastMic = {ok:false, err:(e && e.name || "") + ": " + (e && e.message || e), at:Date.now()}; throw e; }
     z.micBlocked = false; z.micErr = "";
     const AC = window.AudioContext || window.webkitAudioContext; let A = null, an = null;
     try { A = new AC(); const src = A.createMediaStreamSource(stream); an = A.createAnalyser(); an.fftSize = 2048; src.connect(an); if (A.state !== "running") A.resume().catch(() => {}); } catch(e) { an = null; }
     let rec = null, chunks = [], mime = "";
     try { rec = new MediaRecorder(stream); mime = rec.mimeType || ""; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); }; rec.start(); } catch(e) { rec = null; }
-    const stopAll = () => { stream.getTracks().forEach(tr => { try { tr.stop(); } catch(e) {} }); if (A) { try { A.close(); } catch(e) {} } session("playback"); };
+    const stopAll = () => { if (stream !== warmS) { stream.getTracks().forEach(tr => { try { tr.stop(); } catch(e) {} }); session("playback"); } if (A) { try { A.close(); } catch(e) {} } };
     if (!rec && !an) { stopAll(); throw new Error("This browser can't record sound."); }
     const buf = new Float32Array(2048), out = [], fr = [], T0 = performance.now(), me = {stop:false, meter:an ? null : false}; live = me;
     let samples = false;
@@ -1801,7 +1810,7 @@ var ZEMA = (function(){
     const f = new File([out.blob], "recording." + ext, {type:out.blob.type || "audio/mp4"}); f.contour = out.contour; f.quality = out.quality; f.dur = out.contour.length ? out.contour[out.contour.length - 1][0] : 0; return f;
   }
   return {
-    engine:{compareFiles, summary, resultHTML, recordFile, stopRecording:() => { if (live) live.stop = true; }, recording:() => !!live, noteName:nName, mic:() => hasMic(), micFail:e => { micFail(e); return micHelp(); }},
+    engine:{compareFiles, summary, resultHTML, recordFile, stopRecording:() => { if (live) live.stop = true; }, recording:() => !!live, warm:warmMic, cool:coolMic, noteName:nName, mic:() => hasMic(), micFail:e => { micFail(e); return micHelp(); }},
     terms: TERMS,
     mount(el) { root = el; root.innerHTML = view(); root.addEventListener("click", onClick); root.addEventListener("input", onChange); root.addEventListener("change", onChange); dbAll().then(r => { z.refs = r.sort((a,b) => b.created - a.created); if (z.sub === "refs" || z.sub === "practice") draw(); }); },
     open(sub) { z.sub = sub || "learn"; },

@@ -65,7 +65,7 @@ var SING = (function(){
   }
   function close() {
     if (!S) { const el = document.getElementById("singOv"); if (el) el.remove(); return; }
-    S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); dropMe();
+    S.tok++; cancelAnimationFrame(S.raf); try { S.audio.pause(); } catch(e) {} if (E() && E().recording()) E().stopRecording(); if (E() && E().cool) E().cool(); dropMe();
     if (S.src instanceof Blob && S.url) URL.revokeObjectURL(S.url);
     const el = document.getElementById("singOv"); if (el) el.remove(); const done = S.onExit; S = null; if (done) done(); else if (window.ZEMA && ZEMA._api && ZEMA._api.draw) ZEMA._api.draw();
   }
@@ -121,10 +121,10 @@ var SING = (function(){
         <p id="singMsg" role="status" style="margin:0 0 10px;min-height:22px;text-align:center">${banner()}</p>
         ${S.showDetails && S.res[S.i] && S.res[S.i].html ? `<div class="card" style="max-height:30vh;overflow:auto">${S.res[S.i].html}</div>` : ""}
         <div id="singCtl">${controls()}</div>
-        <details style="margin-top:10px"${S.opts ? " open" : ""}><summary class="note" data-sing="opts" style="cursor:pointer;text-align:center">Options: ${S.mode === "repeat" ? (S.auto ? "hands-free" : "listen, then say it back") : "sing along"} · ${S.rate}× · ${S.mic ? "score me" : "no recording"}</summary>
+        <details style="margin-top:10px"${S.opts ? " open" : ""}><summary class="note" data-sing="opts" style="cursor:pointer;text-align:center">Options: ${S.mode === "repeat" ? (S.auto ? "hands-free" : "hear, then say it back") : "sing along"} · ${S.rate}× · ${S.mic ? "score me" : "no recording"}</summary>
           <div style="display:grid;gap:8px;margin-top:8px">
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("mode", "repeat", "Listen → say it back", S.mode === "repeat")}${seg("mode", "along", "Sing along", S.mode === "along")}</div>
-            ${S.mode === "repeat" ? `<div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("auto", "0", "I tap to start my turn", !S.auto)}${seg("auto", "1", "Hands-free", S.auto)}</div>
+            ${S.mode === "repeat" ? `<div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("auto", "0", "I tap Next line", !S.auto)}${seg("auto", "1", "Hands-free (next line by itself)", S.auto)}</div>
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("cue", "1", "♪ Starting note first", S.cue)}${seg("cue", "0", "No starting note", !S.cue)}</div>` : ""}
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${[1, 0.75, 0.5].map(r => seg("rate", r, r + "×", S.rate === r)).join("")}</div>
             <div style="display:flex;gap:4px;background:var(--card);border-radius:12px;padding:4px">${seg("mic", "1", "🎤 Score me", S.mic)}${seg("mic", "0", "Just practise", !S.mic)}</div>
@@ -191,7 +191,7 @@ var SING = (function(){
     const small = (k, label, dis) => `<button class="btn ghost" data-sing="${k}" style="min-height:48px;flex:1;max-width:160px" ${dis ? "disabled" : ""}>${label}</button>`;
     const last = S.i >= S.lines.length - 1;
     if (S.phase === "wait") return `<div style="display:flex;justify-content:center">${pill("main", "🎤 Say it back", "Say it back", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("hear", "🎧 Hear again")}${small("next", last ? "Finish ›" : "Skip ›")}</div>`;
-    if (S.phase === "turn") return `<div style="display:flex;justify-content:center">${pill("main", "■ Done", "Done singing", true)}</div>`;
+    if (S.phase === "turn") return `<div style="display:flex;justify-content:center">${pill("main", "■ Done", "Done singing", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("hear", "🎧 Hear again")}</div>`;
     if (S.phase === "result") return `<div style="display:flex;justify-content:center">${pill("main", last || S.only ? "See my score ›" : "Next line ›", last ? "See my score" : "Next line", true)}</div><div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("say", "🎤 Try again")}${small("hear", "🎧 Hear again")}</div>${S.last && !(S.res[S.i] || {}).err ? `<div style="display:flex;gap:8px;justify-content:center;margin-top:8px">${small("me", "▶ Me")}${small("both", "⇄ Compare")}${window.STUDIO ? small("keep", S.kept === S.last ? "✓ Kept" : "💾 Keep", S.kept === S.last) : ""}</div>` : ""}`;
     const running = RUN.includes(S.phase);
     return `<div style="display:flex;align-items:center;justify-content:center;gap:14px">
@@ -226,6 +226,7 @@ var SING = (function(){
   // 1. hear the line
   async function listenLine() {
     const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; prepLine(); draw(); focusLine(true);
+    if (S.mode === "repeat" && canScore() && E().warm) E().warm().catch(() => {}); // mic ready by the time the line ends
     if (S.mode === "along") {
       S.phase = "along"; setMsg();
       if (canScore()) { S.liveT = dur + 0.8; S.vFirst = null; S.noMeter = false; const recP = E().recordFile(dur + 0.8, onVoice); const ok = await playLine(tok); let take = null, err = null; try { take = await recP; } catch(e) { err = e; } if (!ok || dead(tok)) return;
@@ -235,15 +236,14 @@ var SING = (function(){
       if (dead(tok)) return; await wait(S.phase === "result" ? 2600 : 500); if (dead(tok)) return; return advance();
     }
     S.phase = "listen"; setMsg(); if (!await playLine(tok)) return;
-    if (S.auto) { await wait(350); if (dead(tok)) return; return sayBack(); }
-    S.phase = "wait"; paint(0); setMsg();
+    if (dead(tok)) return; return sayBack(); // straight into recording, no pause
   }
   // 2. say it back: record until the singer stops (1.3 s of silence after singing) or taps Done
   async function sayBack() {
     const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; prepLine();
     try { S.audio.pause(); } catch(e) {}
     const first = S.cue ? firstNote(S.refC[S.i]) : null;
-    if (first != null && A() && A().tone) { S.phase = "cue"; draw(); paint(0); A().tone(first, 0.7); await wait(900); if (dead(tok)) return; }
+    if (first != null && A() && A().tone) { S.phase = "cue"; draw(); paint(0); A().tone(first, 0.45); await wait(500); if (dead(tok)) return; }
     S.phase = "turn"; draw(); paint(0);
     if (!canScore()) { await sweep(dur + 0.6, tok); if (dead(tok)) return; S.phase = "result"; setMsg(); if (S.auto) { await wait(600); if (!dead(tok)) advance(); } return; }
     const max = dur * 1.8 + 3; S.liveT = Math.max(dur + 1.5, 2); S.noMeter = false; S.vFirst = null; S.vLast = null; S.recT0 = performance.now(); S.ended = false;
