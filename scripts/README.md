@@ -6,6 +6,7 @@ These rebuild the data files the app ships. None of them copy audio into the rep
 |---|---|---|
 | `zcat.py <dir>` | Catalogue of zema clips: titles and source URLs from ethiopianorthodox.org pages | Saved copies of the five pages listed at the top of the script |
 | `zcontour.js <js/zema.js> <catalog.json> <out.json> <cats> [limit]` | Melody lines (pitch contours) | Streams each clip once, decodes it with `ffmpeg` in memory and runs the app's own pitch detector, so the stored line matches what the app measures on a student's voice. Needs `ffmpeg` |
+| `zrepitch.mjs <in.json> <out.json>` + `zrepitch-apply.py <data/zema> <out.json>...` | Re-reads Known-zema reference lines with the app's current pitch tracker (pYIN) so references are measured like a student's take; keeps each item's clock and length, so phrase and word timings stay. Resumable. Streams each clip once; audio is not kept. |
 | `zmelody.js <catalog.json> <out.json>` | Melody lines for recordings with accompaniment (Mezmur): predominant-melody tracking (sub-harmonic summation), lines every 6–12 s | Streams each recording once through `ffmpeg`, keeps only the line |
 | `mezbuild.py <catalog.json> <zmelody out> <data/zema>` | `data/zema/mezmur*.json` and the Mezmur entry in `index.json` | Catalogue of the Mezmure Tewahedo page (titles as printed there; where title and file name differ, both) |
 | `zbuild.py <work dir> <data/zema>` | `data/zema/index.json`, `<cat>.json`, `<cat>-<n>.json` | Output of the two scripts above |
