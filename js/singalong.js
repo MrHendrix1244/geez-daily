@@ -139,11 +139,21 @@ var SING = (function(){
   }
   function focusLine(smooth) { const l = document.getElementById("sl" + S.i), box = document.getElementById("singWords"); if (l && box) box.scrollTo({top:l.offsetTop - box.clientHeight * 0.38, behavior:smooth ? "smooth" : "auto"}); }
   // light up words up to fraction p of the line
+  // words move only while the recording is singing: time is mapped to the share of the line's sung (voiced) time so far,
+  // so the highlight waits through silences and breaths instead of running on at an even pace
+  function voicedFrac(p) {
+    const c = S.refC[S.i]; if (!c || c.length < 4) return p;
+    const W = S.wcache || (S.wcache = {}); let w = W[S.i];
+    if (!w || w.c !== c) { const l = S.lines[S.i], t0 = c[0][0] - (c.lead || 0), T = (l.b - l.a) || 1, cum = [0]; for (let k = 1; k < c.length; k++) cum.push(cum[k - 1] + (c[k][1] != null && c[k - 1][1] != null ? c[k][0] - c[k - 1][0] : 0)); w = W[S.i] = {c, t0, T, cum, tot:cum[cum.length - 1]}; }
+    if (w.tot < 0.3) return p;
+    const t = w.t0 + Math.max(0, Math.min(1, p)) * w.T; let lo = 0, hi = c.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (c[m][0] <= t) lo = m; else hi = m - 1; }
+    return Math.min(1, w.cum[lo] / w.tot);
+  }
   function paint(p) {
     const l = S.lines[S.i], row = document.getElementById("sl" + S.i); if (!l || !row) return;
-    const tot = l.w.reduce((s, w) => s + syl(w), 0); let acc = 0;
+    const tot = l.w.reduce((s, w) => s + syl(w), 0), q = p >= 1 ? 1 : voicedFrac(p); let acc = 0;
     row.querySelectorAll("[data-w]").forEach((sp, k) => { const a0 = acc / tot; acc += syl(l.w[k]); const a1 = acc / tot;
-      sp.style.color = p >= a1 ? "var(--red)" : p > a0 ? "var(--red)" : ""; sp.style.textDecoration = p > a0 && p < a1 ? "underline" : ""; sp.style.textUnderlineOffset = "6px"; });
+      sp.style.color = q >= a1 ? "var(--red)" : q > a0 ? "var(--red)" : ""; sp.style.textDecoration = q > a0 && q < a1 ? "underline" : ""; sp.style.textUnderlineOffset = "6px"; });
     const f = document.getElementById("singFill"); if (f) f.style.width = Math.round(Math.min(1, p) * 100) + "%";
     lane(p);
   }
@@ -164,8 +174,8 @@ var SING = (function(){
     const tk = S.phase === "result" && S.res[S.i] && !S.res[S.i].err && S.last && S.last.contour, fit = tk && ref && ref.length > 1 ? overlay(g, W, H, dpr, ref, tk, col) : false;
     const cap = document.getElementById("singCap"); if (cap) cap.hidden = !fit;
     if (singing) { const L = S.live, T = S.liveT || 1;
-      if (L.length) { const c = med(L.map(q => q[1])); g.strokeStyle = col("--red"); g.lineWidth = 3 * dpr; g.lineCap = "round"; g.beginPath(); let last = -1;
-        L.forEach(q => { const X = Math.min(W - 2, q[0] / T * W), Y = Math.max(3, Math.min(H - 3, y(q[1], c))); q[0] - last > 0.15 ? g.moveTo(X, Y) : g.lineTo(X, Y); last = q[0]; }); g.stroke(); }
+      if (L.length) { const c = med(L.map(q => q[1])); g.strokeStyle = col("--red"); g.lineWidth = 3 * dpr; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); let last = -1;
+        L.forEach((q, k) => { const sm = med([L[Math.max(0, k - 1)][1], q[1], L[Math.min(L.length - 1, k + 1)][1]]), X = Math.min(W - 2, q[0] / T * W), Y = Math.max(3, Math.min(H - 3, y(sm, c))); q[0] - last > 0.3 ? g.moveTo(X, Y) : g.lineTo(X, Y); last = q[0]; }); g.stroke(); }
       else { g.fillStyle = col("--mute"); g.font = 13 * dpr + "px system-ui,sans-serif"; g.textAlign = "center"; g.fillText(canScore() ? "Listening for your voice…" : "", W / 2, H - 8 * dpr); } }
     g.fillStyle = col("--ink"); g.globalAlpha = .5; g.fillRect(Math.min(1, Math.max(0, p)) * W - dpr, 0, 2 * dpr, H); g.globalAlpha = 1;
   }
@@ -223,7 +233,7 @@ var SING = (function(){
   function sweep(secs, tok, until) { const t0 = performance.now(); return new Promise(res => { const tick = () => { if (dead(tok) || (until && until())) return res(false); const p = (performance.now() - t0) / 1000 / secs; paint(p); if (p >= 1) return res(true); S.raf = requestAnimationFrame(tick); }; S.raf = requestAnimationFrame(tick); }); }
   function prepLine() {
     const li = S.i; S.msg = ""; S.showDetails = false; S.live = [];
-    if (S.ref && !(li in S.refC)) { S.refC[li] = null; Promise.resolve().then(() => S.ref(li)).then(c => { if (S) { c = c && c.length && A() && A().cleanLine ? A().cleanLine(c) : c; S.refC[li] = c && c.length ? c : undefined; if (S.i === li && S.phase !== "turn") lane(0); } }, () => { if (S) S.refC[li] = undefined; }); }
+    if (S.ref && !(li in S.refC)) { S.refC[li] = null; Promise.resolve().then(() => S.ref(li)).then(c => { if (S) { const lead = (c && c.lead) || 0; c = c && c.length && A() && A().cleanLine ? A().cleanLine(c) : c; if (c) c.lead = lead; S.refC[li] = c && c.length ? c : undefined; if (S.i === li && S.phase !== "turn") lane(0); } }, () => { if (S) S.refC[li] = undefined; }); }
   }
   // 1. hear the line
   async function listenLine() {
@@ -248,7 +258,7 @@ var SING = (function(){
     const tok = ++S.tok, l = S.lines[S.i], dur = (l.b - l.a) / S.rate; prepLine();
     try { S.audio.pause(); } catch(e) {}
     const first = S.cue ? firstNote(S.refC[S.i]) : null;
-    if (first != null && A() && A().tone) { S.phase = "cue"; draw(); paint(0); A().tone(first, 0.45); await wait(500); if (dead(tok)) return; }
+    if (first != null && A() && A().tone) { S.phase = "cue"; draw(); paint(0); A().tone(first, 0.35); await wait(360); if (dead(tok)) return; }
     if (canScore() && E().warm) { try { await E().warm(); } catch(e) {} if (dead(tok)) return; } // "Recording" shows only once the mic is really on
     S.phase = "turn"; draw(); paint(0);
     if (!canScore()) { await sweep(dur + 0.6, tok); if (dead(tok)) return; S.phase = "result"; setMsg(); if (S.auto) { await wait(600); if (!dead(tok)) advance(); } return; }

@@ -482,8 +482,18 @@ var ZEMA = (function(){
   const liveS = s => s && s.getTracks().some(t => t.readyState === "live");
   function warmMic() { if (liveS(warmS)) return Promise.resolve(warmS); if (warmP) return warmP;
     try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch(e) {}
-    warmP = openMic().then(s => { warmS = s; warmP = null; return s; }, e => { warmP = null; throw e; }); return warmP; }
-  function coolMic() { if (warmS) warmS.getTracks().forEach(t => { try { t.stop(); } catch(e) {} }); warmS = null; if (!live) { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {} } }
+    warmP = openMic().then(s => { warmS = s; warmP = null; warmCtx(s); return s; }, e => { warmP = null; throw e; }); return warmP; }
+  // the audio graph for the warm stream is built once and reused by every take (a new AudioContext per take is slow
+  // to start on iPhone, so the first part of a take arrived late)
+  let warmA = null;
+  function warmCtx(s) {
+    if (warmA && warmA.s === s && warmA.A.state !== "closed") { if (warmA.A.state !== "running") warmA.A.resume().catch(() => {}); return warmA; }
+    if (warmA) { try { warmA.A.close(); } catch(e) {} warmA = null; }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    try { const A = new AC(), an = A.createAnalyser(); an.fftSize = 2048; A.createMediaStreamSource(s).connect(an); if (A.state !== "running") A.resume().catch(() => {}); warmA = {s, A, an}; } catch(e) { warmA = null; }
+    return warmA;
+  }
+  function coolMic() { if (warmS) warmS.getTracks().forEach(t => { try { t.stop(); } catch(e) {} }); warmS = null; if (warmA) { try { warmA.A.close(); } catch(e) {} warmA = null; } if (!live) { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {} } }
   async function getMic() { if (liveS(warmS)) return warmS; if (warmP) { try { const s = await warmP; if (liveS(s)) return s; } catch(e) {} } return openMic(); }
   async function openMic() {
     const md = navigator.mediaDevices; if (!md || !md.getUserMedia) { const e = new Error("This browser can't use the microphone here."); e.name = "NotSupportedError"; throw e; }
@@ -496,10 +506,12 @@ var ZEMA = (function(){
     let stream; try { stream = await getMic(); } catch(e) { if (!liveS(warmS)) session("playback"); lastMic = {ok:false, err:(e && e.name || "") + ": " + (e && e.message || e), at:Date.now()}; throw e; }
     z.micBlocked = false; z.micErr = "";
     const AC = window.AudioContext || window.webkitAudioContext; let A = null, an = null;
-    try { A = new AC(); const src = A.createMediaStreamSource(stream); an = A.createAnalyser(); an.fftSize = 2048; src.connect(an); if (A.state !== "running") A.resume().catch(() => {}); } catch(e) { an = null; }
+    const W = stream === warmS ? warmCtx(stream) : null;
+    if (W) { A = W.A; an = W.an; }
+    else { try { A = new AC(); const src = A.createMediaStreamSource(stream); an = A.createAnalyser(); an.fftSize = 2048; src.connect(an); if (A.state !== "running") A.resume().catch(() => {}); } catch(e) { an = null; } }
     let rec = null, chunks = [], mime = "";
     try { rec = new MediaRecorder(stream); mime = rec.mimeType || ""; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); }; rec.start(); } catch(e) { rec = null; }
-    const stopAll = () => { if (stream !== warmS) { stream.getTracks().forEach(tr => { try { tr.stop(); } catch(e) {} }); session("playback"); } if (A) { try { A.close(); } catch(e) {} } };
+    const stopAll = () => { if (stream !== warmS) { stream.getTracks().forEach(tr => { try { tr.stop(); } catch(e) {} }); session("playback"); } if (A && !(W && W.A === A)) { try { A.close(); } catch(e) {} } };
     if (!rec && !an) { stopAll(); throw new Error("This browser can't record sound."); }
     const buf = new Float32Array(2048), out = [], fr = [], T0 = performance.now(), me = {stop:false, meter:an ? null : false}; live = me;
     let samples = false;
