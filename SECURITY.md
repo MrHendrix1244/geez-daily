@@ -9,7 +9,8 @@
 
 ## Child safety (update-11)
 - Unknown age counts as a minor. Minors can only be contacted by classmates, their teachers, or verified priests they asked.
-- Adults must request before messaging another adult; requests are rate-limited.
+- Adults (birth year 18+) can message and call each other directly (update-23, v116; before that they needed an accepted message request). Blocking stops contact both ways; messages can be reported.
+- "People" list in Messages: shows adult members; children are not listed. "Online now" uses Supabase Realtime presence (nothing stored); only adults appear online, and each person can hide it ("Showing you online" toggle).
 - Message reporting and admin review; blocking.
 - The weekly league is opt-in and excludes minors from the public list.
 - Known gap: comments on feed videos are public, including minors' comments.

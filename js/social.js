@@ -52,8 +52,37 @@ var SOCIAL = (function(){
     if (!st.member) { S.failed = "member"; S.ready = true; return redraw(); }
     S.sb = window.GEEZ_SB; S.uid = st.uid; await load();
     try { chan = S.sb.channel("social-" + S.uid); ["messages","conversation_members","reactions","teach","contact_requests","class_members","lesson_targets","attempts","feedback","profiles"].forEach(t => chan.on("postgres_changes", {event:"*", schema:"public", table:t}, () => { clearTimeout(load.t); load.t = setTimeout(load, 250); })); chan.subscribe(); } catch(e) {}
+    presence();
     timer = setInterval(load, 20000);
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") load(); });
+  }
+  // who is online now (Supabase Realtime presence; nothing is stored). Only adults show themselves, and only if they
+  // keep "Show when I'm online" on. Children are never listed.
+  S.online = new Set();
+  const showOnline = () => { try { return localStorage.getItem("geez-online") !== "0"; } catch(e) { return true; } };
+  let pch = null;
+  function presence() {
+    if (pch || !S.sb) return;
+    try {
+      pch = S.sb.channel("online", {config:{presence:{key:S.uid}}});
+      pch.on("presence", {event:"sync"}, () => { S.online = new Set(Object.keys(pch.presenceState())); if (S.m.view === "inbox" && document.querySelector("#main [data-speople]")) drawM(); });
+      pch.subscribe(st => { if (st === "SUBSCRIBED") presenceTrack(); });
+    } catch(e) { pch = null; }
+  }
+  function presenceTrack() { if (!pch) return; if (S.ready && !isMinorMe() && showOnline()) pch.track({on:1}).catch(() => {}); else pch.untrack().catch(() => {}); }
+  const isOn = id => S.online.has(id);
+  const dot = id => isOn(id) ? `<span style="color:var(--green);font-size:13px;font-weight:700">● online now</span>` : "";
+  // everyone you can reach: online first, then priests, then by name
+  function peopleCard() {
+    if (!S.safety || isMinorMe()) return "";
+    const L = Object.values(S.people).filter(p => p.id !== S.uid && !S.blocks.some(b => (b.blocker === S.uid && b.blocked === p.id) || (b.blocked === S.uid && b.blocker === p.id)))
+      .sort((a, b) => (isOn(b.id) - isOn(a.id)) || ((b.role === "priest") - (a.role === "priest")) || a.display_name.localeCompare(b.display_name));
+    const n = S.m.allPeople ? L.length : 20, on = L.filter(p => isOn(p.id)).length;
+    return `<div class="card" data-speople="1" style="padding:12px 12px 6px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">People (${L.length})${on ? ` · <span style="color:var(--green)">${on} online</span>` : ""}</b><button data-s="onlinetoggle" style="border:0;background:none;color:var(--mute);font:inherit;font-size:13px;text-decoration:underline;cursor:pointer;padding:6px 0">${showOnline() ? "Showing you online" : "Hidden: you look offline"}</button></div>
+      ${L.length ? L.slice(0, n).map(p => `<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><button class="ig-row" data-sperson="${esc(p.id)}" style="flex:1;padding:0;min-width:0">${avatar(p.id, 46)}<span style="flex:1;min-width:0;text-align:left">${nameLine(p.id)}<br>${dot(p.id)}</span></button><button class="btn" data-sdm="${esc(p.id)}" style="min-height:40px;padding:0 12px">Message</button>${window.CALLS ? `<button class="btn ghost" data-spcall="${esc(p.id)}" aria-label="Call ${esc(p.display_name)}" style="min-height:40px;padding:0 10px">📞</button>` : ""}</div>`).join("")
+        + (L.length > n ? `<button class="btn ghost wide" data-s="allpeople" style="margin:10px 0 6px">Show all ${L.length}</button>` : "")
+        : `<p class="mute" style="margin:6px 0">No one else yet. Tap ＋ Invite to send the app to someone. They show up here once they sign in and save their name and birth year in Messages.</p>`}
+      <p class="note" style="margin:8px 0 4px">Can't find someone? They need to open Messages once and save their name and birth year (18+).</p></div>`;
   }
   function counts() {
     if (!S.ready || S.failed || !S.me) return badgeFn(0);
@@ -101,12 +130,12 @@ var SOCIAL = (function(){
   }
   function ageCard() {
     if (!S.safety || S.age != null) return "";
-    return `<div class="card"><b>Add your birth year to message people</b><p class="mute" style="margin:4px 0 8px">Messages and calls are open only between classmates, priests and their students, and adults who accept each other. Under 18s can talk only with their classmates and priests. Only you and the app admin see your birth year.</p><div style="display:flex;gap:8px;align-items:center">${yearSelect('id="s_byear2"')}<button class="btn" data-s="saveage" style="min-height:44px">Save</button></div></div>`;
+    return `<div class="card"><b>Add your birth year to message people</b><p class="mute" style="margin:4px 0 8px">Adults (18+) can message and call each other. Under 18s can talk only with their classmates and priests. Without a birth year, others can't find you. Only you and the app admin see your birth year.</p><div style="display:flex;gap:8px;align-items:center">${yearSelect('id="s_byear2"')}<button class="btn" data-s="saveage" style="min-height:44px">Save</button></div></div>`;
   }
   async function saveAge(y) {
     if (!y) { S.m.note = "Choose your birth year."; return drawM(); }
     const {error} = await S.sb.rpc("set_birth_year", {y:+y}); if (error) { S.m.note = error.message; return drawM(); }
-    S.age = +y; S.cstate = {}; S.m.note = ""; await load();
+    S.age = +y; S.cstate = {}; S.m.note = ""; await load(); presenceTrack();
   }
   S.cstate = {};
   function contactState(id) {
@@ -117,7 +146,7 @@ var SOCIAL = (function(){
   }
   function contactButtons(id) {
     const st = contactState(id), out = S.creq.find(r => r.from_id === S.uid && r.to_id === id), inc = S.creq.find(r => r.from_id === id && r.to_id === S.uid);
-    if (st === "ok") return `<button class="btn" data-sdm="${esc(id)}">Message</button>`;
+    if (st === "ok") return `<div style="display:grid;grid-template-columns:${window.CALLS ? "1fr 1fr" : "1fr"};gap:8px"><button class="btn" data-sdm="${esc(id)}">Message</button>${window.CALLS ? `<button class="btn ghost" data-spcall="${esc(id)}">📞 Call</button>` : ""}</div>`;
     if (st === "…" || st === "blocked") return "";
     if (st === "closed") return `<p class="note" style="text-align:center;margin:0">${S.age == null ? "Add your birth year (Edit profile) before messaging people." : "Under 18, you can message only your classmates and priests."}</p>`;
     if (inc && inc.status === "pending") return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn" data-screq="${esc(id)}" data-a="accepted">Accept message request</button><button class="btn ghost" data-screq="${esc(id)}" data-a="declined">Decline</button></div>`;
@@ -194,7 +223,7 @@ var SOCIAL = (function(){
     const qs = S.m.search.trim().toLowerCase();
     if (qs) {
       const hits = Object.values(S.people).filter(p => p.id !== S.uid && (p.username.includes(qs.replace(/^@/, "")) || p.display_name.toLowerCase().includes(qs))).slice(0, 30);
-      return head() + `<div>${hits.map(p => `<button class="ig-row" data-sperson="${esc(p.id)}">${avatar(p.id, 50)}<span style="flex:1;text-align:left">${nameLine(p.id)}</span></button>`).join("") || `<p class="mute">No one found.</p>`}</div>`;
+      return head() + `<div>${hits.map(p => `<button class="ig-row" data-sperson="${esc(p.id)}">${avatar(p.id, 50)}<span style="flex:1;text-align:left">${nameLine(p.id)}${isOn(p.id) ? "<br>" + dot(p.id) : ""}</span></button>`).join("") || `<p class="mute">No one found. They need to open Messages once and save their name and birth year.</p>`}</div>`;
     }
     const mine = new Map(S.members.filter(m => m.user_id === S.uid).map(m => [m.conversation_id, new Date(m.last_read_at).getTime()]));
     const rows = S.convs.map(v => { const ms = S.msgs.filter(m => m.conversation_id === v.id), last = ms[ms.length - 1]; return {v, last, un:ms.some(m => m.sender_id !== S.uid && new Date(m.created_at).getTime() > (mine.get(v.id) || 0)), at:last ? new Date(last.created_at).getTime() : new Date(v.created_at).getTime()}; })
@@ -204,7 +233,7 @@ var SOCIAL = (function(){
     const invRow = window.INVITE ? `<button class="ig-row" data-sinvite="1"><span style="width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--card);font-size:24px;flex:none">＋</span><span style="flex:1;text-align:left"><b>Invite friends</b><br><span class="note">Share a link or a QR code</span></span></button>` : "";
     return head() + (S.m.note ? `<div class="card" style="background:var(--bad)">${esc(S.m.note)}</div>` : "") + ageCard() + requestsCard() + inv + (window.PUSH ? PUSH.card({onlyIfOff:true}) : "") + (rows.length ? rows.map(r => { const cls = r.v.kind === "class", other = convOther(r.v.id);
       return `<button class="ig-row" data-sconv="${esc(r.v.id)}">${cls ? avatar(r.v.id, 54, r.un, true) : avatar(other, 54, r.un)}<span style="flex:1;min-width:0;text-align:left"><span style="display:block;font-weight:${r.un ? 800 : 600}">${esc(convTitle(r.v.id))} ${cls ? `<span class="ev" style="font-size:11px">Class</span>` : badge(P(other))}</span><span class="note" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${r.un ? "color:var(--ink);font-weight:700" : ""}">${r.last ? esc((r.last.sender_id === S.uid ? "You: " : cls ? P(r.last.sender_id).display_name.split(" ")[0] + ": " : "") + preview(r.last)) + " · " + ago(r.last.created_at) : "Class chat"}</span></span>${r.un ? `<span style="width:10px;height:10px;border-radius:50%;background:#3b82f6;flex:none"></span>` : ""}</button>`; }).join("")
-      : `<div class="card" style="text-align:center"><b>No messages yet</b><p class="mute" style="margin:6px 0 0">Search for a person above by name or @username, then tap Message.</p></div>`) + invRow;
+      : `<div class="card" style="text-align:center"><b>No messages yet</b><p class="mute" style="margin:6px 0 0">Tap Message next to anyone below, or search by name or @username.</p></div>`) + peopleCard() + invRow;
   }
   function head() {
     return `<div class="ig-head"><h1 style="margin:0;flex:1">Messages</h1>${window.INVITE ? `<button class="btn ghost" data-sinvite="1" style="min-height:38px;padding:0 12px;margin-right:8px">＋ Invite</button>` : ""}<button data-sperson="${esc(S.uid)}" aria-label="My profile" style="border:0;background:none;padding:0;cursor:pointer">${avatar(S.uid, 38)}</button></div>
@@ -286,8 +315,8 @@ var SOCIAL = (function(){
     if (btn) btn.style.opacity = .6; window.__mediaUrl(u).then(url => { if (btn) btn.style.opacity = 1; go(url).catch(() => { if (btn) btn.title = "Tap again to play"; }); }).catch(() => {});
   }
   async function openDM(id) {
-    try { const {data, error} = await S.sb.rpc("start_dm", {other:id}); if (error) throw error; if (!S.convs.find(v => v.id === data)) await load(); S.m.conv = data; S.m.view = "thread"; S.m.note = ""; if (window.__geezGo) window.__geezGo("msg"); else drawM(); }
-    catch(e) { S.m.note = /blocked/.test(e.message || "") ? "You can't message this person." : /not_allowed/.test(e.message || "") ? "You can message this person only after they accept a message request." : "Could not open the chat (" + (e.message || "error") + ")"; drawM(); }
+    try { const {data, error} = await S.sb.rpc("start_dm", {other:id}); if (error) throw error; if (!S.convs.find(v => v.id === data)) await load(); S.m.conv = data; S.m.view = "thread"; S.m.note = ""; if (window.__geezGo) window.__geezGo("msg"); else drawM(); return true; }
+    catch(e) { if (/not_allowed/.test(e.message || "")) { S.m.view = "person"; S.m.person = id; S.m.note = ""; drawM(); return false; } S.m.note = /blocked/.test(e.message || "") ? "You can't message this person." : "Could not open the chat (" + (e.message || "error") + ")"; drawM(); return false; }
   }
   function menu(id, mine) {
     const el = document.createElement("div"); el.className = "ig-menu";
@@ -572,10 +601,12 @@ var SOCIAL = (function(){
 
   // ---------- events ----------
   async function onClick(e) {
-    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-sphr],[data-soffsave],[data-sphsing],[data-sphme],[data-sphplay],[data-sphadd],[data-sphdel],[data-srub],[data-sdec],[data-sexmode],[data-sexatt],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport],[data-scode],[data-scopy],[data-svid],[data-ssing],[data-stime]"); if (!t) return;
+    const t = e.target.closest("[data-s],[data-sperson],[data-sconv],[data-sback],[data-sdm],[data-spcall],[data-sreq],[data-sunreq],[data-sverify],[data-sblock],[data-splay],[data-sview],[data-stab],[data-saccept],[data-sdecline],[data-sstudent],[data-sclass],[data-slesson],[data-satt],[data-sclose],[data-sremove],[data-sdelclass],[data-sstar],[data-sphr],[data-soffsave],[data-sphsing],[data-sphme],[data-sphplay],[data-sphadd],[data-sphdel],[data-srub],[data-sdec],[data-sexmode],[data-sexatt],[data-srole],[data-sme],[data-sgoz],[data-sopenlesson],[data-scall],[data-sinvite],[data-sinvdm],[data-scask],[data-scunreq],[data-screq],[data-sclosereport],[data-scode],[data-scopy],[data-svid],[data-ssing],[data-stime]"); if (!t) return;
     const d = t.dataset;
     if (d.srole) { saveForm(); S.form.role = d.srole; return redraw(); }
     if (d.s === "saveprofile") return saveProfile();
+    if (d.s === "onlinetoggle") { try { localStorage.setItem("geez-online", showOnline() ? "0" : "1"); } catch(e) {} presenceTrack(); return drawM(); }
+    if (d.s === "allpeople") { S.m.allPeople = true; return drawM(); }
     if (d.s === "editprofile" || d.sme) { S.form = null; S.m.edit = true; if (d.sme && window.__geezGo) { S.m.view = "person"; S.m.person = S.uid; window.__geezGo("msg"); } return redraw(); }
     if (d.s === "canceledit") { S.m.edit = false; S.form = null; return redraw(); }
     if (d.s === "reload") { S.started = false; S.ready = false; return redraw(); }
@@ -585,6 +616,7 @@ var SOCIAL = (function(){
     if (d.sback && S.m.view === "reports") { S.m.view = "person"; S.m.person = S.uid; return drawM(); }
     if (d.sback) { if (S.m.vr) { await E().stopRecording(); S.m.vr = false; } S.m.view = "inbox"; S.m.search = ""; return drawM(); }
     if (d.sdm) return openDM(d.sdm);
+    if (d.spcall) { if (await openDM(d.spcall) && window.CALLS) CALLS.start(S.m.conv, "audio"); return; }
     if (d.s === "saveage") return saveAge((document.getElementById("s_byear2") || {}).value);
     if (d.s === "reports") { S.m.view = "reports"; S.m.reports = null; return drawM(); }
     if (d.sclosereport) { await S.sb.from("message_reports").update({status:"closed"}).eq("id", d.sclosereport); S.m.reports = null; return drawM(); }
@@ -680,12 +712,13 @@ var SOCIAL = (function(){
     saveForm(); const f = S.form, u = (f.username || "").trim().toLowerCase().replace(/^@/, "");
     if (!f.display_name.trim()) { S.m.note = "Enter your name."; return redraw(); }
     if (!/^[a-z0-9_.]{3,20}$/.test(u)) { S.m.note = "Usernames are 3–20 lowercase letters, numbers, dots or underscores."; return redraw(); }
+    const by0 = document.getElementById("s_byear"); if (S.safety && S.age == null && by0 && !by0.value) { S.m.note = "Choose your birth year. Without it others can't find or message you (it counts as under 18)."; return redraw(); }
     S.m.busy = "Saving…"; S.m.note = ""; redraw();
     const row = {id:S.uid, username:u, display_name:f.display_name.trim().slice(0, 60), role:f.role, bio:(f.bio || "").slice(0, 300)};
     if (f.avatar_url) row.avatar_url = f.avatar_url;
     const {error} = await S.sb.from("profiles").upsert(row, {onConflict:"id"});
     S.m.busy = ""; if (error) { S.m.note = /duplicate|unique/i.test(error.message) ? "That username is taken. Try another." : error.message; return redraw(); }
-    const by = document.getElementById("s_byear"); if (by && by.value) { const r = await S.sb.rpc("set_birth_year", {y:+by.value}); if (r.error) { S.m.note = r.error.message; return redraw(); } S.age = +by.value; S.cstate = {}; }
+    const by = document.getElementById("s_byear"); if (by && by.value) { const r = await S.sb.rpc("set_birth_year", {y:+by.value}); if (r.error) { S.m.note = r.error.message; return redraw(); } S.age = +by.value; S.cstate = {}; presenceTrack(); }
     S.m.edit = false; S.form = null; await load();
   }
   function toggleSend() { const ta = document.getElementById("s_text"), has = !!(ta && ta.value.trim()); const a = document.getElementById("s_send"), b = document.getElementById("s_mic"); if (a) a.hidden = !has; if (b) b.hidden = has; }
