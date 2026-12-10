@@ -117,7 +117,7 @@ var ZTRAIN = (function(){
       ${tile("signs", "ፍ", "Yared's signs", "The ten signs and what they ask of the voice" + (p.signs ? ` · best ${p.signs}/8` : ""), "var(--red)")}
       ${tile("lab", "↗", "Pitch warm-ups", "Train your voice before singing", "#1f7a5a")}
       ${tile("quiz", "👂", "Ear check", "Hear small pitch steps, as in ornaments", "#2a6fb0")}
-      ${tile("rhythm", "🥁", "Aquaquam rhythm", "Keep the beat with staff and drum", "#8a5a2b")}
+      ${tile("rhythm", "🥁", "Aquaquam rhythm", "Tap the beat of real recordings", "#8a5a2b")}
       </div>`;
   }
 
