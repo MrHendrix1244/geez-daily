@@ -1027,7 +1027,8 @@ var ZEMA = (function(){
       const js = []; rI.forEach((f, i) => { if (f >= n.s && f <= n.e && byI[i]) js.push(...byI[i]); });
       const t0 = Math.round(n.s * 5) / 100, t1 = Math.round((n.e + 1) * 5) / 100;
       if (!js.length) return {k, t0, t1, p:n.p, c:null, d:null, miss:true};
-      const vals = js.map(j => a[j] - off).sort((x, y) => x - y), med = vals[vals.length >> 1];
+      const vals = js.map(j => a[j] - off).sort((x, y) => x - y); let med = vals[vals.length >> 1];
+      if (Math.abs(med - n.p) >= 9) med -= 12 * Math.round((med - n.p) / 12); // sung an octave away (out of the singer's range): judge the note, not the octave
       const fr = new Set(js.map(j => aI[j])), dA = (Math.max(...fr) - Math.min(...fr) + 1) * 0.05 / (tempo || 1), dR = (n.e - n.s + 1) * 0.05;
       return {k, t0, t1, p:n.p, c:Math.round((med - n.p) * 100), d:Math.round(dA / dR * 100) / 100, miss:fr.size <= 1 && dR >= 0.3};
     });
@@ -1137,6 +1138,7 @@ var ZEMA = (function(){
     if (!r || r.err) return "";
     const part = ["start", "second quarter", "third quarter", "end"], st = x => Math.abs(x).toFixed(1) + " semitone" + (Math.abs(x).toFixed(1) === "1.0" ? "" : "s");
     if (r.cover != null && r.cover < 0.6) return "Tip: you sang only part of the line. Keep going to the end of the words.";
+    if (r.span != null && r.span < 0.5) return `Tip: the melody moves over about ${r.rs.toFixed(0)} semitones here, but you stayed within ${r.as.toFixed(1)}. Follow where it rises and falls.`;
     const NI = noteIssues(r, r.scale); if (NI.length && NI[0].w >= 0.5) return ((r.overall || 0) >= 85 ? "Very good. To polish: " : "Tip: ") + NI[0].t;
     if (r.span != null && r.span < 0.8) return `Tip: the melody moves over about ${r.rs.toFixed(0)} semitones here, but you stayed within ${r.as.toFixed(1)}. Follow where it rises and falls.`;
     const c = [], q = r.quarters || [];
