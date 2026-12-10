@@ -490,8 +490,23 @@ var ZEMA = (function(){
     if (warmA && warmA.s === s && warmA.A.state !== "closed") { if (warmA.A.state !== "running") warmA.A.resume().catch(() => {}); return warmA; }
     if (warmA) { try { warmA.A.close(); } catch(e) {} warmA = null; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-    try { const A = new AC(), an = A.createAnalyser(); an.fftSize = 2048; A.createMediaStreamSource(s).connect(an); if (A.state !== "running") A.resume().catch(() => {}); warmA = {s, A, an}; } catch(e) { warmA = null; }
+    try { const A = new AC(), an = A.createAnalyser(), src = A.createMediaStreamSource(s); an.fftSize = 2048; src.connect(an); if (A.state !== "running") A.resume().catch(() => {}); warmA = {s, A, an, ring:[], ringN:0, cap:null};
+      // the microphone is also captured continuously while warm: the take then starts 0.3 s before recording begins
+      // (iPhone's MediaRecorder drops the first part of a take, which cut off the start of the singing)
+      try { const W = warmA, sp = A.createScriptProcessor(2048, 1, 1), z = A.createGain(); z.gain.value = 0; src.connect(sp); sp.connect(z); z.connect(A.destination);
+        sp.onaudioprocess = e => { const d = new Float32Array(e.inputBuffer.getChannelData(0)); if (W.cap) W.cap.push(d); W.ring.push(d); W.ringN += d.length; while (W.ring.length > 1 && W.ringN - W.ring[0].length >= A.sampleRate * 0.6) W.ringN -= W.ring.shift().length; };
+        W.sp = sp; } catch(e) {}
+    } catch(e) { warmA = null; }
     return warmA;
+  }
+  function pcmTake(W, chunks) { // -> {buf, blob} from the captured samples, or null if the capture heard nothing
+    let n = 0; chunks.forEach(c => n += c.length); if (n < W.A.sampleRate * 0.5) return null;
+    const x = new Float32Array(n); let o = 0, mx = 0; chunks.forEach(c => { x.set(c, o); o += c.length; }); for (let i = 0; i < n; i += 7) mx = Math.max(mx, Math.abs(x[i])); if (mx < 1e-4) return null;
+    const sr = W.A.sampleRate, f = sr >= 44100 ? 2 : 1, m = Math.floor(n / f), osr = sr / f, v = new DataView(new ArrayBuffer(44 + m * 2)), str = (p, t) => [...t].forEach((c, i) => v.setUint8(p + i, c.charCodeAt(0)));
+    str(0, "RIFF"); v.setUint32(4, 36 + m * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, osr, true); v.setUint32(28, osr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, m * 2, true);
+    for (let i = 0; i < m; i++) { let q = 0; for (let k = 0; k < f; k++) q += x[i * f + k]; q = Math.max(-1, Math.min(1, q / f)); v.setInt16(44 + i * 2, q < 0 ? q * 0x8000 : q * 0x7fff, true); }
+    return {buf:{getChannelData:() => x, sampleRate:sr, length:n, numberOfChannels:1, duration:n / sr}, blob:new Blob([v], {type:"audio/wav"})};
   }
   function coolMic() { if (warmS) warmS.getTracks().forEach(t => { try { t.stop(); } catch(e) {} }); warmS = null; if (warmA) { try { warmA.A.close(); } catch(e) {} warmA = null; } if (!live) { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch(e) {} } }
   async function getMic() { if (liveS(warmS)) return warmS; if (warmP) { try { const s = await warmP; if (liveS(s)) return s; } catch(e) {} } return openMic(); }
@@ -507,7 +522,7 @@ var ZEMA = (function(){
     z.micBlocked = false; z.micErr = "";
     const AC = window.AudioContext || window.webkitAudioContext; let A = null, an = null;
     const W = stream === warmS ? warmCtx(stream) : null;
-    if (W) { A = W.A; an = W.an; }
+    if (W) { A = W.A; an = W.an; if (W.sp) { let k = W.ring.length, got = 0; while (k > 0 && got < A.sampleRate * 0.25) got += W.ring[--k].length; W.cap = W.ring.slice(k); } }
     else { try { A = new AC(); const src = A.createMediaStreamSource(stream); an = A.createAnalyser(); an.fftSize = 2048; src.connect(an); if (A.state !== "running") A.resume().catch(() => {}); } catch(e) { an = null; } }
     let rec = null, chunks = [], mime = "";
     try { rec = new MediaRecorder(stream); mime = rec.mimeType || ""; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); }; rec.start(); } catch(e) { rec = null; }
@@ -526,12 +541,17 @@ var ZEMA = (function(){
         }
         if (onFrame) onFrame(t, me.meter === true ? m : undefined); // undefined: no live pitch available
         if (t < seconds && !me.stop) return;
-        clearInterval(iv); stopAll(); if (live === me) live = null;
+        clearInterval(iv); const capd = W && W.cap ? W.cap : null; if (W) W.cap = null; stopAll(); if (live === me) live = null;
         const done = async () => { try { await finish(); } catch(e) { resolve({contour:trim(smooth(out)), blob:chunks.length ? new Blob(chunks, {type:chunks[0].type || mime || "audio/mp4"}) : null, quality:{issues:[]}, meter:me.meter}); } };
         const finish = async () => {
           const blob = chunks.length ? new Blob(chunks, {type:chunks[0].type || mime || "audio/mp4"}) : null;
           let contour = trim(smooth(out)), q = fr.length >= 10 ? quality(fr) : {issues:[]}, how = "live";
           // the score always comes from the file read with pYIN (more accurate than the live frames); live frames are the fallback
+          const P = capd ? pcmTake(W, capd) : null;
+          if (P) { try { const c = await contourFromBuffer(P.buf); if (c.some(p => p[1] != null) || me.meter !== true) { contour = c; how = "pcm"; } } catch(e) {} }
+          if (P && how === "pcm") { lastQ = q; if (me.meter === true) { try { qualityToast(q); } catch(e) {} }
+            lastMic = {ok:true, at:Date.now(), secs:Math.round(t * 10) / 10, meter:me.meter, pitch:how, voiced:contour.filter(p => p[1] != null).length, frames:contour.length, type:"audio/wav", bytes:P.blob.size, rate:A ? A.sampleRate : 0, ctx:A ? A.state : "none", q};
+            return resolve({contour, blob:P.blob, quality:q, meter:me.meter}); }
           if (blob) { try { const b = await decodeAB(await blob.arrayBuffer()), c = await contourFromBuffer(b); if (c.some(p => p[1] != null) || me.meter !== true) { contour = c; how = "file"; } } catch(e) { how = me.meter === true ? "live (file unreadable)" : "failed: " + (e && e.message || e); } }
           lastQ = q; if (me.meter === true) { try { qualityToast(q); } catch(e) {} }
           lastMic = {ok:true, at:Date.now(), secs:Math.round(t * 10) / 10, meter:me.meter, pitch:how, voiced:contour.filter(p => p[1] != null).length, frames:contour.length, type:blob ? blob.type : "none", bytes:blob ? blob.size : 0, rate:A ? A.sampleRate : 0, ctx:A ? A.state : "none", q};
@@ -935,7 +955,7 @@ var ZEMA = (function(){
       });
       P.live = "";
       if (!out.blob) { P.msg = "This phone could not save the recording. Use Upload instead."; return pDraw(); }
-      const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : "m4a";
+      const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : /wav/.test(out.blob.type) ? "wav" : "m4a";
       done(new File([out.blob], "recording." + ext, {type:out.blob.type || "audio/mp4"}));
     } catch(e) { P.live = ""; micFail(e); P.msg = ""; pDraw(); }
   }
@@ -1821,7 +1841,7 @@ var ZEMA = (function(){
     const pts = [];
     const out = await recordLive(seconds, (t, m) => { if (m != null) pts.push([t, m]); onTick && onTick(t, m); });
     if (!out.blob) throw new Error("This phone could not save the recording");
-    const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : "m4a";
+    const ext = /webm/.test(out.blob.type) ? "webm" : /ogg/.test(out.blob.type) ? "ogg" : /wav/.test(out.blob.type) ? "wav" : "m4a";
     const f = new File([out.blob], "recording." + ext, {type:out.blob.type || "audio/mp4"}); f.contour = out.contour; f.quality = out.quality; f.dur = out.contour.length ? out.contour[out.contour.length - 1][0] : 0; return f;
   }
   return {
