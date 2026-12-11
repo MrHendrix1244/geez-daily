@@ -110,4 +110,10 @@ t("zema sing list: every line has words, a valid place in its collection, and a 
   for (const [len, gap] of [[40, 12], [30, 6], [44, 2], [36, 0]]) { for (let k = 0; k < len; k++) v.push(600); for (let k = 0; k < gap; k++) v.push(-1); }
   t("add a mezmur: automatic timing cuts at the long pauses", () => { const L = MZ._autoLines(v, ["a", "b", "c", "d"]);
     assert.deepEqual(L.map(l => l.g), ["a", "b", "c", "d"]); assert.equal(L[0].a, 0); assert.ok(Math.abs(L[1].a - 46 * 0.05) < 0.2, L[1].a); assert.ok(Math.abs(L[2].a - 85 * 0.05) < 0.2, L[2].a); assert.ok(L[3].a > L[2].a && L[3].b > L[3].a); }); }
+// Zema search: English letters find Ge'ez words that sound alike (zema.js sound-alike keys)
+{ const src = fs.readFileSync(new URL("../js/zema.js", import.meta.url), "utf8"), Z = {}; vm.createContext(Z);
+  vm.runInContext(src.slice(src.indexOf("  const FAMS"), src.indexOf("  function zLoadIdx")).replace(/^  const /gm, "var "), Z);
+  const key = q => Z.zSk(Z.zNorm(q));
+  t("search: Latin and Ge'ez give the same sound key", () => { for (const [a, b] of [["selam", "ሰላም"], ["kidane mihret", "ኪዳነ ምሕረት"], ["mariam", "ማርያም"], ["hosanna", "ሆሣዕና"], ["meskel", "መስቀል"], ["giorgis", "ጊዮርጊስ"], ["tsion", "ጽዮን"]]) assert.equal(key(a), key(b), a); });
+  t("search: short keys match whole words only", () => { const k = Z.zToks("selam")[0]; assert.ok(Z.zSkPad(Z.zNorm("በእንተ ሰላም")).includes(k.s)); assert.ok(!Z.zSkPad(Z.zNorm("ሰሎሞን ጥቀ")).includes(k.s)); assert.equal(Z.zToks("ሰላም")[0].s, ""); }); }
 console.log(n + " checks passed");
