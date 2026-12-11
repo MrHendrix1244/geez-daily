@@ -75,7 +75,8 @@ var SING = (function(){
   // ---- drawing ----
   function lineHTML(l, i) {
     const cur = i === S.i, past = i < S.i;
-    const words = l.w.map((w, k) => `<span data-w="${k}" style="transition:color .12s">${esc(w)}</span>`).join(" ");
+    // Yared's signs placed by a priest (l.m: {wordIndex: marks}) sit above their word
+    const words = l.w.map((w, k) => `<span data-w="${k}" style="transition:color .12s">${l.m && l.m[k] ? `<ruby>${esc(w)}<rt style="font-size:.85em;color:var(--red);font-weight:400;line-height:1">${esc(l.m[k])}</rt></ruby>` : esc(w)}</span>`).join(" ");
     return `<button id="sl${i}" data-singline="${i}" aria-label="Line ${i + 1}${cur ? ", current" : ""}" aria-current="${cur ? "true" : "false"}" style="display:block;width:100%;text-align:left;border:0;font:inherit;color:inherit;background:transparent;cursor:pointer;padding:${cur ? "14px 12px" : "6px 12px"};border-radius:16px;margin:4px 0;${cur ? "background:var(--card) !important;box-shadow:0 2px 10px rgba(0,0,0,.06)" : ""};opacity:${cur ? 1 : past ? .45 : .7}">
       <div class="gz" lang="gez" style="font-size:${cur ? 30 : 21}px;line-height:1.45;font-weight:${cur ? 700 : 500}">${l.w.length ? words : `<span class="note" style="font-size:inherit">♪ Line ${i + 1}</span>`}</div>${l.en ? `<div class="note" style="font-size:${cur ? 15 : 13}px">${esc(l.en)}</div>` : ""}</button>`;
   }

@@ -179,11 +179,48 @@ var ZEMA = (function(){
     const r = x => `<button data-zwgo="${x.k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px;color:var(--gold-ink,#8a6a00)">★</span><span style="flex:1;min-width:0"><b class="gz">${esc(x[0])}</b><br><span class="note">${esc(x[2])}</span></span><span aria-hidden="true">›</span></button>`;
     return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 6px">Your saved mezmurs (${L.length})</h2>${L.slice(0, 4).map(r).join("")}${L.length > 4 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">All saved (${L.length})</summary>${L.slice(4).map(r).join("")}</details>` : ""}</div>`;
   }
+  // ---- Mezmur side sections ----
+  const mRow = (attr, icon, t, sub) => `<button ${attr} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${icon}</span><span style="flex:1;min-width:0"><b class="gz">${esc(t)}</b>${sub ? `<br><span class="note">${esc(sub)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`;
+  function vMSaved() { wLoad(draw); if (!zW) return `<p class="note">Loading…</p>`; const c = wSavedCard(); return c || `<div class="card"><p style="margin:0">Nothing saved yet.</p><p class="note" style="margin:6px 0 0">Open a mezmur in <b>Sing it back</b> and tap ☆ Save. Saved mezmurs stay on this phone.</p></div>`; }
+  function vMFeast() {
+    wLoad(draw); if (!zW) return `<p class="note">Loading…</p>`;
+    const cnt = {}; zW.items.forEach(x => cnt[x[2]] = (cnt[x[2]] || 0) + 1); const groups = Object.keys(cnt);
+    let e = null; try { e = window.ZKNOWN && ZKNOWN._eth(); } catch(err) {} const today = e ? (e.month - 1) * 30 + e.day : 0;
+    const dated = []; WFEAST.forEach(([am, m, d, m2, d2]) => { const g = groups.find(x => x.startsWith(am)); if (!g) return; const a = (m - 1) * 30 + d, b = m2 ? (m2 - 1) * 30 + d2 : a;
+      dated.push([today >= a && today <= b ? 0 : (a - today + 390) % 390, g]); });
+    dated.sort((x, y) => x[0] - y[0]); const used = new Set(dated.map(x => x[1])), rest = groups.filter(g => !used.has(g)).sort((a, b) => cnt[b] - cnt[a]);
+    const when = w => !e ? "" : w === 0 ? "now" : w === 1 ? "tomorrow" : `in ${w} days`;
+    return `<p class="mute">Mezmurs grouped by the feast or season they are sung for, the next one first. Tap one to see its mezmurs in Sing it back.</p>
+      <div class="card"><h3 style="margin:0 0 4px">Feasts by date</h3>${dated.map(([w, g]) => mRow(`data-zwfeastgo="${esc(g)}"`, w === 0 ? "🟢" : "📅", g, cnt[g] + " mezmur" + (cnt[g] === 1 ? "" : "s") + (when(w) ? " · " + when(w) : ""))).join("")}</div>
+      <div class="card"><h3 style="margin:0 0 4px">Moveable feasts, seasons and collections</h3>${rest.map(g => mRow(`data-zwfeastgo="${esc(g)}"`, "🎵", g, cnt[g] + " mezmur" + (cnt[g] === 1 ? "" : "s"))).join("")}</div>
+      <p class="note">Moveable feasts (Lent, Palm Sunday, Holy Week) change date each year, so they are listed without a countdown.</p>`;
+  }
+  let zYtAll = false;
+  function vMYt() {
+    if (!zYt && !zYtLoad) { zYtLoad = true; fetch("data/mezmur-yt.json").then(r => r.json()).then(d => { zYt = d.videos || []; draw(); }).catch(() => { zYtLoad = false; draw(); }); }
+    if (!zYt) return `<p class="note">Loading…</p>`;
+    const L = zYt.map((v, k) => [k, v]).filter(([, v]) => zYtAll || v.lyr);
+    return `<p class="mute">Mezmur videos on YouTube${zYtAll ? "" : " that show the words on screen"}. Watch, slow down, loop a part. No score: YouTube's sound can't be analysed in the app.</p>
+      <div class="seg" style="margin-bottom:10px"><button data-zytall="0" aria-pressed="${!zYtAll}">With words (${zYt.filter(v => v.lyr).length})</button><button data-zytall="1" aria-pressed="${zYtAll}">All (${zYt.length})</button></div>
+      <div class="card">${L.map(([k, v]) => mRow(`data-zyt="${k}"`, "▶", v.title, v.channel + (v.lyr ? " · 📝 words on screen" : v.lang === "en" ? " · English" : ""))).join("")}</div>`;
+  }
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zytall]"); if (!t) return; zYtAll = t.dataset.zytall === "1"; draw(); });
+  let zKebSel = -1;
+  function vMKeb() {
+    wLoad(draw); if (!zW) return `<p class="note">Loading…</p>`;
+    const A = zW.items.filter(x => x[3]); if (zKebSel < 0 && A.length) zKebSel = A[0].k;
+    const groups = [...new Set(A.map(x => x[2]))], x = zW.items[zKebSel];
+    return `<p class="mute">Play a mezmur and keep time on the kebero. Free play, no score: the mezmurs don't have a beat grid yet.</p>
+      <div class="card"><label for="zKebSel" class="note">Mezmur (${A.length} with a recording)</label>
+      <select id="zKebSel" class="gz" style="width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:6px 0 10px">${groups.map(g => `<optgroup label="${esc(g)}">${A.filter(y => y[2] === g).map(y => `<option value="${y.k}"${y.k === zKebSel ? " selected" : ""}>${esc(y[0])}</option>`).join("")}</optgroup>`).join("")}</select>
+      ${x ? dockBtn(`data-zwplay="${x.k}"`, "w" + x.k) : ""}</div>${kebero(false, "Tap the heads while the mezmur plays (the player stays at the bottom of the screen).")}`;
+  }
+  document.addEventListener("change", e => { if (e.target && e.target.id === "zKebSel") { zKebSel = +e.target.value; draw(); } });
   function webCard() {
     wLoad(draw);
     const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)";
     const groups = zW ? [...new Set(zW.items.map(x => x[2]))] : [];
-    return wSavedCard() + `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Sing it back${zW ? ` (${zW.items.length} mezmurs)` : ""}</h2>
+    return wSavedCard() + `<div class="card" id="zWcard" style="margin-bottom:14px;scroll-margin-top:12px"><h2 style="margin:4px 0 2px">Sing it back${zW ? ` (${zW.items.length} mezmurs)` : ""}</h2>
       <p class="note" style="margin:0 0 8px">Tap one: hear a line, sing it back, get a score out of 100.</p>
       ${zW && !zWg && !zWq ? (() => { const g = wNextFeast(groups); return g ? `<button class="btn ghost" data-zwfeast="${esc(g)}" style="display:block;width:100%;min-height:44px;margin-bottom:8px;text-align:left;line-height:1.35">📅 Coming up: <span class="gz">${esc(g)}</span></button>` : ""; })() : ""}
       ${zW ? `<div style="display:grid;gap:8px"><input id="zWq" type="search" value="${esc(zWq)}" placeholder="Any word, e.g. መስቀል or meskel" aria-label="Search mezmurs with words" class="gz" style="${sel}">
@@ -259,8 +296,10 @@ var ZEMA = (function(){
   // ---------- side bar: the practice tools (a column on wide screens, a row of buttons on phones) ----------
   function sideBar(mode, cur) {
     const G = mode === "mezmur"
-      ? [["Mezmur", [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-zt="studio"', "🎙", "My takes"]]],
-         ["Set-up", [['data-zmic="1"', "🎤", "Mic check"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]]
+      ? [["Sing", [['data-zhome="zWcard"', "▶", "Sing it back"], ['data-zt="msaved"', "★", "Saved mezmurs"], ['data-zt="studio"', "🎙", "My takes"], ['data-zmic="1"', "🎤", "Mic check"]]],
+         ["Find", [['data-zt="mfeast"', "📅", "By feast and season"], ['data-zt="myt"', "📺", "Videos with words"]]],
+         ["Practise", [['data-zt="mkeb"', "🥁", "Kebero along"]]],
+         ["Your mezmurs", [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]]
       : [["Sing", [['data-zt="known"', "♫", "Known zemas"], ['data-zt="studio"', "🎙", "My takes"], ['data-zmic="1"', "🎤", "Mic check"]]],
          ["Train ear and voice", [['data-zt="modes"', "🎧", "Hear the 3 modes"], ['data-zt="lab"', "↗", "Pitch warm-ups"], ['data-zt="quiz"', "👂", "Ear check"], ['data-zt="rhythm"', "🥁", "Aquaquam: tap the beat"]]],
          ["Learn", [['data-zt="learn"', "📘", "About zema & aquaquam"], ['data-zt="signs"', "ፍ", "Yared's signs"], ['data-zt="wereb"', "♪", "Werebs"], ['data-zt="lib"', "📚", "Mergeta library"], ['data-zt="refs"', "💾", "Saved on this phone"]]],
@@ -279,6 +318,10 @@ var ZEMA = (function(){
     @media (min-width:900px){.zlayout{grid-template-columns:240px minmax(0,1fr);gap:18px;width:min(1100px,calc(100vw - 48px));margin-left:calc((100% - min(1100px,calc(100vw - 48px))) / 2)}.zside{top:12px}}</style>`;
   const layout = (mode, main, cur) => ZSIDE_CSS + `<div class="zlayout">${sideBar(mode, cur)}<div class="zmain">${main}</div></div>`;
   document.addEventListener("pointerdown", e => { const k = e.target.closest && e.target.closest("[data-keb]"); if (k) { e.preventDefault(); tap(k.dataset.keb); } });  // finger down, not lift: click fires on release, 50-100 ms later
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zhome]"); if (!t) return; z.sub = "practice"; draw();
+    setTimeout(() => { const el = document.getElementById(t.dataset.zhome); if (el) el.scrollIntoView({behavior:"smooth", block:"start"}); }, 60); });
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zwfeastgo]"); if (!t) return; zWg = t.dataset.zwfeastgo; zWq = ""; zWn = 12; zWopen = -1; z.sub = "practice"; draw();
+    setTimeout(() => { const el = document.getElementById("zWcard"); if (el) el.scrollIntoView({behavior:"smooth", block:"start"}); }, 60); });
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zjump]"); if (!t) return; const el = document.getElementById(t.dataset.zjump); if (el) el.scrollIntoView({behavior:"smooth", block:"start"}); });
   document.addEventListener("input", e => { if (e.target && e.target.id === "zWq") { zWq = e.target.value; zWn = 12; clearTimeout(wRedraw.t); wRedraw.t = setTimeout(wRedraw, 150); } });
   document.addEventListener("change", e => { if (e.target && e.target.id === "zWg") { zWg = e.target.value; zWn = 12; zWopen = -1; wRedraw(); } });
@@ -1830,12 +1873,12 @@ var ZEMA = (function(){
     } catch(e) { st.kmsg = "Couldn't save that recording (" + ((e && e.message) || "error") + ")."; }
     draw();
   }
-  function kebero(counting) {
+  function kebero(counting, note) {
     const head = (side, px, gz, en) => `<button data-keb="${side}" aria-label="${en} side of the kebero" style="flex:none;width:${px};height:${px};border-radius:50%;border:7px solid #6b3f1d;background:radial-gradient(circle at 45% 40%,#f3e3c3,#d9bf8e 70%,#b99560);color:#4a2a10;font:inherit;font-weight:800;font-size:14px;line-height:1.2;cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .06s"><span class="gz" style="font-size:17px">${gz}</span><br>${en}</button>`;
     return `<div style="margin:4px 0 14px"><div style="display:flex;align-items:center;justify-content:center;gap:0">${head("small", "clamp(84px,26vw,120px)", "ትንሹ", "Small")}
       <div aria-hidden="true" style="flex:none;width:clamp(28px,9vw,60px);height:clamp(78px,24vw,112px);margin:0 -4px;background:repeating-linear-gradient(60deg,#8a5a2b 0 8px,#f1e4c8 8px 10px),#8a5a2b;clip-path:polygon(0 12%,100% 0,100% 100%,0 88%)"></div>
       ${head("big", "clamp(108px,34vw,160px)", "ትልቁ", "Big")}</div>
-      <p class="note" style="text-align:center;margin:8px 0 0">${counting ? "<b>Counting your hits.</b> Either side counts." : "Play it any time. Press ▶ Play and tap to play along with a recording and get a score."}${matchMedia("(pointer:fine)").matches ? " Keys: F small, J big, space big." : ""}</p>${kRecCard(counting)}</div>`;
+      <p class="note" style="text-align:center;margin:8px 0 0">${counting ? "<b>Counting your hits.</b> Either side counts." : note || "Play it any time. Press ▶ Play and tap to play along with a recording and get a score."}${matchMedia("(pointer:fine)").matches ? " Keys: F small, J big, space big." : ""}</p>${kRecCard(counting)}</div>`;
   }
   function kRecCard(counting) {
     if (counting) return ""; const r = z.rhythm, has = side => { try { return !!localStorage.getItem("geez-keb-" + side); } catch(e) { return false; } };
@@ -1868,8 +1911,8 @@ var ZEMA = (function(){
   function toolView() {
     if (z.sub === "studio" && window.STUDIO) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button><h2 style="margin:8px 0 12px">My takes</h2>` + STUDIO.view();
     if (z.sub === "known" && window.ZKNOWN) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button>` + ZKNOWN.view();
-    const names = {modes:"Hear the modes", signs:"Yared's signs", priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
-    let b = z.sub === "modes" && window.ZTRAIN ? ZTRAIN.vModes() : z.sub === "signs" && window.ZTRAIN ? ZTRAIN.vSigns() : z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
+    const names = {msaved:"Saved mezmurs", mfeast:"By feast and season", myt:"Mezmur videos with words", mkeb:"Kebero along a mezmur", modes:"Hear the modes", signs:"Yared's signs", priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
+    let b = z.sub === "msaved" ? vMSaved() : z.sub === "mfeast" ? vMFeast() : z.sub === "myt" ? vMYt() : z.sub === "mkeb" ? vMKeb() : z.sub === "modes" && window.ZTRAIN ? ZTRAIN.vModes() : z.sub === "signs" && window.ZTRAIN ? ZTRAIN.vSigns() : z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
     const micNote = hasMic() ? "" : z.micBlocked ? micHelp() : `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>This browser can't record live.</b><p class="mute" style="margin:0">Record in the Voice Memos app, then use <b>Upload</b>; the app analyses the file. Recording live works in Safari on iPhone and in Chrome.</p></div>`;
     return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button><h2 style="margin:8px 0 12px">${names[z.sub] || ""}</h2>${(z.sub === "lab" || z.sub === "refs" || z.sub === "priest" || ((z.sub === "lib" || z.sub === "wereb") && L2.line)) ? micNote : ""}${b}`;
   }
@@ -1973,7 +2016,7 @@ var ZEMA = (function(){
     if (t.dataset && t.dataset.zfile && t.files[0]) analyseFile(t.files[0], t.dataset.zfile);
     if (t.dataset && t.dataset.zref && t.files[0]) { const file = t.files[0]; z.busy = "saving"; draw(); decodeFile(file).then(contourFromBuffer).then(c => saveRef(c, file)).catch(() => { z.busy = ""; alertBox("Could not read that audio file. Try .m4a, .mp3 or .wav."); }); }
   }
-  document.addEventListener("keydown", e => { if (z.sub !== "rhythm" || !root || !root.querySelector("[data-keb]") || /INPUT|SELECT|TEXTAREA|BUTTON/.test((document.activeElement || {}).tagName || "")) return;
+  document.addEventListener("keydown", e => { if ((z.sub !== "rhythm" && z.sub !== "mkeb") || !root || !root.querySelector("[data-keb]") || /INPUT|SELECT|TEXTAREA|BUTTON/.test((document.activeElement || {}).tagName || "")) return;
     const side = e.code === "KeyF" ? "small" : e.code === "KeyJ" || e.code === "Space" ? "big" : ""; if (side && !e.repeat) { e.preventDefault(); tap(side); } });
 
   // ---------- engine shared with the teaching screens (social.js) ----------
