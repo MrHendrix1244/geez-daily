@@ -1847,16 +1847,18 @@ var ZEMA = (function(){
   // Kebero: two heads. Default sound: a membrane model. Big side: base note 65 Hz (the deep hits measured in the church's aquaquam
   // recordings), small side 175 Hz; each rings at the overtones of a round skin (1, 1.59, 2.14, 2.30 x) with a short pitch drop as the
   // skin settles, plus a hand-slap noise. Not a sampled kebero: "Record your kebero" replaces each side with a real hit (kept on this phone).
-  // Big side: tuned to 52 Hz (below the 65 Hz measured, by request: deeper), upper overtones and slap darkened; no echo; about 16 dB louder than the small side, and ~5 dB louder on a phone speaker (via the soft clipper below). A limiter stops clipping.
+  // Big side (v132), matched to the one church recording (of 179 mezmurs checked) whose big hits survive: stmaryeotc.org "ነይ ተመለሽ".
+  // Its hits: ~59 Hz note, energy spread evenly 35-300 Hz, falling 12 dB by 500 Hz-1 kHz, and short (down 20 dB in ~0.1 s).
+  // So: 58 Hz note kept quieter, a strong low-passed "thud" (the 100-300 Hz body phones can play), 0.4 s ring, no echo.
   const KMODES = [[1, 1], [1.59, 0.45], [2.14, 0.28], [2.30, 0.2], [2.65, 0.12]];
   let kSamp = {};  // side -> AudioBuffer made from the user's own recording
   function kLoadSamp(c) { ["small", "big"].forEach(side => { if (kSamp[side] && kSamp[side].sampleRate) return; try { const j = JSON.parse(localStorage.getItem("geez-keb-" + side) || "null"); if (!j) return;
     const bin = atob(j.d), n = bin.length >> 1, b = c.createBuffer(1, n, j.sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); d[i] = (v > 32767 ? v - 65536 : v) / 32768; } kSamp[side] = b; } catch(e) {} }); }
   // Output for the drum: a limiter so the louder big side does not distort on phone speakers.
-  let kBus = null; const KDRIVE = 2.5, KSAT = 10, KSATOUT = 1.15;
+  let kBus = null; const KDRIVE = 3.5, KSAT = 3, KSATOUT = 1.9, KTHUMP = 40, KTHUMPF = 250, KM = 0.25;
   function kOut(c) {
     if (kBus && kBus.c === c) return kBus;
-    const lim = c.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.25; lim.connect(c.destination);
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = 0; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.25; lim.connect(c.destination);
     // Big side also goes through a soft clipper: it adds overtones of the 52 Hz note (104, 156, 260 Hz...), which phone speakers
     // can play, so the big hit stays loud and still reads as low on an iPhone (a phone speaker plays almost nothing at 52 Hz itself).
     const sat = c.createWaveShaper(), cv = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.tanh(KSAT * x) / Math.tanh(KSAT); }
@@ -1867,14 +1869,14 @@ var ZEMA = (function(){
     let c = ac && ac.state === "running" ? ac : audio(); if (!c) return; const t = c.currentTime + 0.003, big = side === "big";
     const bus = kOut(c), out = c.createGain(); out.gain.value = big ? KDRIVE : 2.4; if (big) { out.connect(bus.sat); } else out.connect(bus.lim);
     kLoadSamp(c); if (kSamp[side] && kSamp[side].sampleRate) { const s = c.createBufferSource(); s.buffer = kSamp[side]; s.connect(out); s.start(t); return; }
-    const f0 = big ? 52 : 175, dur = big ? 0.75 : 0.3;
+    const f0 = big ? 58 : 175, dur = big ? 0.4 : 0.3;
     KMODES.forEach(([r, amp], k) => { const o = c.createOscillator(), g = c.createGain(), d = dur / (1 + k * (big ? 0.9 : 0.6));
       o.frequency.setValueAtTime(f0 * r * 1.12, t); o.frequency.exponentialRampToValueAtTime(f0 * r, t + 0.04);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(big && k > 1 ? amp * 0.5 : amp, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(big ? (k > 1 ? amp * 0.5 : amp) * KM : amp, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
       o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.02); });
-    const len = Math.round(c.sampleRate * (big ? 0.05 : 0.03)), nb = c.createBuffer(1, len, c.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < len; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
-    const n = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain(); n.buffer = nb; f.type = "bandpass"; f.frequency.value = big ? 350 : 2200; f.Q.value = 0.9;
-    ng.gain.value = big ? 0.25 : 0.6; n.connect(f); f.connect(ng); ng.connect(out); n.start(t);
+    const len = Math.round(c.sampleRate * (big ? 0.09 : 0.03)), nb = c.createBuffer(1, len, c.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < len; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, big ? 2 : 3);
+    const n = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain(); n.buffer = nb; f.type = big ? "lowpass" : "bandpass"; f.frequency.value = big ? KTHUMPF : 2200; f.Q.value = big ? 0.7 : 0.9;
+    ng.gain.value = big ? KTHUMP : 0.6; n.connect(f); f.connect(ng); ng.connect(out); n.start(t);
   }
   // Record one hit of a real kebero for each side: 1.5 s from the mic, cut from the hit (first loud sample) for 0.7 s, saved as 16-bit.
   async function kRecord(side) {
