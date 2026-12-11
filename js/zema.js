@@ -1847,7 +1847,7 @@ var ZEMA = (function(){
   // Kebero: two heads. Default sound: a membrane model. Big side: base note 65 Hz (the deep hits measured in the church's aquaquam
   // recordings), small side 175 Hz; each rings at the overtones of a round skin (1, 1.59, 2.14, 2.30 x) with a short pitch drop as the
   // skin settles, plus a hand-slap noise. Not a sampled kebero: "Record your kebero" replaces each side with a real hit (kept on this phone).
-  // Big side is louder and rings ~1.2 s, with a dark echo (130 ms delay, low-passed at 420 Hz) for the "boom"; a limiter stops clipping.
+  // Big side is louder and rings ~1.2 s, with a faint dark echo (130 ms, low-passed at 420 Hz, kept quiet); a limiter stops clipping.
   const KMODES = [[1, 1], [1.59, 0.45], [2.14, 0.28], [2.30, 0.2], [2.65, 0.12]];
   let kSamp = {};  // side -> AudioBuffer made from the user's own recording
   function kLoadSamp(c) { ["small", "big"].forEach(side => { if (kSamp[side] && kSamp[side].sampleRate) return; try { const j = JSON.parse(localStorage.getItem("geez-keb-" + side) || "null"); if (!j) return;
@@ -1857,17 +1857,17 @@ var ZEMA = (function(){
   let kBus = null;
   function kOut(c) {
     if (kBus && kBus.c === c) return kBus;
-    const lim = c.createDynamicsCompressor(); lim.threshold.value = -10; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.25; lim.connect(c.destination);
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.002; lim.release.value = 0.25; lim.connect(c.destination);
     const echoIn = c.createGain(), dl = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter(), wet = c.createGain();
-    dl.delayTime.value = 0.13; fb.gain.value = 0.45; lp.type = "lowpass"; lp.frequency.value = 420; wet.gain.value = 0.7;
+    dl.delayTime.value = 0.13; fb.gain.value = 0.15; lp.type = "lowpass"; lp.frequency.value = 420; wet.gain.value = 0.25;
     echoIn.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(wet); wet.connect(lim);
     return kBus = {c, lim, echo:echoIn};
   }
   function kHit(side) {
     let c = ac && ac.state === "running" ? ac : audio(); if (!c) return; const t = c.currentTime + 0.003, big = side === "big";
-    const bus = kOut(c), out = c.createGain(); out.gain.value = big ? 1.8 : 1.6; out.connect(bus.lim); if (big) out.connect(bus.echo);
+    const bus = kOut(c), out = c.createGain(); out.gain.value = big ? 2.7 : 2.4; out.connect(bus.lim); if (big) out.connect(bus.echo);
     kLoadSamp(c); if (kSamp[side] && kSamp[side].sampleRate) { const s = c.createBufferSource(); s.buffer = kSamp[side]; s.connect(out); s.start(t); return; }
-    const f0 = big ? 65 : 175, dur = big ? 1.6 : 0.3;
+    const f0 = big ? 65 : 175, dur = big ? 1.1 : 0.3;
     KMODES.forEach(([r, amp], k) => { const o = c.createOscillator(), g = c.createGain(), d = dur / (1 + k * (big ? 0.9 : 0.6));
       o.frequency.setValueAtTime(f0 * r * (big ? 1.3 : 1.12), t); o.frequency.exponentialRampToValueAtTime(f0 * r, t + (big ? 0.12 : 0.04));
       g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
