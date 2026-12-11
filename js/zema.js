@@ -242,15 +242,16 @@ var ZEMA = (function(){
          ["With your priest", [['data-zjump="zPriest"', "🧑‍🏫", "Send a take for feedback"], ['data-goteach="1"', "👥", "Classes and teaching"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]];
     return `<nav class="zside" aria-label="Practice tools">${G.map(([h, T]) => `<div class="zside-g"><div class="zside-h">${esc(h)}</div><div class="zside-r">${T.map(([a, ic, t]) => `<button ${a} class="zside-b"><span aria-hidden="true" class="zside-i">${ic}</span>${esc(t)}</button>`).join("")}</div></div>`).join("")}</nav>`;
   }
-  const ZSIDE_CSS = `<style id="zsidecss">.zlayout{display:block}.zside{margin:0 0 14px}.zside-g{margin:0 0 8px}
-    .zside-h{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:0 2px 4px}
-    .zside-r{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.zside-r::-webkit-scrollbar{display:none}
-    .zside-b{flex:none;display:flex;gap:6px;align-items:center;min-height:44px;padding:8px 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
-    .zside-i{font-size:18px;width:22px;text-align:center}
-    @media (min-width:900px){.zlayout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:18px;align-items:start;width:min(1100px,calc(100vw - 48px));margin-left:calc((100% - min(1100px,calc(100vw - 48px))) / 2)}
-      .zside{position:sticky;top:12px;margin:0;padding:10px;border-radius:18px;background:var(--card)}.zside-g{margin:0 0 10px}.zside-g+.zside-g{border-top:1px solid var(--line);padding-top:10px}.zside-h{margin:0 8px 4px}
-      .zside-r{flex-direction:column;gap:2px;overflow:visible}
-      .zside-b{width:100%;border:0;border-radius:12px;background:none;white-space:normal;text-align:left}.zside-b:hover{background:var(--bg)}}</style>`;
+  const ZSIDE_CSS = `<style id="zsidecss">.zlayout{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:start}
+    .zside{position:sticky;top:8px;margin:0;padding:6px 4px;border-radius:16px;background:var(--card);max-height:calc(100vh - 150px);overflow-y:auto;scrollbar-width:none}.zside::-webkit-scrollbar{display:none}
+    .zside-g+.zside-g{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+    .zside-h{display:none;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:2px 8px 4px}
+    .zside-r{display:flex;flex-direction:column;gap:2px}
+    .zside-b{display:flex;flex-direction:column;gap:2px;align-items:center;width:100%;min-height:44px;padding:6px 2px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:11px;line-height:1.15;font-weight:600;text-align:center;cursor:pointer}.zside-b:hover{background:var(--bg)}
+    .zside-i{font-size:20px;width:22px;text-align:center}
+    @media (min-width:600px){.zlayout{grid-template-columns:220px minmax(0,1fr);gap:16px}.zside{padding:10px;max-height:none;overflow:visible}.zside-h{display:block}
+      .zside-b{flex-direction:row;gap:8px;padding:8px 10px;font-size:15px;text-align:left}.zside-g+.zside-g{margin-top:8px;padding-top:8px}}
+    @media (min-width:900px){.zlayout{grid-template-columns:240px minmax(0,1fr);gap:18px;width:min(1100px,calc(100vw - 48px));margin-left:calc((100% - min(1100px,calc(100vw - 48px))) / 2)}.zside{top:12px}}</style>`;
   const layout = (mode, main) => ZSIDE_CSS + `<div class="zlayout">${sideBar(mode)}<div class="zmain">${main}</div></div>`;
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zjump]"); if (!t) return; const el = document.getElementById(t.dataset.zjump); if (el) el.scrollIntoView({behavior:"smooth", block:"start"}); });
   document.addEventListener("input", e => { if (e.target && e.target.id === "zWq") { zWq = e.target.value; zWn = 12; clearTimeout(wRedraw.t); wRedraw.t = setTimeout(wRedraw, 150); } });
