@@ -64,15 +64,17 @@ var ZTRAIN = (function(){
 
   // ---------- Yared's signs ----------
   // Descriptions are the commonly published ones; sources differ on several (see notes), so the mergeta's teaching comes first.
+  // [Ge'ez name, Latin name, meaning, other views, written mark, related marks]. The marks are the Unicode "Ethiopic tonal marks"
+  // (U+1390-U+1399, Unicode 4.1), whose character names are the sign names. Dirs and Anbir are written with Ge'ez letters, not a mark.
   const SIGNS = [
-    ["ይዘት", "Yizet", "Emphasis: the marked syllable or word is sung with a stronger, accented attack. Often compared to staccato.", ""],
-    ["ደረት", "Deret", "Low and deep, sung from the chest.", ""],
-    ["ርክርክ", "Rikrik", "A repeated, wavering movement that prolongs the note. Often compared to a tremolo.", ""],
-    ["ድፋት", "Difat", "The voice drops down low.", "Some describe pushing the voice down into the throat; others say it moves down about an octave."],
-    ["ጭረት", "Chiret", "A downward slide from one pitch to another (glissando).", "Some sources instead describe it as a louder passage on certain words."],
-    ["ቅናት", "Qinat", "A rising, emphasised ending on the final syllable, then a sudden stop.", "Fewer sources describe this one."],
-    ["ሂደት", "Hidet", "A sustained line that keeps moving forward, stretched out.", "One source compares it to speeding up, getting louder and sliding together."],
-    ["ቁርጥ", "Qurt", "A clean cut: a long note broken off by holding the breath.", ""],
+    ["ይዘት", "Yizet", "Emphasis: the marked syllable or word is sung with a stronger, accented attack. Often compared to staccato.", "", "\u1390", ""],
+    ["ደረት", "Deret", "Low and deep, sung from the chest.", "", "\u1391", ""],
+    ["ርክርክ", "Rikrik", "A repeated, wavering movement that prolongs the note. Often compared to a tremolo.", "", "\u1392", "\u1393 short rikrik"],
+    ["ድፋት", "Difat", "The voice drops down low.", "Some describe pushing the voice down into the throat; others say it moves down about an octave.", "\u1394", ""],
+    ["ጭረት", "Chiret", "A downward slide from one pitch to another (glissando).", "Some sources instead describe it as a louder passage on certain words.", "\u1396", ""],
+    ["ቅናት", "Qinat", "A rising, emphasised ending on the final syllable, then a sudden stop.", "Fewer sources describe this one.", "\u1395", ""],
+    ["ሂደት", "Hidet", "A sustained line that keeps moving forward, stretched out.", "One source compares it to speeding up, getting louder and sliding together.", "\u1397", "\u1398 deret-hidet (both together)"],
+    ["ቁርጥ", "Qurt", "A clean cut: a long note broken off by holding the breath.", "", "\u1399", ""],
     ["ድርስ", "Dirs", "One of two signs thought to have been added after Yared's original eight.", "Ask your mergeta how it is sung in your tradition."],
     ["አንብር", "Anbir", "The other sign thought to have been added later.", "Ask your mergeta how it is sung in your tradition."],
   ];
@@ -84,19 +86,19 @@ var ZTRAIN = (function(){
   function reviewSigns(names) { newSignQuiz(names); }
   function vSigns() {
     const best = get("geez-signs-best", 0), q = T.sq;
-    let h = `<p class="mute">Saint Yared's notation marks how a word is sung. These are the ten signs usually listed. Learn the names and what they ask of the voice, then check yourself. How each is performed differs between schools (ቤት), so your mergeta's teaching comes first.</p>`;
+    let h = `<p class="mute">Saint Yared's notation marks how a word is sung. These are the ten signs usually listed, each with the mark written above the text (the large black symbol). In chant books they are small; here they are enlarged. Learn the names and what they ask of the voice, then check yourself. How each is performed differs between schools (ቤት), so your mergeta's teaching comes first.</p>`;
     if (q && q.i < q.qs.length) {
       const c = q.qs[q.i];
       h += `<div class="card"><div class="note">Question ${q.i + 1} of ${q.qs.length} · ${q.right} correct</div>
-        ${c.dir ? `<h3>Which sign is this?</h3><p style="font-size:17px">${esc(c.s[2])}</p>` : `<h3>What does this sign ask of the voice?</h3><div class="gz" style="font-size:34px;color:var(--red)">${c.s[0]}</div><div class="note">${c.s[1]}</div>`}
+        ${c.dir ? `<h3>Which sign is this?</h3><p style="font-size:17px">${esc(c.s[2])}</p>` : `<h3>What does this sign ask of the voice?</h3>${c.s[4] ? `<div class="gz" style="font-size:64px;line-height:1">${c.s[4]}</div>` : ""}<div class="gz" style="font-size:30px;color:var(--red)">${c.s[0]}</div><div class="note">${c.s[1]}</div>`}
         <div style="display:grid;gap:8px;margin-top:12px">${c.opts.map((o, k) => { const st = c.ans == null ? "" : o === c.s ? "background:var(--green);color:#fff;border-color:var(--green)" : k === c.ans ? "background:var(--red);color:#fff;border-color:var(--red)" : "opacity:.6"; return `<button data-zm="sans" data-v="${k}" ${c.ans != null ? "disabled" : ""} style="text-align:left;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;${st}">${c.dir ? `<span class="gz" style="font-size:20px">${o[0]}</span> ${o[1]}` : esc(o[2])}</button>`; }).join("")}</div>
         ${c.ans != null ? `<button class="btn" data-zm="snext" style="margin-top:12px">${q.i + 1 < q.qs.length ? "Next ›" : "See result"}</button>` : ""}</div>`;
       return h;
     }
     if (q) h += `<div class="card"><h3 style="margin-top:0">${q.right} of ${q.qs.length} correct</h3><button class="btn" data-zm="sstart">Try again</button></div>`;
     else h += `<div class="card" style="display:flex;gap:12px;align-items:center"><div style="flex:1"><b>Check yourself</b><div class="note">8 questions${best ? ` · your best ${best}/8` : ""}</div></div><button class="btn" data-zm="sstart">Start quiz</button></div>`;
-    h += SIGNS.map(s => `<div class="card" style="display:flex;gap:14px;align-items:flex-start"><div style="text-align:center;min-width:70px"><div class="gz" style="font-size:30px;color:var(--red);line-height:1.2">${s[0]}</div><div class="note">${s[1]}</div></div><div style="flex:1"><div>${esc(s[2])}</div>${s[3] ? `<div class="note" style="margin-top:4px">${esc(s[3])}</div>` : ""}</div></div>`).join("");
-    h += `<details class="card"><summary style="cursor:pointer;font-weight:700">Sources</summary><p class="note">Descriptions are drawn from published overviews, which do not fully agree: Wikipedia, "Ethiopian chant" (en.wikipedia.org/wiki/Ethiopian_chant); Tadias Magazine, "St. Yared: the great Ethiopian composer" (tadias.com, 2007); Learn Amharic UK, "St Yared, father of church music" (learnamharic.co.uk); Zemedu &amp; Assabie, "Concatenative Hymn Synthesis from Yared Notations" (researchgate.net/publication/300022207). For depth: Shelemay, Jeffery &amp; Monson, "Oral and Written Transmission in Ethiopian Christian Chant", Early Music History 12 (1993).</p></details>`;
+    h += SIGNS.map(s => `<div class="card" style="display:flex;gap:14px;align-items:flex-start"><div style="text-align:center;min-width:76px">${s[4] ? `<div class="gz" aria-label="written mark of ${s[1]}" style="font-size:64px;line-height:1;color:var(--ink)">${s[4]}</div>` : `<div class="note" style="font-size:12px;padding:6px 0">written with Ge'ez letters</div>`}<div class="gz" style="font-size:22px;color:var(--red);line-height:1.2">${s[0]}</div><div class="note">${s[1]}</div></div><div style="flex:1"><div>${esc(s[2])}</div>${s[3] ? `<div class="note" style="margin-top:4px">${esc(s[3])}</div>` : ""}${s[5] ? `<div class="note" style="margin-top:4px">Also written: <span class="gz" style="font-size:20px;color:var(--ink)">${s[5].slice(0, 1)}</span> ${esc(s[5].slice(2))}</div>` : ""}</div></div>`).join("");
+    h += `<details class="card"><summary style="cursor:pointer;font-weight:700">Sources</summary><p class="note">Written marks: The Unicode Standard, Ethiopic Supplement block, U+1390–U+1399 "Ethiopic tonal marks" (unicode.org/charts/PDF/U1380.pdf). Descriptions are drawn from published overviews, which do not fully agree: Wikipedia, "Ethiopian chant" (en.wikipedia.org/wiki/Ethiopian_chant); Tadias Magazine, "St. Yared: the great Ethiopian composer" (tadias.com, 2007); Learn Amharic UK, "St Yared, father of church music" (learnamharic.co.uk); Zemedu &amp; Assabie, "Concatenative Hymn Synthesis from Yared Notations" (researchgate.net/publication/300022207). For depth: Shelemay, Jeffery &amp; Monson, "Oral and Written Transmission in Ethiopian Christian Chant", Early Music History 12 (1993).</p></details>`;
     return h;
   }
 

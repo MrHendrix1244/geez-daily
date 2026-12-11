@@ -18,7 +18,13 @@ var PUSH = (function(){
   }
   async function serverKey() {
     const {data, error} = await sb().functions.invoke("push", {body:{action:"key"}});
-    if (error || !data || !data.key) throw new Error(error && /404|not found/i.test(String(error.message || error)) ? "The notification service isn't set up yet (the push function needs deploying)." : "Could not reach the notification service.");
+    if (!error && data && data.key) return data.key;
+    // say what actually went wrong: the server's own message, the HTTP status, or that the request never got there
+    let st = 0, msg = ""; try { st = error && error.context && error.context.status || 0; const j = error && error.context && await error.context.clone().json(); msg = (j && j.error) || ""; } catch(e) {}
+    if (st === 404 || /404|not found/i.test(String((error && error.message) || ""))) throw new Error("The notification service isn't set up yet (the push function needs deploying).");
+    if (st === 401) throw new Error("Your sign-in has expired. Sign out and in again, then try once more.");
+    if (st) throw new Error("The notification service answered with an error (" + st + (msg ? ": " + String(msg).slice(0, 160) : "") + "). Send a screenshot of this to the app admin.");
+    throw new Error(error && error.name === "FunctionsFetchError" ? "Could not reach the notification service: no connection, or something on this device blocked it." : "Could not reach the notification service." + (error && error.message ? " (" + String(error.message).slice(0, 120) + ")" : ""));
     return data.key;
   }
   async function register() {

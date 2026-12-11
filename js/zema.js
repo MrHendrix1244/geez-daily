@@ -1794,24 +1794,56 @@ var ZEMA = (function(){
     if (q.n >= 15) return `<div class="card"><h3>Your threshold: about ${Math.round(q.cents)} cents</h3><p class="mute">${q.cents <= 25 ? "Very fine pitch discrimination." : q.cents <= 60 ? "Good. Most trained singers hear 10–30 cents." : "Keep training: aim to hear a quarter of a semitone (25 cents)."} ${q.right} of 15 correct.</p><button class="btn" data-z="qstart">Try again</button></div>`;
     return `<div class="card"><div class="note">Question ${q.n + 1} of 15 · gap ${Math.round(q.cents)} cents</div><h3>Is the second note higher or lower?</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn ghost" data-z="qplay">▶ Play</button><button class="btn" data-z="qans" data-v="1">Higher</button><button class="btn" data-z="qans" data-v="-1">Lower</button></div><p class="note" style="margin:8px 0 0">No sound on iPhone? Turn off silent mode and turn the volume up.</p>${q.msg ? `<p style="font-weight:700;color:${q.last ? "var(--green)" : "var(--red)"}">${q.msg}</p>` : ""}</div>`;
   }
-  // Kebero: two heads, each with its own sound made in the browser (no recording). Playable any time; during a take or the delay check
-  // every hit also counts as a tap. The sounds are a simple drum model (a falling sine plus a short noise burst), not a sampled kebero.
+  // Kebero: two heads. Default sound: a membrane model. Big side: base note 65 Hz (the deep hits measured in the church's aquaquam
+  // recordings), small side 175 Hz; each rings at the overtones of a round skin (1, 1.59, 2.14, 2.30 x) with a short pitch drop as the
+  // skin settles, plus a hand-slap noise. Not a sampled kebero: "Record your kebero" replaces each side with a real hit (kept on this phone).
+  const KMODES = [[1, 1], [1.59, 0.45], [2.14, 0.28], [2.30, 0.2], [2.65, 0.12]];
+  let kSamp = {};  // side -> AudioBuffer made from the user's own recording
+  function kLoadSamp(c) { ["small", "big"].forEach(side => { if (kSamp[side] && kSamp[side].sampleRate) return; try { const j = JSON.parse(localStorage.getItem("geez-keb-" + side) || "null"); if (!j) return;
+    const bin = atob(j.d), n = bin.length >> 1, b = c.createBuffer(1, n, j.sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); d[i] = (v > 32767 ? v - 65536 : v) / 32768; } kSamp[side] = b; } catch(e) {} }); }
   function kHit(side) {
-    let c = ac && ac.state === "running" ? ac : audio(); if (!c) return; const t = c.currentTime + 0.005, big = side === "big";
-    const o = c.createOscillator(), g = c.createGain(); o.type = "sine";
-    o.frequency.setValueAtTime(big ? 105 : 210, t); o.frequency.exponentialRampToValueAtTime(big ? 52 : 140, t + (big ? 0.28 : 0.1));
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(big ? 0.95 : 0.7, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + (big ? 0.65 : 0.26));
-    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.7);
-    const len = Math.round(c.sampleRate * (big ? 0.09 : 0.05)), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const n = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain(); n.buffer = b; f.type = big ? "lowpass" : "bandpass"; f.frequency.value = big ? 380 : 1900; f.Q.value = big ? 0.7 : 1.2;
-    ng.gain.value = big ? 0.55 : 0.45; n.connect(f); f.connect(ng); ng.connect(c.destination); n.start(t);
+    let c = ac && ac.state === "running" ? ac : audio(); if (!c) return; const t = c.currentTime + 0.003, big = side === "big";
+    kLoadSamp(c); if (kSamp[side] && kSamp[side].sampleRate) { const s = c.createBufferSource(); s.buffer = kSamp[side]; s.connect(c.destination); s.start(t); return; }
+    const f0 = big ? 65 : 175, dur = big ? 0.75 : 0.3, out = c.createGain(); out.gain.value = big ? 0.9 : 0.75; out.connect(c.destination);
+    KMODES.forEach(([r, amp], k) => { const o = c.createOscillator(), g = c.createGain(), d = dur / (1 + k * (big ? 0.9 : 0.6));
+      o.frequency.setValueAtTime(f0 * r * 1.12, t); o.frequency.exponentialRampToValueAtTime(f0 * r, t + 0.04);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + d + 0.02); });
+    const len = Math.round(c.sampleRate * (big ? 0.05 : 0.03)), nb = c.createBuffer(1, len, c.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < len; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const n = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain(); n.buffer = nb; f.type = "bandpass"; f.frequency.value = big ? 700 : 2200; f.Q.value = 0.9;
+    ng.gain.value = big ? 0.35 : 0.6; n.connect(f); f.connect(ng); ng.connect(out); n.start(t);
+  }
+  // Record one hit of a real kebero for each side: 1.5 s from the mic, cut from the hit (first loud sample) for 0.7 s, saved as 16-bit.
+  async function kRecord(side) {
+    const st = z.rhythm; st.kmsg = ""; let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); } catch(e) { st.kmsg = "No microphone access. Allow the microphone for this site, then try again."; return draw(); }
+    st.krec = side; draw();
+    const mr = new MediaRecorder(stream), ch = []; mr.ondataavailable = e => e.data.size && ch.push(e.data);
+    const done = new Promise(r => mr.onstop = r); mr.start(); await new Promise(r => setTimeout(r, 1600)); mr.stop(); await done; stream.getTracks().forEach(x => x.stop()); st.krec = null;
+    try {
+      const c = audio(), buf = await c.decodeAudioData(await new Blob(ch, {type:mr.mimeType}).arrayBuffer()), x = buf.getChannelData(0); let mx = 0; for (const v of x) mx = Math.max(mx, Math.abs(v));
+      if (mx < 0.05) { st.kmsg = "Too quiet: hit the " + side + " side closer to the phone and try again."; return draw(); }
+      let i0 = 0; while (i0 < x.length && Math.abs(x[i0]) < mx * 0.3) i0++; i0 = Math.max(0, i0 - Math.round(buf.sampleRate * 0.004));
+      const n = Math.min(x.length - i0, Math.round(buf.sampleRate * 0.7)), g = 0.9 / mx; let bin = "";
+      for (let i = 0; i < n; i++) { const fade = i > n - 400 ? (n - i) / 400 : 1, v = Math.max(-32767, Math.min(32767, Math.round(x[i0 + i] * g * fade * 32767))) & 0xffff; bin += String.fromCharCode(v & 255, v >> 8); }
+      localStorage.setItem("geez-keb-" + side, JSON.stringify({sr:buf.sampleRate, d:btoa(bin)})); delete kSamp[side]; st.kmsg = "Saved the " + side + " side. Tap it to hear it."; kHit(side);
+    } catch(e) { st.kmsg = "Couldn't save that recording (" + ((e && e.message) || "error") + ")."; }
+    draw();
   }
   function kebero(counting) {
     const head = (side, px, gz, en) => `<button data-keb="${side}" aria-label="${en} side of the kebero" style="flex:none;width:${px};height:${px};border-radius:50%;border:7px solid #6b3f1d;background:radial-gradient(circle at 45% 40%,#f3e3c3,#d9bf8e 70%,#b99560);color:#4a2a10;font:inherit;font-weight:800;font-size:14px;line-height:1.2;cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .06s"><span class="gz" style="font-size:17px">${gz}</span><br>${en}</button>`;
     return `<div style="margin:4px 0 14px"><div style="display:flex;align-items:center;justify-content:center;gap:0">${head("small", "clamp(84px,26vw,120px)", "ትንሹ", "Small")}
       <div aria-hidden="true" style="flex:none;width:clamp(28px,9vw,60px);height:clamp(78px,24vw,112px);margin:0 -4px;background:repeating-linear-gradient(60deg,#8a5a2b 0 8px,#f1e4c8 8px 10px),#8a5a2b;clip-path:polygon(0 12%,100% 0,100% 100%,0 88%)"></div>
       ${head("big", "clamp(108px,34vw,160px)", "ትልቁ", "Big")}</div>
-      <p class="note" style="text-align:center;margin:8px 0 0">${counting ? "<b>Counting your hits.</b> Either side counts." : "Play it any time. Press ▶ Play and tap to play along with a recording and get a score."}${matchMedia("(pointer:fine)").matches ? " Keys: F small, J big, space big." : ""}</p></div>`;
+      <p class="note" style="text-align:center;margin:8px 0 0">${counting ? "<b>Counting your hits.</b> Either side counts." : "Play it any time. Press ▶ Play and tap to play along with a recording and get a score."}${matchMedia("(pointer:fine)").matches ? " Keys: F small, J big, space big." : ""}</p>${kRecCard(counting)}</div>`;
+  }
+  function kRecCard(counting) {
+    if (counting) return ""; const r = z.rhythm, has = side => { try { return !!localStorage.getItem("geez-keb-" + side); } catch(e) { return false; } };
+    const own = has("small") || has("big");
+    return `<details style="margin:10px 0 0"${r.krec || r.kmsg ? " open" : ""}><summary class="note" style="cursor:pointer;text-align:center;padding:6px 0">${own ? "Using your own kebero sound" + (has("small") && has("big") ? "" : " for one side") : "Sound: a drum model. Record your church's kebero for the real sound"}</summary>
+      <p class="note" style="margin:6px 0">Hold the phone near the kebero. Tap a button, then hit that side once. The sound stays on this phone.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${["small", "big"].map(sd => `<button class="btn ghost" data-z="krec" data-v="${sd}" ${r.krec ? "disabled" : ""} style="min-height:44px">${r.krec === sd ? "🔴 Hit the " + sd + " side now…" : "🎤 Record " + (sd === "small" ? "ትንሹ small" : "ትልቁ big") + " side"}</button>`).join("")}${own ? `<button class="btn ghost" data-z="kreset" style="min-height:44px">Back to the drum model</button>` : ""}</div>
+      ${r.kmsg ? `<p class="note" style="text-align:center;margin:6px 0 0">${esc(r.kmsg)}</p>` : ""}</details>`;
   }
   function calCard() {
     const r = z.rhythm, lag = tapLag(), has = (() => { try { return localStorage.getItem("geez-taplag") != null; } catch(e) { return false; } })();
@@ -1923,6 +1955,8 @@ var ZEMA = (function(){
     if (a === "rstart" && !z.rhythm.cal) { z.rhythm.res = null; z.rhythm.calMsg = ""; rhythmStart(); }
     if (a === "rstop") finishRhythm();
     if (a === "calstart") { z.rhythm.calMsg = ""; z.rhythm.res = null; calStart(); }
+    if (a === "krec" && !z.rhythm.krec && !z.rhythm.run) { kRecord(t.dataset.v === "big" ? "big" : "small"); return; }
+    if (a === "kreset") { try { localStorage.removeItem("geez-keb-small"); localStorage.removeItem("geez-keb-big"); } catch(e) {} kSamp = {}; z.rhythm.kmsg = "Back to the drum model."; return draw(); }
     if (a === "calreset") { try { localStorage.removeItem("geez-taplag"); } catch(e) {} z.rhythm.calMsg = "Correction removed."; return draw(); }
     if (a === "rnext") { z.rhythm.clip++; z.rhythm.res = null; return draw(); }
     if (t.dataset.keb && e.detail === 0) tap(t.dataset.keb);  // keyboard Enter/Space on a head; finger and mouse hits come from pointerdown
