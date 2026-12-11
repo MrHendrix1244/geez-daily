@@ -224,3 +224,4 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - v127: Kebero big side louder (+5.7 dB RMS offline render) with a longer ring (1.2 s vs 0.36 s) and a low-passed echo for a "boom"; limiter keeps peaks under 1. Recorded big-side hits also get the echo.
 - v128: Kebero big side: echo cut (feedback 0.45→0.15, wet 0.7→0.25), ring 0.63 s; louder dry hit (limiter −10→−6 dB, gain 2.7) peak 0.96. Small side gain 2.4 (−28.4 dB, back near the original −27.6).
 - v129: Kebero big side: echo removed, tone back to the v126 model (0.75 s decay, small pitch drop); gain 2.1 so it measures +5.9 dB RMS over the small side (−22.5 vs −28.4 dB), peak 0.73.
+- v130: Kebero big side deeper: 65→52 Hz, upper overtones halved, slap 700→350 Hz; still +6 dB RMS over the small side (−22.4 vs −28.4 dB), peak 0.68.
