@@ -232,7 +232,7 @@ var ZEMA = (function(){
     let ok = false; try { ok = await ZKNOWN.singAt(cat, +g, +i, 0); } catch(err) {}
     t.disabled = false; if (!ok) t.textContent = "Couldn't open the singing screen. Check your connection."; });
   // ---------- side bar: the practice tools (a column on wide screens, a row of buttons on phones) ----------
-  function sideBar(mode) {
+  function sideBar(mode, cur) {
     const G = mode === "mezmur"
       ? [["Mezmur", [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-zt="studio"', "🎙", "My takes"]]],
          ["Set-up", [['data-zmic="1"', "🎤", "Mic check"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]]
@@ -240,19 +240,20 @@ var ZEMA = (function(){
          ["Train ear and voice", [['data-zt="modes"', "🎧", "Hear the 3 modes"], ['data-zt="lab"', "↗", "Pitch warm-ups"], ['data-zt="quiz"', "👂", "Ear check"], ['data-zt="rhythm"', "🥁", "Aquaquam: tap the beat"]]],
          ["Learn", [['data-zt="learn"', "📘", "About zema & aquaquam"], ['data-zt="signs"', "ፍ", "Yared's signs"], ['data-zt="wereb"', "♪", "Werebs"], ['data-zt="lib"', "📚", "Mergeta library"], ['data-zt="refs"', "💾", "Saved on this phone"]]],
          ["With your priest", [['data-zjump="zPriest"', "🧑‍🏫", "Send a take for feedback"], ['data-goteach="1"', "👥", "Classes and teaching"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]];
-    return `<nav class="zside" aria-label="Practice tools">${G.map(([h, T]) => `<div class="zside-g"><div class="zside-h">${esc(h)}</div><div class="zside-r">${T.map(([a, ic, t]) => `<button ${a} class="zside-b"><span aria-hidden="true" class="zside-i">${ic}</span>${esc(t)}</button>`).join("")}</div></div>`).join("")}</nav>`;
+    return `<nav class="zside" aria-label="Practice tools">${G.map(([h, T]) => `<div class="zside-g"><div class="zside-h">${esc(h)}</div><div class="zside-r">${T.map(([a, ic, t]) => `<button ${a} class="zside-b"${cur && a === `data-zt="${cur}"` ? ` aria-current="page"` : ""}><span aria-hidden="true" class="zside-i">${ic}</span>${esc(t)}</button>`).join("")}</div></div>`).join("")}</nav>`;
   }
   const ZSIDE_CSS = `<style id="zsidecss">.zlayout{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:start}
     .zside{position:sticky;top:8px;margin:0;padding:6px 4px;border-radius:16px;background:var(--card);max-height:calc(100vh - 150px);overflow-y:auto;scrollbar-width:none}.zside::-webkit-scrollbar{display:none}
     .zside-g+.zside-g{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
     .zside-h{display:none;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:2px 8px 4px}
     .zside-r{display:flex;flex-direction:column;gap:2px}
-    .zside-b{display:flex;flex-direction:column;gap:2px;align-items:center;width:100%;min-height:44px;padding:6px 2px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:11px;line-height:1.15;font-weight:600;text-align:center;cursor:pointer}.zside-b:hover{background:var(--bg)}
+    .zside-b{display:flex;flex-direction:column;gap:2px;align-items:center;width:100%;min-height:44px;padding:6px 2px;border:0;border-radius:12px;background:none;color:var(--ink);font:inherit;font-size:11px;line-height:1.15;font-weight:600;text-align:center;cursor:pointer}.zside-b:hover{background:var(--bg)}.zside-b[aria-current]{background:var(--bg);color:var(--red);box-shadow:inset 3px 0 0 var(--red)}
     .zside-i{font-size:20px;width:22px;text-align:center}
     @media (min-width:600px){.zlayout{grid-template-columns:220px minmax(0,1fr);gap:16px}.zside{padding:10px;max-height:none;overflow:visible}.zside-h{display:block}
       .zside-b{flex-direction:row;gap:8px;padding:8px 10px;font-size:15px;text-align:left}.zside-g+.zside-g{margin-top:8px;padding-top:8px}}
     @media (min-width:900px){.zlayout{grid-template-columns:240px minmax(0,1fr);gap:18px;width:min(1100px,calc(100vw - 48px));margin-left:calc((100% - min(1100px,calc(100vw - 48px))) / 2)}.zside{top:12px}}</style>`;
-  const layout = (mode, main) => ZSIDE_CSS + `<div class="zlayout">${sideBar(mode)}<div class="zmain">${main}</div></div>`;
+  const layout = (mode, main, cur) => ZSIDE_CSS + `<div class="zlayout">${sideBar(mode, cur)}<div class="zmain">${main}</div></div>`;
+  document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest("#tapbtn") && !e.target.closest("#tapbtn").disabled) { e.preventDefault(); tap(); } });  // finger down, not lift: click fires on release, 50-100 ms later
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zjump]"); if (!t) return; const el = document.getElementById(t.dataset.zjump); if (el) el.scrollIntoView({behavior:"smooth", block:"start"}); });
   document.addEventListener("input", e => { if (e.target && e.target.id === "zWq") { zWq = e.target.value; zWn = 12; clearTimeout(wRedraw.t); wRedraw.t = setTimeout(wRedraw, 150); } });
   document.addEventListener("change", e => { if (e.target && e.target.id === "zWg") { zWg = e.target.value; zWn = 12; zWopen = -1; wRedraw(); } });
@@ -1655,7 +1656,29 @@ var ZEMA = (function(){
     playSrc((ZCAT_BASE || "https://www.ethiopianorthodox.org/") + c.path, "aqtap", from, to, {onEnd:() => { if (z.rhythm.run === run) finishRhythm(); }}).catch(() => { z.rhythm.run = null; draw(); });
   }
   let ZCAT_BASE = "https://www.ethiopianorthodox.org/";
-  function tap() { const r = z.rhythm.run; if (!r || !curEl || curKey !== "aqtap") return; r.taps.push(curEl.currentTime); const b = root && root.querySelector("#tapbtn"); if (b) { b.style.transform = "scale(.94)"; setTimeout(() => b.style.transform = "", 90); } }
+  function tapLag() { try { const v = parseFloat(localStorage.getItem("geez-taplag")); return isFinite(v) ? v : 0; } catch(e) { return 0; } }
+  // Tap-delay check: 10 clicks through the same audio path as the recordings (an <audio> element); the median offset of the taps is the phone's
+  // audio + touch delay, subtracted from later taps. Clicks 1-2 are warm-up.
+  function calStart() {
+    if (z.rhythm.run || z.rhythm.cal) return; stopPlay(); const sr = 24000, lead = 1, per = 0.6, n = 10, len = Math.ceil((lead + per * n + 0.6) * sr), pcm = new Int16Array(len), clicks = [];
+    for (let k = 0; k < n; k++) { const t0 = lead + k * per, i0 = Math.round(t0 * sr); clicks.push(t0); for (let i = 0; i < 0.03 * sr; i++) pcm[i0 + i] = Math.round(26000 * Math.exp(-i / (0.006 * sr)) * Math.sin(2 * Math.PI * (k < 2 ? 1000 : 1500) * i / sr)); }
+    const head = new ArrayBuffer(44), v = new DataView(head), w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, len * 2, true);
+    const url = URL.createObjectURL(new Blob([head, pcm.buffer], {type:"audio/wav"})), el = new Audio(url), cal = z.rhythm.cal = {el, clicks, taps:[], url};
+    el.onended = () => calEnd(cal); el.play().then(draw, () => { z.rhythm.cal = null; URL.revokeObjectURL(url); z.rhythm.calMsg = "Couldn't play the clicks. Turn off silent mode and try again."; draw(); });
+  }
+  function calEnd(cal) {
+    if (z.rhythm.cal !== cal) return; z.rhythm.cal = null; try { cal.el.pause(); } catch(e) {} URL.revokeObjectURL(cal.url);
+    const offs = []; cal.clicks.slice(2).forEach(c => { let bd = 1e9; cal.taps.forEach(t => { if (Math.abs(t - c) < Math.abs(bd)) bd = t - c; }); if (Math.abs(bd) <= 0.3) offs.push(bd); });
+    if (offs.length < 5) z.rhythm.calMsg = `Only ${offs.length} of 8 clicks had a tap near them. Tap on every click and try again.`;
+    else { offs.sort((a, b) => a - b); const med = offs[offs.length >> 1], lag = Math.max(-0.05, Math.min(0.4, med)), sd = Math.sqrt(offs.reduce((a, b) => a + (b - med) ** 2, 0) / offs.length);
+      try { localStorage.setItem("geez-taplag", lag.toFixed(3)); } catch(e) {}
+      z.rhythm.calMsg = sd > 0.08 ? `Saved ${Math.round(lag * 1000)} ms, but your taps were uneven (±${Math.round(sd * 1000)} ms). Measure again for a better value.` : `Saved: your phone and fingers add ${Math.round(lag * 1000)} ms. Taps are corrected by that from now on.`; }
+    draw();
+  }
+  function tap() { const b = root && root.querySelector("#tapbtn"), cal = z.rhythm.cal; if (b) { b.style.transform = "scale(.94)"; setTimeout(() => b.style.transform = "", 90); }
+    if (cal) { cal.taps.push(cal.el.currentTime); return; }
+    const r = z.rhythm.run; if (!r || !curEl || curKey !== "aqtap") return; r.taps.push(curEl.currentTime - tapLag()); }
   function scoreGrid(G, taps) {
     if (G.length < 2) return null; const per = (G[G.length - 1] - G[0]) / (G.length - 1), tol = Math.min(0.18, per * 0.3), used = new Set(), offs = [];
     taps.forEach(t => { let bi = -1, bd = 1e9; G.forEach((g, i) => { const d = Math.abs(t - g); if (d < bd && !used.has(i)) { bd = d; bi = i; } }); if (bi >= 0 && bd <= tol) { used.add(bi); offs.push((t - G[bi]) * 1000); } });
@@ -1713,19 +1736,27 @@ var ZEMA = (function(){
     if (q.n >= 15) return `<div class="card"><h3>Your threshold: about ${Math.round(q.cents)} cents</h3><p class="mute">${q.cents <= 25 ? "Very fine pitch discrimination." : q.cents <= 60 ? "Good. Most trained singers hear 10–30 cents." : "Keep training: aim to hear a quarter of a semitone (25 cents)."} ${q.right} of 15 correct.</p><button class="btn" data-z="qstart">Try again</button></div>`;
     return `<div class="card"><div class="note">Question ${q.n + 1} of 15 · gap ${Math.round(q.cents)} cents</div><h3>Is the second note higher or lower?</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn ghost" data-z="qplay">▶ Play</button><button class="btn" data-z="qans" data-v="1">Higher</button><button class="btn" data-z="qans" data-v="-1">Lower</button></div><p class="note" style="margin:8px 0 0">No sound on iPhone? Turn off silent mode and turn the volume up.</p>${q.msg ? `<p style="font-weight:700;color:${q.last ? "var(--green)" : "var(--red)"}">${q.msg}</p>` : ""}</div>`;
   }
+  function calCard() {
+    const r = z.rhythm, lag = tapLag(), has = (() => { try { return localStorage.getItem("geez-taplag") != null; } catch(e) { return false; } })();
+    if (r.cal) return `<p class="note" style="text-align:center;margin:0 0 8px"><b>Tap on each click.</b> Two low clicks to get ready, then eight.</p>`;
+    return `<div class="note" style="text-align:center;margin:0 0 10px">${r.calMsg ? esc(r.calMsg) + "<br>" : ""}${has ? `Tap delay: ${Math.round(lag * 1000)} ms corrected.` : "Phones (most of all with Bluetooth headphones) play sound late, so taps look late."} ${r.run ? "" : `<button class="btn ghost" data-z="calstart" style="min-height:36px;padding:4px 10px">${has ? "Measure again" : "Measure my tap delay (10 s)"}</button>${has ? ` <button class="btn ghost" data-z="calreset" style="min-height:36px;padding:4px 10px">Remove</button>` : ""}`}</div>`;
+  }
   function vRhythm() {
     const r = z.rhythm, st = AQS[r.stage], C = aqBeats(), L = C ? C.filter(c => c.lab === st.k) : [], c = L[r.clip % Math.max(1, L.length)], on = !!r.run, R = r.res;
     return `<div class="card"><b>The stages, in the order sung</b><p class="mute" style="margin:6px 0 0">In each aquaquam set on ethiopianorthodox.org the same words are sung in this order: <span class="gz">ቁም</span> qum (standing, voice only, no beat) → <span class="gz">ጸናጽል</span> tsenatsil (with the sistrum) → <span class="gz">መረግድ</span> meregd → <span class="gz">ጽፋት</span> tsifat (mezmur sets) → <span class="gz">አመላለስ</span> amelales. Schools differ: check the movements with your mergeta.</p></div>
     <p class="mute">Tap the beat of a real recording. Listen for the sistrum or drum and tap with it, on the button or the space bar. Tap at whatever level you feel (every beat, twice per beat or every other beat); the app finds which one you followed.</p>
     <div class="seg" style="flex-wrap:wrap">${AQS.map((s, i) => `<button data-zrs="${i}" aria-pressed="${r.stage === i}"><span class="gz">${s.g}</span> ${s.n}</button>`).join("")}</div>
     ${!C ? `<p class="note">Loading…</p>` : !L.length ? `<p class="note">No recording with a clear enough beat for this stage yet.</p>` : `<div class="card"><div class="note">${esc(st.d)} · recording ${(r.clip % L.length) + 1} of ${L.length} · about ${Math.round(c.bpm)} beats a minute</div><b class="gz" style="display:block;margin:6px 0">${esc(c.title)}</b>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${on ? "ghost" : "red"}" data-z="${on ? "rstop" : "rstart"}">${on ? "■ Stop" : "▶ Play and tap (30 s)"}</button>${L.length > 1 && !on ? `<button class="btn ghost" data-z="rnext">Another recording ›</button>` : ""}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${on ? "ghost" : "red"}" data-z="${on ? "rstop" : "rstart"}"${r.cal ? " disabled" : ""}>${on ? "■ Stop" : "▶ Play and tap (30 s)"}</button>${L.length > 1 && !on ? `<button class="btn ghost" data-z="rnext">Another recording ›</button>` : ""}</div>
       <p class="note" style="margin:8px 0 0">Streams from ethiopianorthodox.org; you need a connection.</p></div>`}
-    <button id="tapbtn" data-z="tap" ${on ? "" : "disabled"} style="display:block;margin:0 auto 14px;width:150px;height:150px;border-radius:50%;border:0;background:${on ? "var(--green)" : "var(--line)"};color:#fff;font-size:22px;font-weight:800;box-shadow:0 6px 0 rgba(0,0,0,.25);cursor:pointer;transition:transform .08s">TAP</button>
+    ${calCard()}<button id="tapbtn" data-z="tap" ${on || r.cal ? "" : "disabled"} style="display:block;margin:0 auto 14px;width:150px;height:150px;border-radius:50%;border:0;background:${on || r.cal ? "var(--green)" : "var(--line)"};color:#fff;font-size:22px;touch-action:manipulation;-webkit-user-select:none;user-select:none;font-weight:800;box-shadow:0 6px 0 rgba(0,0,0,.25);cursor:pointer;transition:transform .08s">TAP</button>
     ${R ? (R.none ? `<div class="card"><b>Not enough taps.</b><p class="mute" style="margin:4px 0 0">Tap along through the whole 30 seconds.</p></div>` : `<div class="card"><h3 style="margin:0 0 6px">${Math.round(R.f * 100)}% in time</h3><p style="margin:0">You tapped ${R.level} (${R.bpm} a minute): ${R.hits} of ${R.of} beats hit. ${Math.abs(R.mean) < 30 ? "Centred on the beat." : `On average ${Math.abs(R.mean)} ms ${R.mean < 0 ? "early (rushing)" : "late (dragging)"}.`} ${R.sd < 50 ? "Very steady." : `Spread ±${R.sd} ms: aim for under 50 ms.`}</p><p class="note" style="margin:6px 0 0">Beats were found by the app from the sound of the recording, so a few may be off. Phone audio delay can make taps look late.</p></div>`) : ""}`;
   }
   function view() {
     if (z.sub === "practice") return vPractice();
+    const inner = toolView(); return z.sub === "practice" ? inner : layout(zMode === "mezmur" ? "mezmur" : "zema", inner, z.sub);
+  }
+  function toolView() {
     if (z.sub === "studio" && window.STUDIO) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button><h2 style="margin:8px 0 12px">My takes</h2>` + STUDIO.view();
     if (z.sub === "known" && window.ZKNOWN) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button>` + ZKNOWN.view();
     const names = {modes:"Hear the modes", signs:"Yared's signs", priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
@@ -1812,10 +1843,12 @@ var ZEMA = (function(){
     if (a === "qstart") { z.quiz = {n:0, right:0, cents:200, msg:""}; quizNext(); draw(); quizPlay(); }
     if (a === "qplay") quizPlay();
     if (a === "qans" && z.quiz && z.quiz.n < 15) { const q = z.quiz, ok = +d.v === q.dir; q.last = ok; q.msg = ok ? "Correct" : `Not quite: it was ${q.dir > 0 ? "higher" : "lower"}.`; if (ok) { q.right++; q.cents = Math.max(5, q.cents * 0.7); } else q.cents = Math.min(400, q.cents * 1.6); q.n++; quizNext(); draw(); if (q.n < 15) setTimeout(quizPlay, 500); }
-    if (a === "rstart") { z.rhythm.res = null; rhythmStart(); }
+    if (a === "rstart" && !z.rhythm.cal) { z.rhythm.res = null; z.rhythm.calMsg = ""; rhythmStart(); }
     if (a === "rstop") finishRhythm();
+    if (a === "calstart") { z.rhythm.calMsg = ""; z.rhythm.res = null; calStart(); }
+    if (a === "calreset") { try { localStorage.removeItem("geez-taplag"); } catch(e) {} z.rhythm.calMsg = "Correction removed."; return draw(); }
     if (a === "rnext") { z.rhythm.clip++; z.rhythm.res = null; return draw(); }
-    if (a === "tap") tap();
+    if (a === "tap" && e.detail === 0) tap();
     if (a === "termlesson" && window.__geezLesson) window.__geezLesson(TERMS);
   }
   function onChange(e) {
