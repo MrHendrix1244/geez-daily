@@ -11,24 +11,38 @@ var ZEMA = (function(){
   // Zema | Mezmur switch at the top of the tab, remembered on this phone
   // YouTube lyric videos for the Mezmur tab (data/mezmur-yt.json): played in YouTube's own player through the practice studio
   // "Today in the church year": groups named for today's Ethiopian date (data/zema/calendar.json, built by scripts/zsearch.py)
-  let zCal = null, zCalLoad = false, zCatN = {};
+  let zCal = null, zCalLoad = false, zCatN = {}, zDay = null, zDayShown = null;  // zDay: a day the user chose ({m, d}); null = today
   const ZMON = ["Meskerem","Tikimt","Hidar","Tahsas","Tir","Yekatit","Megabit","Miyazya","Ginbot","Sene","Hamle","Nehase","Pagume"];
   function todayCard(row) {
     if (!zCal && !zCalLoad) { zCalLoad = true; Promise.all([fetch("data/zema/calendar.json").then(r => r.json()), fetch("data/zema/index.json").then(r => r.json())])
       .then(([c, ix]) => { zCal = c; ix.cats.forEach(x => zCatN[x.cat] = x.name.split(" (")[0]); draw(); }).catch(() => { zCalLoad = false; }); }
     if (!zCal || !window.ZKNOWN) return "";
     let e = ZKNOWN._eth(), m = e.month, d = e.day, skip = 0, L = zCal[m + "-" + d];
-    while (!L && skip < 30) { skip++; d++; if (d > (m === 13 ? 6 : 30)) { d = 1; m = m % 13 + 1; } L = zCal[m + "-" + d]; }
-    if (!L) return "";
-    const when = skip === 0 ? "Today, " + d + " " + ZMON[m - 1] : "Next: " + d + " " + ZMON[m - 1] + (skip === 1 ? " (tomorrow)" : ` (in ${skip} days)`);
+    if (zDay) { m = zDay.m; d = zDay.d; L = zCal[m + "-" + d] || []; }
+    else { while (!L && skip < 30) { skip++; d++; if (d > (m === 13 ? 6 : 30)) { d = 1; m = m % 13 + 1; } L = zCal[m + "-" + d]; } if (!L) L = []; }
+    zDayShown = {m, d};
+    const isToday = m === e.month && d === e.day, when = zDay ? d + " " + ZMON[m - 1] + (isToday ? " (today)" : "") : skip === 0 ? "Today, " + d + " " + ZMON[m - 1] : "Next: " + d + " " + ZMON[m - 1] + (skip === 1 ? " (tomorrow)" : ` (in ${skip} days)`);
+    // that day's Misbak (psalm verses) from the search index, once it is loaded
+    const mis = zDay && zIdx ? zIdx.filter(x => x.cat === "misbak" && x.t.startsWith(ZMON[m - 1] + " " + d + " ")) : [];
+    if (zDay && !zIdx) zLoadIdx().then(draw, () => {});
+    const sel = "min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;padding:0 8px";
+    const nav = `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 8px"><button class="btn ghost" data-zday="-1" aria-label="Previous day" style="min-width:44px;padding:0 10px">‹</button>
+      <select id="zDayD" aria-label="Day" style="${sel}">${Array.from({length:m === 13 ? 6 : 30}, (_, k) => `<option value="${k + 1}"${k + 1 === d ? " selected" : ""}>${k + 1}${zCal[m + "-" + (k + 1)] ? " •" : ""}</option>`).join("")}</select>
+      <select id="zDayM" aria-label="Month" style="${sel}">${ZMON.map((n, k) => `<option value="${k + 1}"${k + 1 === m ? " selected" : ""}>${n}</option>`).join("")}</select>
+      <button class="btn ghost" data-zday="1" aria-label="Next day" style="min-width:44px;padding:0 10px">›</button>${zDay ? `<button class="btn ghost" data-zday="0" style="padding:0 10px">Today</button>` : ""}</div>`;
     const lab = x => x[2].split(" · ").slice(-1)[0].replace(/^=\s*/, "");
     const rows = L.slice().sort((a, b) => b[3] - a[3]);
     const r = x => row(`data-ztoday="${x[0]}:${x[1]}"`, "📅", lab(x), (zCatN[x[0]] || x[0]) + " · " + x[3] + " chant" + (x[3] === 1 ? "" : "s"));
-    return `<div class="card" style="border:2px solid var(--gold);margin-bottom:14px"><h2 style="margin:4px 0 2px">${when}</h2>
-      <p class="note" style="margin:0 0 6px">Chants the recordings set for this day of the church year, from ${new Set(L.map(x => x[0])).size} book${new Set(L.map(x => x[0])).size === 1 ? "" : "s"}. Tap one to listen and sing it.</p>
-      ${rows.slice(0, 5).map(r).join("")}${rows.length > 5 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More for this day (${rows.length - 5})</summary>${rows.slice(5).map(r).join("")}</details>` : ""}
+    return `<div class="card" style="border:2px solid var(--gold);margin-bottom:14px"><h2 style="margin:4px 0 2px">${when}</h2>${nav}
+      <p class="note" style="margin:0 0 6px">${L.length ? `Chants the recordings set for this day of the church year, from ${new Set(L.map(x => x[0])).size} book${new Set(L.map(x => x[0])).size === 1 ? "" : "s"}. Tap one to listen and sing it.` : "No recordings are named for this day. Days marked • have some."}</p>
+      ${mis.map(x => row(`data-zs="${x.cat}:${x.g}:${x.i}"`, "🎤", x.t.split(" · ").slice(1).join(" · ") || x.t, "Misbak (psalm verses) for this day · sing it")).join("")}${rows.slice(0, 5).map(r).join("")}${rows.length > 5 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">More for this day (${rows.length - 5})</summary>${rows.slice(5).map(r).join("")}</details>` : ""}
       <p class="note" style="margin:8px 0 0">Found from the names the teachers gave their recordings on ethiopianorthodox.org, so a day's list may be incomplete.</p></div>`;
   }
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zday]"); if (!t || !zDayShown) return; const k = +t.dataset.zday;
+    if (!k) zDay = null; else { let {m, d} = zDayShown; d += k; const len = mm => mm === 13 ? 6 : 30; if (d < 1) { m = m === 1 ? 13 : m - 1; d = len(m); } else if (d > len(m)) { d = 1; m = m % 13 + 1; } zDay = {m, d}; }
+    if (window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
+  document.addEventListener("change", e => { const id = e.target && e.target.id; if ((id !== "zDayD" && id !== "zDayM") || !zDayShown) return;
+    const m = +document.getElementById("zDayM").value; zDay = {m, d:Math.min(+document.getElementById("zDayD").value, m === 13 ? 6 : 30)}; if (window.ZEMA && ZEMA._api) ZEMA._api.draw(); });
   function savedCard(row) {
     const o = window.ZKNOWN ? ZKNOWN.saved() : {}, L = Object.entries(o).sort((a, b) => b[1].at - a[1].at);
     if (!L.length) return "";
@@ -141,7 +155,7 @@ var ZEMA = (function(){
         : x[4] ? `<div style="position:relative;padding-top:56.25%;margin-bottom:8px;border-radius:12px;overflow:hidden"><iframe src="https://www.youtube-nocookie.com/embed/${esc(x[4])}?playsinline=1&rel=0" title="${esc(x[0])} (YouTube)" allow="encrypted-media; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0"></iframe></div><p class="note" style="margin:0 0 8px">Plays from YouTube. No sing-back score for this one: YouTube's sound can't be analysed in the app.</p>`
         : `<p class="note" style="margin:0 0 8px">No recording on the site. <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(x[0] + " መዝሙር")}" target="_blank" rel="noopener">Look for one on YouTube ↗</a></p>`;
       return `<div style="border-top:1px solid var(--line)"><button data-zw="${x.k}" aria-expanded="${open}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${x[3] ? "🔊" : x[4] ? "▶" : "📖"}</span><span style="flex:1;min-width:0"><b class="gz">${esc(x[0])}</b><br><span class="note">${esc(x[2])} · ${esc(src.short)}</span></span><span aria-hidden="true">${open ? "▾" : "›"}</span></button>
-        ${open ? `<div style="padding:0 0 12px">${media}<div style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);max-height:65vh;overflow:auto">${wWords(x)}</div>
+        ${open ? `<div style="padding:0 0 12px">${(sv => `<button data-zwstar="${x.k}" aria-pressed="${sv}" style="display:block;margin:0 0 8px auto;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:${sv ? "var(--gold-ink,#8a6a00)" : "var(--ink)"};font:inherit;font-weight:700;cursor:pointer">${sv ? "★ Saved" : "☆ Save"}</button>`)(!!wSaved()[x[5]])}${media}<div style="padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);max-height:65vh;overflow:auto">${wWords(x)}</div>
           <p class="note" style="margin:6px 0 0">Words${x[3] ? " and audio" : x[4] ? " and video" : ""} from ${esc(src.name)}. <a href="${esc(x[5])}" target="_blank" rel="noopener">Open their page ↗</a></p></div>` : ""}</div>`;
     }).join("") + (L.length > zWn ? `<button class="btn ghost" data-zwmore style="width:100%;margin-top:8px;min-height:44px">Show more (${L.length - zWn} left)</button>` : "");
   }
@@ -155,11 +169,21 @@ var ZEMA = (function(){
     return best ? best[1] : "";
   }
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zwfeast]"); if (!t) return; zWg = t.dataset.zwfeast; zWn = 12; zWopen = -1; draw(); });
+  // ★ saved mezmurs, kept on this phone, keyed by the source page's address (stable when the list is rebuilt)
+  const wSaved = () => { try { return JSON.parse(localStorage.getItem("geez-wsaved") || "{}"); } catch(e) { return {}; } };
+  document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zwstar]"); if (!t || !zW) return; const x = zW.items[+t.dataset.zwstar]; if (!x) return;
+    const o = wSaved(); if (o[x[5]]) delete o[x[5]]; else o[x[5]] = {t:x[0], at:Date.now()}; try { localStorage.setItem("geez-wsaved", JSON.stringify(o)); } catch(err) {} draw(); });
+  function wSavedCard() {
+    if (!zW) return ""; const o = wSaved(), L = Object.entries(o).sort((a, b) => b[1].at - a[1].at).map(([u]) => zW.items.find(x => x[5] === u)).filter(Boolean);
+    if (!L.length) return "";
+    const r = x => `<button data-zwgo="${x.k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px;color:var(--gold-ink,#8a6a00)">★</span><span style="flex:1;min-width:0"><b class="gz">${esc(x[0])}</b><br><span class="note">${esc(x[2])}</span></span><span aria-hidden="true">›</span></button>`;
+    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 6px">Your saved mezmurs (${L.length})</h2>${L.slice(0, 4).map(r).join("")}${L.length > 4 ? `<details><summary class="note" style="cursor:pointer;padding:10px 0;text-align:center">All saved (${L.length})</summary>${L.slice(4).map(r).join("")}</details>` : ""}</div>`;
+  }
   function webCard() {
     wLoad(draw);
     const sel = "width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)";
     const groups = zW ? [...new Set(zW.items.map(x => x[2]))] : [];
-    return `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Sing it back${zW ? ` (${zW.items.length} mezmurs)` : ""}</h2>
+    return wSavedCard() + `<div class="card" style="margin-bottom:14px"><h2 style="margin:4px 0 2px">Sing it back${zW ? ` (${zW.items.length} mezmurs)` : ""}</h2>
       <p class="note" style="margin:0 0 8px">Tap one: hear a line, sing it back, get a score out of 100.</p>
       ${zW && !zWg && !zWq ? (() => { const g = wNextFeast(groups); return g ? `<button class="btn ghost" data-zwfeast="${esc(g)}" style="display:block;width:100%;min-height:44px;margin-bottom:8px;text-align:left;line-height:1.35">📅 Coming up: <span class="gz">${esc(g)}</span></button>` : ""; })() : ""}
       ${zW ? `<div style="display:grid;gap:8px"><input id="zWq" type="search" value="${esc(zWq)}" placeholder="Any word, e.g. መስቀል or meskel" aria-label="Search mezmurs with words" class="gz" style="${sel}">
@@ -254,7 +278,7 @@ var ZEMA = (function(){
       .zside-b{flex-direction:row;gap:8px;padding:8px 10px;font-size:15px;text-align:left}.zside-g+.zside-g{margin-top:8px;padding-top:8px}}
     @media (min-width:900px){.zlayout{grid-template-columns:240px minmax(0,1fr);gap:18px;width:min(1100px,calc(100vw - 48px));margin-left:calc((100% - min(1100px,calc(100vw - 48px))) / 2)}.zside{top:12px}}</style>`;
   const layout = (mode, main, cur) => ZSIDE_CSS + `<div class="zlayout">${sideBar(mode, cur)}<div class="zmain">${main}</div></div>`;
-  document.addEventListener("pointerdown", e => { if (e.target.closest && e.target.closest("#tapbtn") && !e.target.closest("#tapbtn").disabled) { e.preventDefault(); tap(); } });  // finger down, not lift: click fires on release, 50-100 ms later
+  document.addEventListener("pointerdown", e => { const k = e.target.closest && e.target.closest("[data-keb]"); if (k) { e.preventDefault(); tap(k.dataset.keb); } });  // finger down, not lift: click fires on release, 50-100 ms later
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zjump]"); if (!t) return; const el = document.getElementById(t.dataset.zjump); if (el) el.scrollIntoView({behavior:"smooth", block:"start"}); });
   document.addEventListener("input", e => { if (e.target && e.target.id === "zWq") { zWq = e.target.value; zWn = 12; clearTimeout(wRedraw.t); wRedraw.t = setTimeout(wRedraw, 150); } });
   document.addEventListener("change", e => { if (e.target && e.target.id === "zWg") { zWg = e.target.value; zWn = 12; zWopen = -1; wRedraw(); } });
@@ -288,6 +312,8 @@ var ZEMA = (function(){
     if (!zIdxLoad) zIdxLoad = fetch("data/zema/search.json").then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }).then(d => {
       const per = {}, gl = d.groups.map(([ci]) => (per[ci] = (per[ci] == null ? -1 : per[ci]) + 1)); // group's index inside its category
       zIdx = d.items.map(([gi, ii, t, w]) => { const [ci, gn] = d.groups[gi], [cat, cn] = d.cats[ci]; return {cat, cn, g:gl[gi], i:ii, t, w, gn, nt:zNorm(t), ni:zNorm(t.split("·")[0].split("=").pop()).replace(/^\d+ /, ""), nx:zNorm(gn + " " + cn + " " + w)}; }); zIdx.forEach(x => { x.skt = zSkPad(x.nt); x.sk = zSkPad(x.nx); });
+      // full words of the chants whose words are longer than the index keeps; search works without them until they arrive
+      fetch("data/zema/search-words.json").then(r => r.json()).then(F => { F.forEach(([k, w]) => { const x = zIdx[k]; if (x) { x.wf = w; x.nw = zNorm(w); x.skw = zSkPad(x.nw); } }); zSearchDraw(); }).catch(() => {});
     }).catch(e => { zIdxLoad = null; throw e; });
     if (!zYt && !zYtLoad) { zYtLoad = true; fetch("data/mezmur-yt.json").then(r => r.json()).then(d => { zYt = d.videos || []; zSearchDraw(); }).catch(() => { zYtLoad = false; }); }
     return zIdxLoad;
@@ -296,13 +322,18 @@ var ZEMA = (function(){
     const K = zToks(q), toks = K.map(k => k.t); if (!toks.length || (!zIdx && zMode !== "mezmur")) return [];
     const hit = [];
     const mez = zMode === "mezmur", isMez = x => (x.cat === "mezmur" || (x.cat === "aquaquam" && /^Mezmur/.test(x.gn))) && !/wereb|ወረብ/i.test(x.t + " " + x.gn);
-    if (!mez) for (const x of zIdx) { let score = 0, ok = true; for (const k of K) { if (x.nt.includes(k.t)) score += (" " + x.nt + " ").includes(" " + k.t + " ") ? 30 : 20; else if (k.s && x.skt.includes(k.s)) score += 16; else if (x.nx.includes(k.t)) score += 1.5; else if (k.s && x.sk.includes(k.s)) score += 1; else { ok = false; break; } } if (ok) { hit.push([score + (x.ni.startsWith(toks.join(" ")) ? 3 : 0) + (x.w ? 1 : 0), x]); } }
+    if (!mez) for (const x of zIdx) { let score = 0, ok = true; for (const k of K) { if (x.nt.includes(k.t)) score += (" " + x.nt + " ").includes(" " + k.t + " ") ? 30 : 20; else if (k.s && x.skt.includes(k.s)) score += 16; else if (x.nx.includes(k.t)) score += 1.5; else if (k.s && x.sk.includes(k.s)) score += 1; else if (x.nw && x.nw.includes(k.t)) score += 1; else if (k.s && x.skw && x.skw.includes(k.s)) score += 0.8; else { ok = false; break; } } if (ok) { hit.push([score + (x.ni.startsWith(toks.join(" ")) ? 3 : 0) + (x.w ? 1 : 0), x]); } }
     hit.sort((a, b) => b[0] - a[0]);
     const yt = (zYt || []).map((v, k) => [k, v]).filter(([, v]) => { const n = v.n || (v.n = zNorm(v.title + " " + v.channel)), sk = v.sk || (v.sk = zSkPad(n)); return K.every(k => zTokHit(k, n, sk)); });
     const ss = mez && zSS ? zSS.items.filter(x => toks.every(t => (x.n || (x.n = zNorm(x[2]))).includes(t))) : [];
     const q1 = toks.join(" "), wt = x => x.nt || (x.nt = zNorm(x[0]));  // title matches first, then words matches
     const web = mez && zW ? zW.items.filter(x => K.every(k => zTokHit(k, x.n, x.sk || (x.sk = zSkPad(x.n))))).map(x => [wt(x).startsWith(q1) ? 2 : toks.every(t => wt(x).includes(t)) ? 1 : 0, x]).sort((a, b) => b[0] - a[0]).map(a => a[1]) : [];
     return {list:hit.map(h => h[1]), yt, ss, web};
+  }
+  function zSnip(x, q) {
+    const K = zToks(q); if (K.some(k => x.nt.includes(k.t))) return "";
+    const W = String(x.wf || x.w || "").split(/\s+/), i = W.findIndex(w => { const n = zNorm(w), sk = zSkPad(n); return K.some(k => n.includes(k.t) || (k.s && sk.includes(k.s))); });
+    return i < 0 ? "" : (i > 3 ? "…" : "") + W.slice(Math.max(0, i - 3), i + 5).join(" ") + (i + 5 < W.length ? "…" : "");
   }
   function zSearchDraw() {
     const box = document.getElementById("zSearchRes"); if (!box) return;
@@ -317,7 +348,7 @@ var ZEMA = (function(){
     const chips = zMode === "mezmur" || cnt.all < 2 ? "" : `<div class="seg" style="flex-wrap:wrap;margin:8px 0 0" role="group" aria-label="Show">${[["all","All"],["chant","Chants"],["wereb","Werebs"],["mezmur","Mezmurs"]].filter(([k]) => k === "all" || cnt[k]).map(([k, l]) => `<button data-zf="${k}" aria-pressed="${zF === k}">${l} ${cnt[k]}</button>`).join("")}</div>`;
     const rowB = (attr, icon, t, sub) => `<button ${attr} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${icon}</span><span style="flex:1;min-width:0"><b class="gz">${esc(t)}</b><br><span class="note">${esc(sub)}</span></span><span aria-hidden="true">›</span></button>`;
     box.innerHTML = !n ? `<p class="note" style="margin:8px 0 0">Nothing found for “${esc(zQ)}”. Try fewer words, or the first words of the chant in Ge'ez.</p>`
-      : chips + `<p class="note" style="margin:8px 0 2px">${n > 60 ? "First 60 of " + n : n} found${/[a-z]/i.test(zQ) && /[\u1200-\u137F]/.test(L.slice(0, 3).map(x => x.t).join("")) ? " · Latin letters also find Ge'ez words that sound alike" : ""}</p>` + L.slice(0, 60).map(x => rowB(`data-zs="${x.cat}:${x.g}:${x.i}"`, x.w ? "📖" : "🎤", x.t, x.cn + " · " + x.gn + (x.w ? " · " + x.w.slice(0, 40) : ""))).join("")
+      : chips + `<p class="note" style="margin:8px 0 2px">${n > 60 ? "First 60 of " + n : n} found${/[a-z]/i.test(zQ) && /[\u1200-\u137F]/.test(L.slice(0, 3).map(x => x.t).join("")) ? " · Latin letters also find Ge'ez words that sound alike" : ""}</p>` + L.slice(0, 60).map(x => rowB(`data-zs="${x.cat}:${x.g}:${x.i}"`, x.w ? "📖" : "🎤", x.t, x.cn + " · " + x.gn + ((sn => sn ? " · “" + sn + "”" : x.w ? " · " + x.w.slice(0, 40) : "")(zSnip(x, zQ))))).join("")
         + W.slice(0, 60).map(x => rowB(`data-zwgo="${x.k}"`, x[3] ? "🔊" : x[4] ? "▶" : "📖", x[0], "With words · " + x[2] + " · " + zW.sources[x[1]].short)).join("")
         + Y.slice(0, Math.max(0, 60 - L.length - W.length)).map(([k, v]) => rowB(`data-zyt="${k}"`, "▶", v.title, "YouTube" + (v.lyr ? " · 📝 words on screen" : v.lang === "en" ? " · English" : "") + " · " + v.channel + " · no score")).join("")
         + SSr.slice(0, Math.max(0, 60 - L.length - W.length - Y.length)).map(x => rowB(`data-zssgo="${x[0]}"`, x[3] ? "🔊" : "📖", x[2], "Sunday-school mezmur · " + (x[1] >= 0 ? zSS.cats[x[1]] : "awdemehret.org"))).join("");
@@ -1703,7 +1734,7 @@ var ZEMA = (function(){
       z.rhythm.calMsg = sd > 0.08 ? `Saved ${Math.round(lag * 1000)} ms, but your taps were uneven (±${Math.round(sd * 1000)} ms). Measure again for a better value.` : `Saved: your phone and fingers add ${Math.round(lag * 1000)} ms. Taps are corrected by that from now on.`; }
     draw();
   }
-  function tap() { const b = root && root.querySelector("#tapbtn"), cal = z.rhythm.cal; if (b) { b.style.transform = "scale(.94)"; setTimeout(() => b.style.transform = "", 90); }
+  function tap(side) { side = side || "big"; kHit(side); const b = root && root.querySelector(`[data-keb="${side}"]`), cal = z.rhythm.cal; if (b) { b.style.transform = "scale(.93)"; setTimeout(() => b.style.transform = "", 90); }
     if (cal) { cal.taps.push(cal.el.currentTime); return; }
     const r = z.rhythm.run; if (!r || !curEl || curKey !== "aqtap") return; r.taps.push(curEl.currentTime - tapLag()); }
   function scoreGrid(G, taps) {
@@ -1763,6 +1794,25 @@ var ZEMA = (function(){
     if (q.n >= 15) return `<div class="card"><h3>Your threshold: about ${Math.round(q.cents)} cents</h3><p class="mute">${q.cents <= 25 ? "Very fine pitch discrimination." : q.cents <= 60 ? "Good. Most trained singers hear 10–30 cents." : "Keep training: aim to hear a quarter of a semitone (25 cents)."} ${q.right} of 15 correct.</p><button class="btn" data-z="qstart">Try again</button></div>`;
     return `<div class="card"><div class="note">Question ${q.n + 1} of 15 · gap ${Math.round(q.cents)} cents</div><h3>Is the second note higher or lower?</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><button class="btn ghost" data-z="qplay">▶ Play</button><button class="btn" data-z="qans" data-v="1">Higher</button><button class="btn" data-z="qans" data-v="-1">Lower</button></div><p class="note" style="margin:8px 0 0">No sound on iPhone? Turn off silent mode and turn the volume up.</p>${q.msg ? `<p style="font-weight:700;color:${q.last ? "var(--green)" : "var(--red)"}">${q.msg}</p>` : ""}</div>`;
   }
+  // Kebero: two heads, each with its own sound made in the browser (no recording). Playable any time; during a take or the delay check
+  // every hit also counts as a tap. The sounds are a simple drum model (a falling sine plus a short noise burst), not a sampled kebero.
+  function kHit(side) {
+    let c = ac && ac.state === "running" ? ac : audio(); if (!c) return; const t = c.currentTime + 0.005, big = side === "big";
+    const o = c.createOscillator(), g = c.createGain(); o.type = "sine";
+    o.frequency.setValueAtTime(big ? 105 : 210, t); o.frequency.exponentialRampToValueAtTime(big ? 52 : 140, t + (big ? 0.28 : 0.1));
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(big ? 0.95 : 0.7, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + (big ? 0.65 : 0.26));
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.7);
+    const len = Math.round(c.sampleRate * (big ? 0.09 : 0.05)), b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const n = c.createBufferSource(), f = c.createBiquadFilter(), ng = c.createGain(); n.buffer = b; f.type = big ? "lowpass" : "bandpass"; f.frequency.value = big ? 380 : 1900; f.Q.value = big ? 0.7 : 1.2;
+    ng.gain.value = big ? 0.55 : 0.45; n.connect(f); f.connect(ng); ng.connect(c.destination); n.start(t);
+  }
+  function kebero(counting) {
+    const head = (side, px, gz, en) => `<button data-keb="${side}" aria-label="${en} side of the kebero" style="flex:none;width:${px};height:${px};border-radius:50%;border:7px solid #6b3f1d;background:radial-gradient(circle at 45% 40%,#f3e3c3,#d9bf8e 70%,#b99560);color:#4a2a10;font:inherit;font-weight:800;font-size:14px;line-height:1.2;cursor:pointer;box-shadow:0 5px 0 rgba(0,0,0,.25);touch-action:manipulation;-webkit-user-select:none;user-select:none;transition:transform .06s"><span class="gz" style="font-size:17px">${gz}</span><br>${en}</button>`;
+    return `<div style="margin:4px 0 14px"><div style="display:flex;align-items:center;justify-content:center;gap:0">${head("small", "clamp(84px,26vw,120px)", "ትንሹ", "Small")}
+      <div aria-hidden="true" style="flex:none;width:clamp(28px,9vw,60px);height:clamp(78px,24vw,112px);margin:0 -4px;background:repeating-linear-gradient(60deg,#8a5a2b 0 8px,#f1e4c8 8px 10px),#8a5a2b;clip-path:polygon(0 12%,100% 0,100% 100%,0 88%)"></div>
+      ${head("big", "clamp(108px,34vw,160px)", "ትልቁ", "Big")}</div>
+      <p class="note" style="text-align:center;margin:8px 0 0">${counting ? "<b>Counting your hits.</b> Either side counts." : "Play it any time. Press ▶ Play and tap to play along with a recording and get a score."}${matchMedia("(pointer:fine)").matches ? " Keys: F small, J big, space big." : ""}</p></div>`;
+  }
   function calCard() {
     const r = z.rhythm, lag = tapLag(), has = (() => { try { return localStorage.getItem("geez-taplag") != null; } catch(e) { return false; } })();
     if (r.cal) return `<p class="note" style="text-align:center;margin:0 0 8px"><b>Tap on each click.</b> Two low clicks to get ready, then eight.</p>`;
@@ -1776,7 +1826,7 @@ var ZEMA = (function(){
     ${!C ? `<p class="note">Loading…</p>` : !L.length ? `<p class="note">No recording with a clear enough beat for this stage yet.</p>` : `<div class="card"><div class="note">${esc(st.d)} · recording ${(r.clip % L.length) + 1} of ${L.length} · about ${Math.round(c.bpm)} beats a minute</div><b class="gz" style="display:block;margin:6px 0">${esc(c.title)}</b>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${on ? "ghost" : "red"}" data-z="${on ? "rstop" : "rstart"}"${r.cal ? " disabled" : ""}>${on ? "■ Stop" : "▶ Play and tap (30 s)"}</button>${L.length > 1 && !on ? `<button class="btn ghost" data-z="rnext">Another recording ›</button>` : ""}</div>
       <p class="note" style="margin:8px 0 0">Streams from ethiopianorthodox.org; you need a connection.</p></div>`}
-    ${calCard()}<button id="tapbtn" data-z="tap" ${on || r.cal ? "" : "disabled"} style="display:block;margin:0 auto 14px;width:150px;height:150px;border-radius:50%;border:0;background:${on || r.cal ? "var(--green)" : "var(--line)"};color:#fff;font-size:22px;touch-action:manipulation;-webkit-user-select:none;user-select:none;font-weight:800;box-shadow:0 6px 0 rgba(0,0,0,.25);cursor:pointer;transition:transform .08s">TAP</button>
+    ${calCard()}${kebero(on || !!r.cal)}
     ${R ? (R.none ? `<div class="card"><b>Not enough taps.</b><p class="mute" style="margin:4px 0 0">Tap along through the whole 30 seconds.</p></div>` : `<div class="card"><h3 style="margin:0 0 6px">${Math.round(R.f * 100)}% in time</h3><p style="margin:0">You tapped ${R.level} (${R.bpm} a minute): ${R.hits} of ${R.of} beats hit. ${Math.abs(R.mean) < 30 ? "Centred on the beat." : `On average ${Math.abs(R.mean)} ms ${R.mean < 0 ? "early (rushing)" : "late (dragging)"}.`} ${R.sd < 50 ? "Very steady." : `Spread ±${R.sd} ms: aim for under 50 ms.`}</p><p class="note" style="margin:6px 0 0">Beats were found by the app from the sound of the recording, so a few may be off. Phone audio delay can make taps look late.</p></div>`) : ""}`;
   }
   function view() {
@@ -1846,7 +1896,7 @@ var ZEMA = (function(){
   function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
 
   function onClick(e) {
-    const t = e.target.closest("[data-zm],[data-zk],[data-st],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zrs],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    const t = e.target.closest("[data-keb],[data-zm],[data-zk],[data-st],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zrs],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
     if (z.sub === "practice" && (qClick(t) || fbClick(t))) return;
     if (z.sub === "known" && window.ZKNOWN && ZKNOWN.click(t)) return;
     if (z.sub === "studio" && window.STUDIO && t.dataset.st != null) { STUDIO.click(t); return; }
@@ -1875,7 +1925,7 @@ var ZEMA = (function(){
     if (a === "calstart") { z.rhythm.calMsg = ""; z.rhythm.res = null; calStart(); }
     if (a === "calreset") { try { localStorage.removeItem("geez-taplag"); } catch(e) {} z.rhythm.calMsg = "Correction removed."; return draw(); }
     if (a === "rnext") { z.rhythm.clip++; z.rhythm.res = null; return draw(); }
-    if (a === "tap" && e.detail === 0) tap();
+    if (t.dataset.keb && e.detail === 0) tap(t.dataset.keb);  // keyboard Enter/Space on a head; finger and mouse hits come from pointerdown
     if (a === "termlesson" && window.__geezLesson) window.__geezLesson(TERMS);
   }
   function onChange(e) {
@@ -1889,7 +1939,8 @@ var ZEMA = (function(){
     if (t.dataset && t.dataset.zfile && t.files[0]) analyseFile(t.files[0], t.dataset.zfile);
     if (t.dataset && t.dataset.zref && t.files[0]) { const file = t.files[0]; z.busy = "saving"; draw(); decodeFile(file).then(contourFromBuffer).then(c => saveRef(c, file)).catch(() => { z.busy = ""; alertBox("Could not read that audio file. Try .m4a, .mp3 or .wav."); }); }
   }
-  document.addEventListener("keydown", e => { if (e.code === "Space" && z.rhythm.run) { e.preventDefault(); tap(); } });
+  document.addEventListener("keydown", e => { if (z.sub !== "rhythm" || !root || !root.querySelector("[data-keb]") || /INPUT|SELECT|TEXTAREA|BUTTON/.test((document.activeElement || {}).tagName || "")) return;
+    const side = e.code === "KeyF" ? "small" : e.code === "KeyJ" || e.code === "Space" ? "big" : ""; if (side && !e.repeat) { e.preventDefault(); tap(side); } });
 
   // ---------- engine shared with the teaching screens (social.js) ----------
   async function compareFiles(ref, att, text) { // ref: Blob or URL of the priest's recording; att: the student's Blob
