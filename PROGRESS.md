@@ -225,3 +225,4 @@ Supabase (free tier), GitHub Pages, YouTube IFrame API, Cloudflare TURN (calls),
 - v128: Kebero big side: echo cut (feedback 0.45→0.15, wet 0.7→0.25), ring 0.63 s; louder dry hit (limiter −10→−6 dB, gain 2.7) peak 0.96. Small side gain 2.4 (−28.4 dB, back near the original −27.6).
 - v129: Kebero big side: echo removed, tone back to the v126 model (0.75 s decay, small pitch drop); gain 2.1 so it measures +5.9 dB RMS over the small side (−22.5 vs −28.4 dB), peak 0.73.
 - v130: Kebero big side deeper: 65→52 Hz, upper overtones halved, slap 700→350 Hz; still +6 dB RMS over the small side (−22.4 vs −28.4 dB), peak 0.68.
+- v131: Kebero big side much louder: soft clipper (tanh) adds overtones phones can play; limiter −6→−2 dB. Big −13.0 dB RMS vs small −28.9; above 200 Hz (phone-speaker proxy) big −30.1 vs small −35.4 (was −43.4, i.e. quieter than the small side on a phone). Peak 0.98.
