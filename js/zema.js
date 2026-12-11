@@ -205,15 +205,17 @@ var ZEMA = (function(){
       <div class="card">${L.map(([k, v]) => mRow(`data-zyt="${k}"`, "▶", v.title, v.channel + (v.lyr ? " · 📝 words on screen" : v.lang === "en" ? " · English" : ""))).join("")}</div>`;
   }
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-zytall]"); if (!t) return; zYtAll = t.dataset.zytall === "1"; draw(); });
-  let zKebSel = -1;
+  let zKebSel = -1, MZB = null;
+  function mezBeats() { if (!MZB) { MZB = "…"; fetch("data/mezmur-beats.json").then(r => r.json()).then(j => { MZB = j.grids || {}; draw(); }).catch(() => { MZB = {}; draw(); }); } return typeof MZB === "object" ? MZB : null; }
   function vMKeb() {
     wLoad(draw); if (!zW) return `<p class="note">Loading…</p>`;
     const A = zW.items.filter(x => x[3]); if (zKebSel < 0 && A.length) zKebSel = A[0].k;
-    const groups = [...new Set(A.map(x => x[2]))], x = zW.items[zKebSel];
-    return `<p class="mute">Play a mezmur and keep time on the kebero. Free play, no score: the mezmurs don't have a beat grid yet.</p>
+    const groups = [...new Set(A.map(x => x[2]))], x = zW.items[zKebSel], G = mezBeats(), g = x && G && G[x[3]], r = z.rhythm, on = !!r.run;
+    return `<p class="mute">Play a mezmur and keep time on the kebero. <b>Drum and score</b> plays 30 s and checks your hits against the beat the app found in the recording; <b>Just listen</b> plays it all for free drumming.</p>
       <div class="card"><label for="zKebSel" class="note">Mezmur (${A.length} with a recording)</label>
       <select id="zKebSel" class="gz" style="width:100%;font-size:16px;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:6px 0 10px">${groups.map(g => `<optgroup label="${esc(g)}">${A.filter(y => y[2] === g).map(y => `<option value="${y.k}"${y.k === zKebSel ? " selected" : ""}>${esc(y[0])}</option>`).join("")}</optgroup>`).join("")}</select>
-      ${x ? dockBtn(`data-zwplay="${x.k}"`, "w" + x.k) : ""}</div>${kebero(false, "Tap the heads while the mezmur plays (the player stays at the bottom of the screen).")}`;
+      ${x && g ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn ${on ? "ghost" : "red"}" data-z="${on ? "rstop" : "mkstart"}"${r.cal ? " disabled" : ""}>${on ? "■ Stop" : "🥁 Drum and score (30 s)"}</button></div><p class="note" style="margin:0 0 8px">About ${Math.round(g.bpm)} beats a minute.</p>` : x && G ? `<p class="note" style="margin:0 0 8px">No clear beat found in this recording, so no score; you can still drum along.</p>` : ""}
+      ${x && !on ? dockBtn(`data-zwplay="${x.k}"`, "w" + x.k).replace("▶ Play the recording", "▶ Just listen (whole mezmur)").replace(`class="btn" `, `class="btn ghost" `) : ""}</div>${calCard()}${kebero(on || !!r.cal, "Tap the heads while the mezmur plays (the player stays at the bottom of the screen).")}${rResult(r.res)}`;
   }
   document.addEventListener("change", e => { if (e.target && e.target.id === "zKebSel") { zKebSel = +e.target.value; draw(); } });
   function webCard() {
@@ -1750,6 +1752,11 @@ var ZEMA = (function(){
   const AQS = [{k:"tsenatsil", g:"ጸናጽል", n:"Tsenatsil", d:"with the sistrum"}, {k:"meregd", g:"መረግድ", n:"Meregd", d:"after tsenatsil in each set"}, {k:"tsifat", g:"ጽፋት", n:"Tsifat", d:"in the mezmur sets, after meregd"}, {k:"amelales", g:"አመላለስ", n:"Amelales", d:"closing form"}, {k:"wereb", g:"ወረብ", n:"Wereb", d:"short chant with staff and sistrum"}];
   let AQB = null;
   function aqBeats() { if (!AQB) { AQB = "…"; fetch("data/zema/aq-beats.json").then(r => r.json()).then(j => { AQB = j.clips || []; draw(); }).catch(() => { AQB = []; draw(); }); } return Array.isArray(AQB) ? AQB : null; }
+  function rhythmStartUrl(url, beats) {
+    const from = Math.max(0, beats[0] - 2), to = Math.min(beats[beats.length - 1] + 0.3, from + 32), grid = beats.filter(b => b >= from + 1.5 && b <= to - 0.2);
+    DOCK.stop(); const run = z.rhythm.run = {grid, taps:[], from, to}; z.rhythm.res = null; z.rhythm.calMsg = ""; draw();
+    playSrc(url, "aqtap", from, to, {onEnd:() => { if (z.rhythm.run === run) finishRhythm(); }}).catch(() => { z.rhythm.run = null; draw(); });
+  }
   function rhythmStart() {
     const C = aqBeats(); if (!C) return; const st = AQS[z.rhythm.stage], L = C.filter(c => c.lab === st.k), c = L[z.rhythm.clip % Math.max(1, L.length)]; if (!c) return;
     const from = Math.max(0, c.beats[0] - 2), to = Math.min(c.beats[c.beats.length - 1] + 0.3, from + 32), grid = c.beats.filter(b => b >= from + 1.5 && b <= to - 0.2);
@@ -1888,6 +1895,7 @@ var ZEMA = (function(){
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${["small", "big"].map(sd => `<button class="btn ghost" data-z="krec" data-v="${sd}" ${r.krec ? "disabled" : ""} style="min-height:44px">${r.krec === sd ? "🔴 Hit the " + sd + " side now…" : "🎤 Record " + (sd === "small" ? "ትንሹ small" : "ትልቁ big") + " side"}</button>`).join("")}${own ? `<button class="btn ghost" data-z="kreset" style="min-height:44px">Back to the drum model</button>` : ""}</div>
       ${r.kmsg ? `<p class="note" style="text-align:center;margin:6px 0 0">${esc(r.kmsg)}</p>` : ""}</details>`;
   }
+  const rResult = R => R ? (R.none ? `<div class="card"><b>Not enough taps.</b><p class="mute" style="margin:4px 0 0">Tap along through the whole 30 seconds.</p></div>` : `<div class="card"><h3 style="margin:0 0 6px">${Math.round(R.f * 100)}% in time</h3><p style="margin:0">You tapped ${R.level} (${R.bpm} a minute): ${R.hits} of ${R.of} beats hit. ${Math.abs(R.mean) < 30 ? "Centred on the beat." : `On average ${Math.abs(R.mean)} ms ${R.mean < 0 ? "early (rushing)" : "late (dragging)"}.`} ${R.sd < 50 ? "Very steady." : `Spread ±${R.sd} ms: aim for under 50 ms.`}</p><p class="note" style="margin:6px 0 0">Beats were found by the app from the sound of the recording, so a few may be off. Phone audio delay can make taps look late.</p></div>`) : "";
   function calCard() {
     const r = z.rhythm, lag = tapLag(), has = (() => { try { return localStorage.getItem("geez-taplag") != null; } catch(e) { return false; } })();
     if (r.cal) return `<p class="note" style="text-align:center;margin:0 0 8px"><b>Tap on each click.</b> Two low clicks to get ready, then eight.</p>`;
@@ -1902,7 +1910,7 @@ var ZEMA = (function(){
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${on ? "ghost" : "red"}" data-z="${on ? "rstop" : "rstart"}"${r.cal ? " disabled" : ""}>${on ? "■ Stop" : "▶ Play and tap (30 s)"}</button>${L.length > 1 && !on ? `<button class="btn ghost" data-z="rnext">Another recording ›</button>` : ""}</div>
       <p class="note" style="margin:8px 0 0">Streams from ethiopianorthodox.org; you need a connection.</p></div>`}
     ${calCard()}${kebero(on || !!r.cal)}
-    ${R ? (R.none ? `<div class="card"><b>Not enough taps.</b><p class="mute" style="margin:4px 0 0">Tap along through the whole 30 seconds.</p></div>` : `<div class="card"><h3 style="margin:0 0 6px">${Math.round(R.f * 100)}% in time</h3><p style="margin:0">You tapped ${R.level} (${R.bpm} a minute): ${R.hits} of ${R.of} beats hit. ${Math.abs(R.mean) < 30 ? "Centred on the beat." : `On average ${Math.abs(R.mean)} ms ${R.mean < 0 ? "early (rushing)" : "late (dragging)"}.`} ${R.sd < 50 ? "Very steady." : `Spread ±${R.sd} ms: aim for under 50 ms.`}</p><p class="note" style="margin:6px 0 0">Beats were found by the app from the sound of the recording, so a few may be off. Phone audio delay can make taps look late.</p></div>`) : ""}`;
+    ${rResult(R)}`;
   }
   function view() {
     if (z.sub === "practice") return vPractice();
@@ -1995,6 +2003,7 @@ var ZEMA = (function(){
     if (a === "qstart") { z.quiz = {n:0, right:0, cents:200, msg:""}; quizNext(); draw(); quizPlay(); }
     if (a === "qplay") quizPlay();
     if (a === "qans" && z.quiz && z.quiz.n < 15) { const q = z.quiz, ok = +d.v === q.dir; q.last = ok; q.msg = ok ? "Correct" : `Not quite: it was ${q.dir > 0 ? "higher" : "lower"}.`; if (ok) { q.right++; q.cents = Math.max(5, q.cents * 0.7); } else q.cents = Math.min(400, q.cents * 1.6); q.n++; quizNext(); draw(); if (q.n < 15) setTimeout(quizPlay, 500); }
+    if (a === "mkstart" && !z.rhythm.cal && !z.rhythm.run && zW) { const x = zW.items[zKebSel], G = mezBeats(), g = x && G && G[x[3]]; if (g) rhythmStartUrl(x[3], g.beats); return; }
     if (a === "rstart" && !z.rhythm.cal) { z.rhythm.res = null; z.rhythm.calMsg = ""; rhythmStart(); }
     if (a === "rstop") finishRhythm();
     if (a === "calstart") { z.rhythm.calMsg = ""; z.rhythm.res = null; calStart(); }
