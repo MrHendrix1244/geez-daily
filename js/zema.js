@@ -303,7 +303,7 @@ var ZEMA = (function(){
          ["Practise", [['data-zt="mkeb"', "🥁", "Kebero along", "Kebero"]]],
          ["Your mezmurs", [['data-zmadd="1"', "＋", "Add a mezmur", "Add"], ['data-zmadd="mine"', "🎵", "Mezmurs I added", "Mine"], ['data-aitrain="1"', "🤖", "Teach the AI", "AI"]]]]
       // v133: seven plain-language places instead of fifteen tools; the tools live inside them
-      : [["Aquaquam", [['data-zt="tsige"', "🌼", "Mahlete Tsige", "Tsige"]]],
+      : [["Aquaquam", [['data-zt="tsige"', "🌼", "Mahlete Tsige", "Tsige"], ['data-zt="wref"', "📜", "Wereb reference", "Wereb"]]],
          ["Sing", [['data-zt="practice"', "🎤", "Sing a chant", "Sing"], ['data-zt="known"', "☰", "All recordings", "All"], ['data-zt="studio"', "🎙", "My recordings", "Mine"]]],
          ["Get ready", [['data-zt="warm"', "🌅", "Warm up my voice", "Warm up"], ['data-zt="rhythm"', "🥁", "Kebero and aquaquam", "Kebero"]]],
          ["Understand", [['data-zt="learn"', "📖", "How zema works", "Learn"], ['data-zt="wereb"', "📚", "Werebs and books", "Books"]]],
@@ -939,7 +939,7 @@ var ZEMA = (function(){
     if (L2.line) return vLine();
     const f = L2.form, wer = z.sub === "wereb";
     const shown = L2.lines.filter(l => wer ? l.kind === "wereb" : true);
-    const intro = wer ? `<p class="mute">Werebs (<span class="gz">ወረብ</span>) are short chants sung with staff and sistrum at feasts. Enter a wereb <b>exactly as written in your mergeta's book</b>; the app does not supply wereb texts, so that nothing you learn is wrong. For each wereb you can learn the words line by line, recite them from memory, and check your melody against your mergetas' recordings.</p>` : "";
+    const intro = wer ? `<p class="mute">Werebs (<span class="gz">ወረብ</span>) are short chants sung with staff and sistrum at feasts. Enter a wereb <b>exactly as written in your mergeta's book</b>; texts here are your group's own, not checked by the app. For werebs checked by a chanter against the church's recordings, see the <button class="chip" data-zt="wref" style="min-height:36px">📜 Wereb reference</button>. For each wereb you can learn the words line by line, recite them from memory, and check your melody against your mergetas' recordings.</p>` : "";
     return intro + `<p class="mute">${wer ? "" : "Lines of chant with recordings by mergetas and other trained singers. Upload yourself singing a line and the app compares you with <b>all</b> of them: it only marks you wrong where you leave the range they sing."}</p>${L2.msg ? `<div class="card" style="background:var(--bad)">${esc(L2.msg)}</div>` : ""}
     ${shown.map(l => `<button class="card" data-zl="${esc(l.id)}" style="display:block;width:100%;text-align:left;border:0;color:inherit;cursor:pointer"><h3>${esc(l.title || "Untitled")}</h3>${l.text ? `<div class="gz" style="font-size:20px;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${esc(l.text)}</div>` : ""}<div class="note">${l.kind === "wereb" ? "Wereb · " : ""}Mode <span class="gz">${esc(l.mode || "")}</span>${l.occasion ? " · " + esc(l.occasion) : ""}</div></button>`).join("") || `<div class="card"><b>${wer ? "No werebs yet." : "No lines yet."}</b><p class="mute" style="margin:0">Add ${wer ? "a wereb" : "the first line"} below, then ask your mergeta to record it.</p></div>`}
     <details class="card"><summary style="font-weight:700;cursor:pointer">${wer ? "Add a wereb" : "Add a line of chant"}</summary><div style="display:grid;gap:10px;margin-top:12px">
@@ -955,6 +955,7 @@ var ZEMA = (function(){
     const refs = L2.recs.filter(r => r.role !== "student" && r.c && r.c.length > 20);
     return `<button class="btn ghost" data-z="lineback" style="min-height:40px;margin-bottom:12px">‹ All lines</button>
     <div class="card"><h3>${esc(l.title || "")}</h3><div class="note">${l.kind === "wereb" ? "Wereb · " : ""}Mode <span class="gz">${esc(l.mode || "")}</span>${l.occasion ? " · " + esc(l.occasion) : ""}</div></div>
+    ${l.kind === "wereb" && window.ZWEREB ? ZWEREB.matchCard(l) : ""}
     ${wordsCard(l)}
     <h3>Reference singers (${refs.length})</h3>
     ${L2.recs.map(r => `<div class="list-row" style="cursor:default"><span style="flex:1"><b>${esc(r.singer || "Unnamed")}</b><br><span class="note">${esc(ROLES[r.role] || r.role)} · ${(r.dur || 0).toFixed(1)} s${r.assetUrl ? "" : " · melody line only"}</span></span><button class="btn ghost" data-z="playrec" data-id="${esc(r.id)}" style="min-height:40px">▶</button></div>`).join("") || `<p class="mute">No recordings yet.</p>`}
@@ -1979,6 +1980,7 @@ var ZEMA = (function(){
   function toolView() {
     if (z.sub === "studio" && window.STUDIO) return homeBtn() + `<h2 style="margin:8px 0 12px">My recordings</h2>` + STUDIO.view();
     if (z.sub === "known" && window.ZKNOWN) return homeBtn() + ZKNOWN.view();
+    if (z.sub === "wref") return homeBtn() + `<h2 style="margin:8px 0 12px">Wereb reference <span class="gz" lang="gez" style="color:var(--gold-ink)">ወረብ</span></h2>` + (window.ZWEREB ? ZWEREB.view() : "");
     if (z.sub === "tsige") return homeBtn() + `<h2 style="margin:8px 0 12px">Mahlete Tsige <span class="gz" style="color:var(--gold-ink)">ማኅሌተ ጽጌ</span></h2>` + (window.ZTSIGE ? ZTSIGE.view() : "");
     if (z.sub === "warm") return homeBtn() + `<h2 style="margin:8px 0 12px">Warm up my voice</h2>` + vWarm();
     if (z.sub === "mypriest") return homeBtn() + `<h2 style="margin:8px 0 12px">My priest</h2>` + vPractice("priest");
@@ -2044,16 +2046,17 @@ var ZEMA = (function(){
   function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
 
   function onClick(e) {
-    const t = e.target.closest("[data-keb],[data-tsx],[data-zm],[data-zk],[data-st],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zrs],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    const t = e.target.closest("[data-keb],[data-tsx],[data-wrx],[data-zm],[data-zk],[data-st],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zrs],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
     if ((z.sub === "practice" || z.sub === "mypriest") && (qClick(t) || fbClick(t))) return;
     if (z.sub === "known" && window.ZKNOWN && ZKNOWN.click(t)) return;
     if (z.sub === "tsige" && window.ZTSIGE && ZTSIGE.click(t)) return;
+    if (window.ZWEREB && ZWEREB.click(t)) return;
     if (z.sub === "studio" && window.STUDIO && t.dataset.st != null) { STUDIO.click(t); return; }
     if ((z.sub === "modes" || z.sub === "signs") && window.ZTRAIN && ZTRAIN.click(t)) return;
     if (priestClick(t)) return;
     if (libClick(t)) return;
     const d = t.dataset;
-    if (d.zt) { if (d.zt !== "tsige" && window.ZTSIGE) ZTSIGE.stop(); if (d.zwu != null) { z.wu = +d.zwu; wuMark(z.wu); } else z.wu = null;
+    if (d.zt) { if (d.zt !== "tsige" && window.ZTSIGE) ZTSIGE.stop(); if (window.ZWEREB) { if (d.zt === "wref") ZWEREB.home(); else ZWEREB.stop(); } if (d.zwu != null) { z.wu = +d.zwu; wuMark(z.wu); } else z.wu = null;
       if (d.zt !== z.sub && (d.zt === "wereb" || d.zt === "lib" || d.zt === "priest" || d.zt === "practice")) { L2.line = null; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } } z.sub = d.zt; z.res = null; return draw(); }
     if (d.zv) { z.voice = d.zv; z.res = null; return draw(); }
     if (d.zrs != null) { if (z.rhythm.run) { z.rhythm.run = null; stopPlay(); } z.rhythm.stage = +d.zrs; z.rhythm.clip = 0; z.rhythm.res = null; return draw(); }

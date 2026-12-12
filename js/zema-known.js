@@ -199,7 +199,7 @@ var ZKNOWN = (function(){
     const cat = ((K.idx && K.idx.cats.find(c => c.cat === K.cat)) || {}).cat || K.cat;
     // keep only real marks on words that still exist (the words may have been edited after marking)
     const cleanM = l => { const n = wsplit(l.g).length, m = {}; Object.entries(l.m || {}).forEach(([k, v]) => { if (/^\d+$/.test(k) && +k < n && v && [...v].every(c => isMark(c) || MLOK.test(c))) { const p = mSplit(v), o = [...p.lt].slice(0, 4).join("") + [...p.mk].slice(0, 2).join(""); if (o) m[k] = o; } }); return m; };
-    const row = {item_key:it.url, cat, title:it.title.slice(0, 300), lines:E.lines.map(l => { const o = {t0:+l.t0.toFixed(2), t1:+l.t1.toFixed(2), g:(l.g || "").trim().slice(0, 400), en:(l.en || "").trim().slice(0, 400)}, m = cleanM(l); if (Object.keys(m).length) o.m = m; return o; }), source:(E.source || "").slice(0, 500), status};
+    const row = {item_key:it.url, cat, title:it.title.slice(0, 300), lines:E.lines.map(l => { const o = {t0:+l.t0.toFixed(2), t1:+l.t1.toFixed(2), g:(l.g || "").trim().slice(0, 400), en:(l.en || "").trim().slice(0, 400)}, m = cleanM(l); if (Object.keys(m).length) o.m = m; if ((l.p || "").trim()) o.p = l.p.trim().slice(0, 400); return o; }), source:(E.source || "").slice(0, 500), status};
     const {data, error} = await sb().from("zema_texts").upsert(row, {onConflict:"item_key"}).select().maybeSingle();
     if (error) { E.msg = /zema_texts|relation/i.test(error.message) ? "This needs the database update (update-12)." : error.message; return redraw(); }
     K.edit = null; delete TX[it.url]; textRow(it.url); K.msg = data && data.status === "published" ? "" : "Saved as a draft. A verified priest or the admin can now review and publish it."; redraw();
