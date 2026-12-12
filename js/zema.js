@@ -303,7 +303,7 @@ var ZEMA = (function(){
          ["Practise", [['data-zt="mkeb"', "🥁", "Kebero along"]]],
          ["Your mezmurs", [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]]
       // v133: seven plain-language places instead of fifteen tools; the tools live inside them
-      : [["Sing", [['data-zt="practice"', "🎤", "Sing a chant"], ['data-zt="studio"', "🎙", "My recordings"]]],
+      : [["Sing", [['data-zt="practice"', "🎤", "Sing a chant"], ['data-zt="known"', "☰", "All recordings"], ['data-zt="studio"', "🎙", "My recordings"]]],
          ["Get ready", [['data-zt="warm"', "🌅", "Warm up my voice"], ['data-zt="rhythm"', "🥁", "Kebero and aquaquam"]]],
          ["Understand", [['data-zt="learn"', "📖", "How zema works"], ['data-zt="wereb"', "📚", "Werebs and books"]]],
          ["Teacher", [['data-zt="mypriest"', "🧑‍🏫", "My priest"]]]];
