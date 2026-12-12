@@ -298,18 +298,21 @@ var ZEMA = (function(){
   // ---------- side bar: the practice tools (a column on wide screens, a row of buttons on phones) ----------
   function sideBar(mode, cur) {
     const G = mode === "mezmur"
-      ? [["Sing", [['data-zhome="zWcard"', "▶", "Sing it back"], ['data-zt="msaved"', "★", "Saved mezmurs"], ['data-zt="studio"', "🎙", "My takes"], ['data-zmic="1"', "🎤", "Mic check"]]],
-         ["Find", [['data-zt="mfeast"', "📅", "By feast and season"], ['data-zt="myt"', "📺", "Videos with words"]]],
-         ["Practise", [['data-zt="mkeb"', "🥁", "Kebero along"]]],
-         ["Your mezmurs", [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]]
+      ? [["Sing", [['data-zhome="zWcard"', "▶", "Sing it back", "Sing"], ['data-zt="msaved"', "★", "Saved mezmurs", "Saved"], ['data-zt="studio"', "🎙", "My takes", "Takes"], ['data-zmic="1"', "🎤", "Mic check", "Mic"]]],
+         ["Find", [['data-zt="mfeast"', "📅", "By feast and season", "Feasts"], ['data-zt="myt"', "📺", "Videos with words", "Videos"]]],
+         ["Practise", [['data-zt="mkeb"', "🥁", "Kebero along", "Kebero"]]],
+         ["Your mezmurs", [['data-zmadd="1"', "＋", "Add a mezmur", "Add"], ['data-zmadd="mine"', "🎵", "Mezmurs I added", "Mine"], ['data-aitrain="1"', "🤖", "Teach the AI", "AI"]]]]
       // v133: seven plain-language places instead of fifteen tools; the tools live inside them
-      : [["Sing", [['data-zt="practice"', "🎤", "Sing a chant"], ['data-zt="known"', "☰", "All recordings"], ['data-zt="studio"', "🎙", "My recordings"]]],
-         ["Get ready", [['data-zt="warm"', "🌅", "Warm up my voice"], ['data-zt="rhythm"', "🥁", "Kebero and aquaquam"]]],
-         ["Understand", [['data-zt="learn"', "📖", "How zema works"], ['data-zt="wereb"', "📚", "Werebs and books"]]],
-         ["Teacher", [['data-zt="mypriest"', "🧑‍🏫", "My priest"]]]];
-    return `<nav class="zside" aria-label="Practice tools">${G.map(([h, T]) => `<div class="zside-g"><div class="zside-h">${esc(h)}</div><div class="zside-r">${T.map(([a, ic, t]) => `<button ${a} class="zside-b"${cur && a === `data-zt="${cur}"` ? ` aria-current="page"` : ""}><span aria-hidden="true" class="zside-i">${ic}</span>${esc(t)}</button>`).join("")}</div></div>`).join("")}</nav>`;
+      : [["Sing", [['data-zt="practice"', "🎤", "Sing a chant", "Sing"], ['data-zt="known"', "☰", "All recordings", "All"], ['data-zt="studio"', "🎙", "My recordings", "Mine"]]],
+         ["Get ready", [['data-zt="warm"', "🌅", "Warm up my voice", "Warm up"], ['data-zt="rhythm"', "🥁", "Kebero and aquaquam", "Kebero"]]],
+         ["Understand", [['data-zt="learn"', "📖", "How zema works", "Learn"], ['data-zt="wereb"', "📚", "Werebs and books", "Books"]]],
+         ["Teacher", [['data-zt="mypriest"', "🧑‍🏫", "My priest", "Priest"]]]];
+    return `<nav class="zside" aria-label="Practice tools">${G.map(([h, T]) => `<div class="zside-g"><div class="zside-h">${esc(h)}</div><div class="zside-r">${T.map(([a, ic, t, sh]) => `<button ${a} class="zside-b" aria-label="${esc(t)}"${cur && a === `data-zt="${cur}"` ? ` aria-current="page"` : ""}><span aria-hidden="true" class="zside-i">${ic}</span><span class="zside-t" aria-hidden="true">${esc(t)}</span><span class="zside-s" aria-hidden="true">${esc(sh || t)}</span></button>`).join("")}</div></div>`).join("")}</nav>`;
   }
-  const ZSIDE_CSS = `<style id="zsidecss">.zlayout{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:start}
+  const ZSIDE_CSS = `<style id="zsidecss">.zlayout{display:grid;grid-template-columns:58px minmax(0,1fr);gap:8px;align-items:start}
+    .zside-t{display:none}.zside-s{display:block;font-size:11px}
+    @media (max-width:599px){.zphone-hide{display:none!important}.zwu{padding:10px 12px!important;gap:10px!important}.zwu .zwu-n{width:34px!important;height:34px!important;font-size:16px!important}.zwu-why{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.zmain .card{padding-left:12px;padding-right:12px}}
+    @media (min-width:600px){.zside-t{display:inline}.zside-s{display:none}}
     .zside{position:sticky;top:8px;margin:0;padding:6px 4px;border-radius:16px;background:var(--card);max-height:calc(100vh - 150px);overflow-y:auto;scrollbar-width:none}.zside::-webkit-scrollbar{display:none}
     .zside-g+.zside-g{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
     .zside-h{display:none;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--mute);margin:2px 8px 4px}
@@ -1575,8 +1578,8 @@ var ZEMA = (function(){
     {zt:"practice", ic:"♫", t:"Now sing a chant", why:"Pick today's chant and sing it back line by line.", min:""}];
   function vWarm() {
     const done = wuDone(), n = done.length;
-    return `<p class="mute" style="margin:0 0 12px">A five-minute warm-up, the way a lesson starts in Zema bet: get the body and breath ready, wake the ear, then sing. Go in order, or tap any step.${n ? ` <b>${Math.min(n, WU.length)} of ${WU.length} done today.</b>` : ""}</p>
-      ${WU.map((w, i) => `<button ${w.zmic ? 'data-zmic="1"' : `data-zt="${w.zt}"`} data-zwu="${i}" class="card" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;margin-bottom:10px;border:2px solid ${done.includes(i) ? "var(--green)" : "var(--line)"}"><span style="width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:${done.includes(i) ? 20 : 18}px;background:${done.includes(i) ? "var(--green)" : "var(--bg)"};color:${done.includes(i) ? "#fff" : "var(--ink)"}">${done.includes(i) ? "✓" : i + 1}</span><span style="flex:1"><b style="font-size:17px">${w.ic} ${esc(w.t)}</b>${w.min ? ` <span class="note">· ${w.min}</span>` : ""}<br><span class="note">${esc(w.why)}</span></span><span aria-hidden="true" style="color:var(--mute);font-size:22px">›</span></button>`).join("")}`;
+    return `<p class="mute" style="margin:0 0 12px">Five minutes, like the start of a lesson in Zema bet: breath, ear, then song. Go in order or tap any step.${n ? ` <b>${Math.min(n, WU.length)} of ${WU.length} done today.</b>` : ""}</p>
+      ${WU.map((w, i) => `<button ${w.zmic ? 'data-zmic="1"' : `data-zt="${w.zt}"`} data-zwu="${i}" class="card zwu" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;margin-bottom:10px;border:2px solid ${done.includes(i) ? "var(--green)" : "var(--line)"}"><span class="zwu-n" style="width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:${done.includes(i) ? 20 : 18}px;background:${done.includes(i) ? "var(--green)" : "var(--bg)"};color:${done.includes(i) ? "#fff" : "var(--ink)"}">${done.includes(i) ? "✓" : i + 1}</span><span style="flex:1"><b style="font-size:17px">${w.ic} ${esc(w.t)}</b>${w.min ? ` <span class="note">· ${w.min}</span>` : ""}<br><span class="note zwu-why">${esc(w.why)}</span></span><span aria-hidden="true" style="color:var(--mute);font-size:22px">›</span></button>`).join("")}`;
   }
   // shown on top of a tool opened from the warm-up, so the routine flows step to step
   function wuBanner() {
@@ -1586,7 +1589,7 @@ var ZEMA = (function(){
   }
   function homeTiles() {
     const T = [['data-zjump="zStart"', "🎤", "Sing a chant", "Hear a line, sing it back"], ['data-zt="warm"', "🌅", "Warm up", "5 minutes, step by step"], ['data-zt="rhythm"', "🥁", "Kebero", "Drum and tap the beat"], ['data-zt="learn"', "📖", "How zema works", "Modes, milikit, aquaquam"]];
-    return `<p style="margin:0 0 8px;font-size:17px">Selam! What would you like to do?</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:14px">${T.map(([a, ic, t, s]) => `<button ${a} class="card" style="margin:0;padding:12px;text-align:left;cursor:pointer;color:inherit;min-height:84px"><span aria-hidden="true" style="font-size:26px;display:block">${ic}</span><b style="font-size:16px">${esc(t)}</b><br><span class="note">${esc(s)}</span></button>`).join("")}</div>`;
+    return `<p class="zphone-hide" style="margin:0 0 8px;font-size:17px">Selam! What would you like to do?</p><div class="zphone-hide" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:14px">${T.map(([a, ic, t, s]) => `<button ${a} class="card" style="margin:0;padding:12px;text-align:left;cursor:pointer;color:inherit;min-height:84px"><span aria-hidden="true" style="font-size:26px;display:block">${ic}</span><b style="font-size:16px">${esc(t)}</b><br><span class="note">${esc(s)}</span></button>`).join("")}</div>`;
   }
   function priestMore() {
     const row = (a, ic, t, sub) => `<button ${a} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${ic}</span><span style="flex:1"><b>${esc(t)}</b><br><span class="note">${esc(sub)}</span></span><span aria-hidden="true">›</span></button>`;
