@@ -120,4 +120,10 @@ t("zema sing list: every line has words, a valid place in its collection, and a 
   const M = {}; new Function("M", [grab("const isMark"), grab("const mSplit"), grab("const wsplit"), grab("const cleanM")].join("\n") + "\nM.cleanM = cleanM;")(M);
   t("milikit: letters and marks kept, junk and stray words dropped", () => assert.deepEqual(M.cleanM({g:"ለትሩጽ እግዚኦ ምሕረትከ", m:{0:"ጎፍ\u1390", 1:"ሌ", 2:"abc", 9:"ሌ", "0.5":"ሌ"}}), {0:"ጎፍ\u1390", 1:"ሌ"}));
   t("milikit: at most 4 letters and 2 marks", () => assert.deepEqual(M.cleanM({g:"አ", m:{0:"ልዕዓኑሌ\u1391\u1392\u1396"}}), {0:"ልዕዓኑ\u1391\u1392"})); }
+{ const ctx = load("js/zema-tsige.js", {document:{addEventListener(){}}, localStorage:{getItem(){return null}, setItem(){}}, console}), TS = vm.runInContext("ZTSIGE", ctx);
+  t("tsige: stage and opening words read from the source title only", () => { const a = TS._parse("12 - ጸናጽል = ናሁ አስተርአየ"); assert.equal(a.stage, "ጸናጽል"); assert.equal(a.inc, "ናሁ አስተርአየ");
+    assert.equal(TS._parse("7 - የማኅለተ ጽጌ ማስገቢያ = ኀለፈ ክረምት").stage, ""); assert.equal(TS._parse("37 - ማኅ . ጽጌ").inc, ""); assert.equal(TS._parse("41 - ወረብ ዘበዓ = አመ ገቦሁ ቶማስ").stage, "ወረብ"); });
+  const G = JSON.parse(fs.readFileSync(new URL("../data/zema/tsige-guide.json", import.meta.url), "utf8"));
+  t("tsige: guide data is the source's 7 years, every recording titled", () => { assert.equal(G.years.length, 7); const all = G.years.flatMap(y => y.weeks.flatMap(w => w.items)); assert.ok(all.length > 2500, all.length); assert.ok(all.every(i => i[1].trim() && /\.mp3$/i.test(i[2]))); assert.ok(G.page.startsWith("https://www.ethiopianorthodox.org/")); });
+  t("tsige: qum, tsenatsil and meregd of one text are grouped", () => { const L = G.years[0].weeks[0].items.slice(0, 3).map(i => Object.assign({t:i[1]}, TS._parse(i[1]))); const c = TS._chants(L); assert.equal(c.length, 1); assert.equal(c[0].items.length, 3); }); }
 console.log(n + " checks passed");
