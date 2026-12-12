@@ -302,10 +302,11 @@ var ZEMA = (function(){
          ["Find", [['data-zt="mfeast"', "📅", "By feast and season"], ['data-zt="myt"', "📺", "Videos with words"]]],
          ["Practise", [['data-zt="mkeb"', "🥁", "Kebero along"]]],
          ["Your mezmurs", [['data-zmadd="1"', "＋", "Add a mezmur"], ['data-zmadd="mine"', "🎵", "Mezmurs I added"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]]
-      : [["Sing", [['data-zt="known"', "♫", "Known zemas"], ['data-zt="studio"', "🎙", "My takes"], ['data-zmic="1"', "🎤", "Mic check"]]],
-         ["Train ear and voice", [['data-zt="modes"', "🎧", "Hear the 3 modes"], ['data-zt="lab"', "↗", "Pitch warm-ups"], ['data-zt="quiz"', "👂", "Ear check"], ['data-zt="rhythm"', "🥁", "Aquaquam: tap the beat"]]],
-         ["Learn", [['data-zt="learn"', "📘", "About zema & aquaquam"], ['data-zt="signs"', "ፍ", "Yared's signs"], ['data-zt="wereb"', "♪", "Werebs"], ['data-zt="lib"', "📚", "Mergeta library"], ['data-zt="refs"', "💾", "Saved on this phone"]]],
-         ["With your priest", [['data-zjump="zPriest"', "🧑‍🏫", "Send a take for feedback"], ['data-goteach="1"', "👥", "Classes and teaching"], ['data-aitrain="1"', "🤖", "Teach the AI"]]]];
+      // v133: seven plain-language places instead of fifteen tools; the tools live inside them
+      : [["Sing", [['data-zt="practice"', "🎤", "Sing a chant"], ['data-zt="studio"', "🎙", "My recordings"]]],
+         ["Get ready", [['data-zt="warm"', "🌅", "Warm up my voice"], ['data-zt="rhythm"', "🥁", "Kebero and aquaquam"]]],
+         ["Understand", [['data-zt="learn"', "📖", "How zema works"], ['data-zt="wereb"', "📚", "Werebs and books"]]],
+         ["Teacher", [['data-zt="mypriest"', "🧑‍🏫", "My priest"]]]];
     return `<nav class="zside" aria-label="Practice tools">${G.map(([h, T]) => `<div class="zside-g"><div class="zside-h">${esc(h)}</div><div class="zside-r">${T.map(([a, ic, t]) => `<button ${a} class="zside-b"${cur && a === `data-zt="${cur}"` ? ` aria-current="page"` : ""}><span aria-hidden="true" class="zside-i">${ic}</span>${esc(t)}</button>`).join("")}</div></div>`).join("")}</nav>`;
   }
   const ZSIDE_CSS = `<style id="zsidecss">.zlayout{display:grid;grid-template-columns:78px minmax(0,1fr);gap:10px;align-items:start}
@@ -731,7 +732,7 @@ var ZEMA = (function(){
       if (!MC) return; MC.res = r; MC.phase = "ready"; mcDraw();
     }
   }
-  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-zmic]")) micCheck(); });
+  document.addEventListener("click", e => { const m = e.target.closest && e.target.closest("[data-zmic]"); if (!m) return; if (m.dataset.zwu != null) { wuMark(+m.dataset.zwu); z.wu = +m.dataset.zwu; } micCheck(); });
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-aitrain]") && window.AITRAIN) AITRAIN.open(); });
 
   // ---------- synth ----------
@@ -1561,7 +1562,37 @@ var ZEMA = (function(){
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn ghost" data-q="playpriest">${playing("priest") ? "■ Stop" : "▶ Priest"}</button><button class="btn ghost" data-q="playme">${playing("me") ? "■ Stop" : "▶ You"}</button></div>
       ${CA() ? (Q.sentFor === Q.res ? `<p style="text-align:center;margin:10px 0 0;color:var(--green);font-weight:700">✓ Sent to the priest. His feedback will appear on this chant.</p>` : `<button class="btn red wide" data-q="send" style="margin-top:10px" ${Q.sending ? "disabled" : ""}>${Q.sending ? "Sending…" : "Send to the priest for feedback"}</button>`) : shared() ? `<p class="note" style="text-align:center;margin-top:10px">To send attempts to the priest, open Messages once and choose your name.</p>` : ""}`;
   }
-  function vPractice() {
+  // ---------- v133: simpler, more human entry points ----------
+  const WU_KEY = () => "geez-wu-" + new Date().toISOString().slice(0, 10);
+  const wuDone = () => { try { return JSON.parse(localStorage.getItem(WU_KEY()) || "[]"); } catch(e) { return []; } };
+  const wuMark = i => { try { const d = wuDone(); if (!d.includes(i)) { d.push(i); localStorage.setItem(WU_KEY(), JSON.stringify(d)); } } catch(e) {} };
+  // a teacher's warm-up: body and microphone, a steady note, the modes, the ear, then a chant
+  const WU = [
+    {zmic:1, ic:"🎤", t:"Check your microphone", why:"Hum for a few seconds. The app tells you if it can hear you clearly.", min:"30 s"},
+    {zt:"lab", ic:"🌬", t:"Breathe and hold a steady note", why:"Stand or sit straight, breathe low, and hold a comfortable note, then echo short slides. These are voice exercises, not zema melodies.", min:"2 min"},
+    {zt:"modes", ic:"🎧", t:"Listen to the three modes", why:"Hear Ge'ez, Ezil and Araray side by side so your ear knows which one you are about to sing.", min:"1 min"},
+    {zt:"quiz", ic:"👂", t:"Ear check", why:"Was the second note higher or lower? Training the ear first makes singing back easier.", min:"1 min"},
+    {zt:"practice", ic:"♫", t:"Now sing a chant", why:"Pick today's chant and sing it back line by line.", min:""}];
+  function vWarm() {
+    const done = wuDone(), n = done.length;
+    return `<p class="mute" style="margin:0 0 12px">A five-minute warm-up, the way a lesson starts in Zema bet: get the body and breath ready, wake the ear, then sing. Go in order, or tap any step.${n ? ` <b>${Math.min(n, WU.length)} of ${WU.length} done today.</b>` : ""}</p>
+      ${WU.map((w, i) => `<button ${w.zmic ? 'data-zmic="1"' : `data-zt="${w.zt}"`} data-zwu="${i}" class="card" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;margin-bottom:10px;border:2px solid ${done.includes(i) ? "var(--green)" : "var(--line)"}"><span style="width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;font-size:${done.includes(i) ? 20 : 18}px;background:${done.includes(i) ? "var(--green)" : "var(--bg)"};color:${done.includes(i) ? "#fff" : "var(--ink)"}">${done.includes(i) ? "✓" : i + 1}</span><span style="flex:1"><b style="font-size:17px">${w.ic} ${esc(w.t)}</b>${w.min ? ` <span class="note">· ${w.min}</span>` : ""}<br><span class="note">${esc(w.why)}</span></span><span aria-hidden="true" style="color:var(--mute);font-size:22px">›</span></button>`).join("")}`;
+  }
+  // shown on top of a tool opened from the warm-up, so the routine flows step to step
+  function wuBanner() {
+    if (z.wu == null || !WU[z.wu] || WU[z.wu].zt !== z.sub) return "";
+    const nx = WU[z.wu + 1];
+    return `<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:2px solid var(--gold);padding:10px 14px"><span style="flex:1;min-width:160px"><b>Warm-up step ${z.wu + 1} of ${WU.length}</b><br><span class="note">${esc(WU[z.wu].why)}</span></span>${nx ? `<button class="btn" ${nx.zmic ? 'data-zmic="1"' : `data-zt="${nx.zt}"`} data-zwu="${z.wu + 1}">Next: ${esc(nx.t)} ›</button>` : ""}</div>`;
+  }
+  function homeTiles() {
+    const T = [['data-zjump="zStart"', "🎤", "Sing a chant", "Hear a line, sing it back"], ['data-zt="warm"', "🌅", "Warm up", "5 minutes, step by step"], ['data-zt="rhythm"', "🥁", "Kebero", "Drum and tap the beat"], ['data-zt="learn"', "📖", "How zema works", "Modes, milikit, aquaquam"]];
+    return `<p style="margin:0 0 8px;font-size:17px">Selam! What would you like to do?</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:14px">${T.map(([a, ic, t, s]) => `<button ${a} class="card" style="margin:0;padding:12px;text-align:left;cursor:pointer;color:inherit;min-height:84px"><span aria-hidden="true" style="font-size:26px;display:block">${ic}</span><b style="font-size:16px">${esc(t)}</b><br><span class="note">${esc(s)}</span></button>`).join("")}</div>`;
+  }
+  function priestMore() {
+    const row = (a, ic, t, sub) => `<button ${a} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${ic}</span><span style="flex:1"><b>${esc(t)}</b><br><span class="note">${esc(sub)}</span></span><span aria-hidden="true">›</span></button>`;
+    return `<div class="card"><h3 style="margin:0 0 4px">More with your priest</h3>${row('data-zt="priest"', "🎚", "Lines your priest recorded", "Your parish group's shared recordings")}${row('data-zt="refs"', "💾", "Recordings saved on this phone", "Lines a cantor sang for you, to practise against")}${row('data-aitrain="1"', "🤖", "Teach the AI", "Help the app learn to score like a priest (only with consent)")}</div>`;
+  }
+  function vPractice(only) {
     if (!L2.ready && !L2.failed) libInit();
     let list = chants();
     if (!Q.sel && !Q.newMode && list.length) { Q.sel = list[0].id; qSave(); }
@@ -1585,7 +1616,7 @@ var ZEMA = (function(){
     const knownCard = `<button class="card qcard" data-zt="known" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;cursor:pointer;color:inherit;border:2px solid var(--gold);margin-bottom:14px"><span style="width:52px;height:52px;border-radius:16px;background:var(--gold);color:#fff;display:grid;place-items:center;font-size:24px;flex:none">♫</span><span style="flex:1"><b style="font-size:18px">Known zemas</b><br><span class="note">Practise against 42,000+ recordings: Misbak, Kidan, Aquaquam, Deggwa, Wereb, Kidase, Meeraf and more</span></span><span style="color:var(--mute);font-size:22px">›</span></button>`;
     const isMez = x => !!(x.re && x.re.cat === "mezmur"), hist = window.SING && SING.summary ? SING.summary(x => !isMez(x)) : null, mHist = window.SING && SING.summary ? SING.summary(isMez) : null, singList = window.SOCIAL && SOCIAL.singLessons ? SOCIAL.singLessons() : [], first = singList.find(x => x.timed);
     const row = (attr, icon, t, sub) => `<button ${attr} style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span aria-hidden="true" style="font-size:20px">${icon}</span><span style="flex:1"><b>${esc(t)}</b>${sub ? `<br><span class="note">${esc(sub)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`;
-    const singCard = `<div class="card" style="border:2px solid var(--red);margin-bottom:14px;text-align:center">
+    const singCard = `<div id="zStart" class="card" style="border:2px solid var(--red);margin-bottom:14px;text-align:center;scroll-margin-top:12px">
       <h2 style="margin:4px 0 2px">Hear it. Sing it back.</h2><p class="note" style="margin:0 0 ${hist ? 8 : 14}px">Line by line, with a score for each line and at the end.</p>
       ${hist ? `<p style="margin:0 0 12px;font-size:15px">${hist.streak > 1 ? `🔥 <b>${hist.streak} days in a row</b> · ` : hist.today ? "✓ Practised today · " : ""}Last score <b>${hist.last.s}%</b> <span class="note">(${esc(hist.last.t)})</span></p>${spark(hist)}` : ""}
       <button data-zstart="${first ? "lesson:" + esc(first.id) : "today"}" style="width:100%;min-height:84px;border:0;border-radius:20px;background:var(--red);color:light-dark(#fff,#2a0006);font:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15)"><span style="display:block;font-size:24px;font-weight:800">▶ Start</span><span style="display:block;font-size:14px">${first ? esc(first.title) + " · " + esc(first.who) : "Today's Misbak"}</span></button>
@@ -1601,9 +1632,11 @@ var ZEMA = (function(){
       ${zWeak.map((w, k) => `<button data-zweak="${k}" style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:10px 0;color:inherit;font:inherit;cursor:pointer;min-height:52px"><span style="font-weight:800;min-width:44px;color:${w.v >= 50 ? "var(--gold-ink)" : "var(--red)"}">${w.v}%</span><span style="flex:1;min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.title || "Chant")} · line ${w.i + 1}</b>${w.txt ? `<span class="gz note" lang="gez" style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(w.txt)}</span>` : ""}</span><span aria-hidden="true">›</span></button>`).join("")}</div>` : "";
     const tabs = `<div role="tablist" aria-label="Zema or Mezmur" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:16px;background:var(--line);margin-bottom:14px">${[["zema", "ዜማ", "Zema"], ["mezmur", "መዝሙር", "Mezmur"]].map(([k, g, en]) => `<button role="tab" aria-selected="${zMode === k}" data-zmode="${k}" style="min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:800;cursor:pointer;background:${zMode === k ? "var(--card)" : "transparent"};color:${zMode === k ? (k === "mezmur" ? "var(--gold-ink)" : "var(--red)") : "var(--ink)"};box-shadow:${zMode === k ? "0 1px 4px rgba(0,0,0,.15)" : "none"}"><span class="gz">${g}</span> ${en}</button>`).join("")}</div>`;
     const h1 = document.querySelector("#zemaHead"); if (h1) h1.innerHTML = zMode === "mezmur" ? 'Mezmur <span class="gz" style="color:var(--gold-ink)">መዝሙር</span>' : 'Zema <span class="gz" style="color:var(--red)">ዜማ</span>';
+    // v133: the priest's record-and-compare steps moved to "My priest"; home is: what to do, start, find, continue
+    if (only === "priest") return teachCard + `<h3 id="zPriest" style="margin:6px 0 10px;scroll-margin-top:12px">Record with your priest on this phone</h3><p class="mute" style="margin:0 0 12px">Your priest sings a line here, you sing it back, and the app shows where your melody went higher or lower than theirs.</p>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c) + priestMore();
     if (zMode === "mezmur") { setTimeout(zSearchDraw, 0); return tabs + layout("mezmur", webCard() + (window.MEZADD ? MEZADD.card() : "")); }  // only mezmurs that can be sung back and scored (v103)
     // v104: the main section is the zema list with words (like Mezmur); every practice tool is in the side bar
-    setTimeout(zSearchDraw, 0); return tabs + layout("zema", zSearchCard() + zemaSingCard() + todayCard(row) + savedCard(row) + singCard + weakCard + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : "") + (window.ZTRAIN ? "" : knownCard) + teachCard + `<h3 id="zPriest" style="margin:6px 0 10px;scroll-margin-top:12px">Practise with your priest on this phone</h3>` + picker + status + vInbox() + step1 + step2 + step3 + vMyFeedback(c) + vLocalFeedback(c));
+    setTimeout(zSearchDraw, 0); return tabs + layout("zema", homeTiles() + singCard + zSearchCard() + zemaSingCard() + weakCard + todayCard(row) + savedCard(row) + (window.COACH ? COACH.card() : "") + (window.OFFL ? OFFL.card() : ""), "practice");
   }
   // Ge'ez mezmurs with words, sound and a score (Mahlete Tsige texts matched to ethiopianorthodox.org recordings)
   function gezCard(row) {
@@ -1929,15 +1962,25 @@ var ZEMA = (function(){
   }
   function view() {
     if (z.sub === "practice") return vPractice();
-    const inner = toolView(); return z.sub === "practice" ? inner : layout(zMode === "mezmur" ? "mezmur" : "zema", inner, z.sub);
+    const inner = toolView(); return layout(zMode === "mezmur" ? "mezmur" : "zema", inner, z.sub);
+  }
+  const homeBtn = () => z.wu != null && WU[z.wu] && WU[z.wu].zt === z.sub ? `<button class="btn ghost" data-zt="warm" style="min-height:40px;margin-bottom:6px">‹ Warm-up</button>` : `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Zema home</button>`;
+  function learnHub() {
+    const T = [['data-zt="modes"', "🎧", "The three modes", "Hear Ge'ez, Ezil and Araray"], ['data-zt="signs"', "ፍ", "Milikit: Yared's signs", "What the marks above the words mean, with a quiz"], ['data-zt="quiz"', "👂", "Ear check", "Higher or lower?"]];
+    return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-bottom:12px">${T.map(([a, ic, t, s]) => `<button ${a} class="card" style="margin:0;padding:12px;text-align:left;cursor:pointer;color:inherit"><span aria-hidden="true" style="font-size:24px">${ic}</span> <b>${esc(t)}</b><br><span class="note">${esc(s)}</span></button>`).join("")}</div>
+      <div class="card"><h3>Milikit on the recordings</h3><p style="margin:0">Milikit (<span class="gz">ምልክት</span>) are written above the words in the chant books: mostly small Ge'ez letters, each standing for a melodic phrase learned from a teacher, plus the ten marks for how the voice moves. They are not printed in the online texts the app uses, so the app cannot read them from a book or work them out from the sound. When a priest or mergeta writes them in (open a chant in <b>Sing a chant</b>, then <b>✎ … add milikit</b>), they appear above each word while the recording plays and on the Sing screen. <span class="ev">Scholarly</span></p></div>`;
   }
   function toolView() {
-    if (z.sub === "studio" && window.STUDIO) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button><h2 style="margin:8px 0 12px">My takes</h2>` + STUDIO.view();
-    if (z.sub === "known" && window.ZKNOWN) return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button>` + ZKNOWN.view();
-    const names = {msaved:"Saved mezmurs", mfeast:"By feast and season", myt:"Mezmur videos with words", mkeb:"Kebero along a mezmur", modes:"Hear the modes", signs:"Yared's signs", priest:"My priest (advanced)", learn:"About zema & aquaquam", wereb:"Werebs", lib:"Mergeta library", lab:"Pitch warm-ups", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Aquaquam rhythm"};
+    if (z.sub === "studio" && window.STUDIO) return homeBtn() + `<h2 style="margin:8px 0 12px">My recordings</h2>` + STUDIO.view();
+    if (z.sub === "known" && window.ZKNOWN) return homeBtn() + ZKNOWN.view();
+    if (z.sub === "warm") return homeBtn() + `<h2 style="margin:8px 0 12px">Warm up my voice</h2>` + vWarm();
+    if (z.sub === "mypriest") return homeBtn() + `<h2 style="margin:8px 0 12px">My priest</h2>` + vPractice("priest");
+    const names = {msaved:"Saved mezmurs", mfeast:"By feast and season", myt:"Mezmur videos with words", mkeb:"Kebero along a mezmur", modes:"The three modes", signs:"Milikit: Yared's signs", priest:"My priest (advanced)", learn:"How zema works", wereb:"Werebs and books", lib:"Werebs and books", lab:"Breathe and hold a note", refs:"Saved on this phone", quiz:"Ear check", rhythm:"Kebero and aquaquam"};
     let b = z.sub === "msaved" ? vMSaved() : z.sub === "mfeast" ? vMFeast() : z.sub === "myt" ? vMYt() : z.sub === "mkeb" ? vMKeb() : z.sub === "modes" && window.ZTRAIN ? ZTRAIN.vModes() : z.sub === "signs" && window.ZTRAIN ? ZTRAIN.vSigns() : z.sub === "priest" ? vPriest() : z.sub === "learn" ? LEARN : (z.sub === "lib" || z.sub === "wereb") ? vLib() : z.sub === "lab" ? vPitchLab() : z.sub === "refs" ? vRefs() : z.sub === "quiz" ? vQuiz() : vRhythm();
     const micNote = hasMic() ? "" : z.micBlocked ? micHelp() : `<div class="card" style="border:2px solid var(--gold);background:var(--bg)"><b>This browser can't record live.</b><p class="mute" style="margin:0">Record in the Voice Memos app, then use <b>Upload</b>; the app analyses the file. Recording live works in Safari on iPhone and in Chrome.</p></div>`;
-    return `<button class="btn ghost" data-zt="practice" style="min-height:40px;margin-bottom:6px">‹ Back to practice</button><h2 style="margin:8px 0 12px">${names[z.sub] || ""}</h2>${(z.sub === "lab" || z.sub === "refs" || z.sub === "priest" || ((z.sub === "lib" || z.sub === "wereb") && L2.line)) ? micNote : ""}${b}`;
+    if (z.sub === "learn") b = learnHub() + b;
+    if ((z.sub === "wereb" || z.sub === "lib") && !L2.line) b = `<div class="seg" style="margin-bottom:12px" role="group" aria-label="Show"><button data-zt="wereb" aria-pressed="${z.sub === "wereb"}">Werebs</button><button data-zt="lib" aria-pressed="${z.sub === "lib"}">Mergeta library</button></div>` + b;
+    return homeBtn() + wuBanner() + `<h2 style="margin:8px 0 12px">${names[z.sub] || ""}</h2>${(z.sub === "lab" || z.sub === "refs" || z.sub === "priest" || ((z.sub === "lib" || z.sub === "wereb") && L2.line)) ? micNote : ""}${b}`;
   }
 
   function draw() { if (!root || !root.isConnected) return; const y = document.getElementById("main").scrollTop, a = document.activeElement, sf = a && a.id === "zSearch" ? [a.selectionStart, a.selectionEnd] : null;
@@ -1995,14 +2038,15 @@ var ZEMA = (function(){
 
   function onClick(e) {
     const t = e.target.closest("[data-keb],[data-zm],[data-zk],[data-st],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zrs],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
-    if (z.sub === "practice" && (qClick(t) || fbClick(t))) return;
+    if ((z.sub === "practice" || z.sub === "mypriest") && (qClick(t) || fbClick(t))) return;
     if (z.sub === "known" && window.ZKNOWN && ZKNOWN.click(t)) return;
     if (z.sub === "studio" && window.STUDIO && t.dataset.st != null) { STUDIO.click(t); return; }
     if ((z.sub === "modes" || z.sub === "signs") && window.ZTRAIN && ZTRAIN.click(t)) return;
     if (priestClick(t)) return;
     if (libClick(t)) return;
     const d = t.dataset;
-    if (d.zt) { if (d.zt !== z.sub && (d.zt === "wereb" || d.zt === "lib" || d.zt === "priest" || d.zt === "practice")) { L2.line = null; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } } z.sub = d.zt; z.res = null; return draw(); }
+    if (d.zt) { if (d.zwu != null) { z.wu = +d.zwu; wuMark(z.wu); } else z.wu = null;
+      if (d.zt !== z.sub && (d.zt === "wereb" || d.zt === "lib" || d.zt === "priest" || d.zt === "practice")) { L2.line = null; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } } z.sub = d.zt; z.res = null; return draw(); }
     if (d.zv) { z.voice = d.zv; z.res = null; return draw(); }
     if (d.zrs != null) { if (z.rhythm.run) { z.rhythm.run = null; stopPlay(); } z.rhythm.stage = +d.zrs; z.rhythm.clip = 0; z.rhythm.res = null; return draw(); }
     if (d.zg !== undefined) { z.guess = +d.zg; const r = z.res, actual = r.absolute ? r.mean : r.end, act = Math.abs(actual) < (r.absolute ? 0.2 : 0.5) ? 0 : Math.sign(actual); z.calib.n++; if (act === z.guess) z.calib.ok++; try { localStorage.setItem("geez-zema-calib", JSON.stringify(z.calib)); } catch(e) {} return draw(); }

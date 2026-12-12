@@ -116,4 +116,8 @@ t("zema sing list: every line has words, a valid place in its collection, and a 
   const key = q => Z.zSk(Z.zNorm(q));
   t("search: Latin and Ge'ez give the same sound key", () => { for (const [a, b] of [["selam", "ሰላም"], ["kidane mihret", "ኪዳነ ምሕረት"], ["mariam", "ማርያም"], ["hosanna", "ሆሣዕና"], ["meskel", "መስቀል"], ["giorgis", "ጊዮርጊስ"], ["tsion", "ጽዮን"]]) assert.equal(key(a), key(b), a); });
   t("search: short keys match whole words only", () => { const k = Z.zToks("selam")[0]; assert.ok(Z.zSkPad(Z.zNorm("በእንተ ሰላም")).includes(k.s)); assert.ok(!Z.zSkPad(Z.zNorm("ሰሎሞን ጥቀ")).includes(k.s)); assert.equal(Z.zToks("ሰላም")[0].s, ""); }); }
+{ const src = fs.readFileSync(new URL("../js/zema-known.js", import.meta.url), "utf8"), grab = a => { const i = src.indexOf(a); return src.slice(i, src.indexOf("\n", i)).trim(); };
+  const M = {}; new Function("M", [grab("const isMark"), grab("const mSplit"), grab("const wsplit"), grab("const cleanM")].join("\n") + "\nM.cleanM = cleanM;")(M);
+  t("milikit: letters and marks kept, junk and stray words dropped", () => assert.deepEqual(M.cleanM({g:"ለትሩጽ እግዚኦ ምሕረትከ", m:{0:"ጎፍ\u1390", 1:"ሌ", 2:"abc", 9:"ሌ", "0.5":"ሌ"}}), {0:"ጎፍ\u1390", 1:"ሌ"}));
+  t("milikit: at most 4 letters and 2 marks", () => assert.deepEqual(M.cleanM({g:"አ", m:{0:"ልዕዓኑሌ\u1391\u1392\u1396"}}), {0:"ልዕዓኑ\u1391\u1392"})); }
 console.log(n + " checks passed");
