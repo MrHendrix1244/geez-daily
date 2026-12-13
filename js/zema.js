@@ -306,7 +306,7 @@ var ZEMA = (function(){
       : [["Aquaquam", [['data-zt="tsige"', "🌼", "Mahlete Tsige", "Tsige"], ['data-zt="wref"', "📜", "Wereb reference", "Wereb"]]],
          ["Sing", [['data-zt="practice"', "🎤", "Sing a chant", "Sing"], ['data-zt="known"', "☰", "All recordings", "All"], ['data-zt="studio"', "🎙", "My recordings", "Mine"]]],
          ["Get ready", [['data-zt="warm"', "🌅", "Warm up my voice", "Warm up"], ['data-zt="rhythm"', "🥁", "Kebero and aquaquam", "Kebero"]]],
-         ["Understand", [['data-zt="learn"', "📖", "How zema works", "Learn"], ['data-zt="wereb"', "📚", "Werebs and books", "Books"]]],
+         ["Understand", [['data-zt="learn"', "📖", "How zema works", "Learn"], ['data-zt="wereb"', "📚", "Werebs and books", "Books"], ['data-zt="mdb"', "🔣", "Milikit library", "Signs"]]],
          ["Teacher", [['data-zt="mypriest"', "🧑‍🏫", "My priest", "Priest"]]]];
     return `<nav class="zside" aria-label="Practice tools">${G.map(([h, T]) => `<div class="zside-g"><div class="zside-h">${esc(h)}</div><div class="zside-r">${T.map(([a, ic, t, sh]) => `<button ${a} class="zside-b" aria-label="${esc(t)}"${cur && a === `data-zt="${cur}"` ? ` aria-current="page"` : ""}><span aria-hidden="true" class="zside-i">${ic}</span><span class="zside-t" aria-hidden="true">${esc(t)}</span><span class="zside-s" aria-hidden="true">${esc(sh || t)}</span></button>`).join("")}</div></div>`).join("")}</nav>`;
   }
@@ -1980,6 +1980,7 @@ var ZEMA = (function(){
   function toolView() {
     if (z.sub === "studio" && window.STUDIO) return homeBtn() + `<h2 style="margin:8px 0 12px">My recordings</h2>` + STUDIO.view();
     if (z.sub === "known" && window.ZKNOWN) return homeBtn() + ZKNOWN.view();
+    if (z.sub === "mdb") return homeBtn() + `<h2 style="margin:8px 0 12px">Milikit library <span class="gz" lang="gez" style="color:var(--gold-ink)">ምልክት</span></h2>` + (window.ZMDB ? ZMDB.view() : "");
     if (z.sub === "wref") return homeBtn() + `<h2 style="margin:8px 0 12px">Wereb reference <span class="gz" lang="gez" style="color:var(--gold-ink)">ወረብ</span></h2>` + (window.ZWEREB ? ZWEREB.view() : "");
     if (z.sub === "tsige") return homeBtn() + `<h2 style="margin:8px 0 12px">Mahlete Tsige <span class="gz" style="color:var(--gold-ink)">ማኅሌተ ጽጌ</span></h2>` + (window.ZTSIGE ? ZTSIGE.view() : "");
     if (z.sub === "warm") return homeBtn() + `<h2 style="margin:8px 0 12px">Warm up my voice</h2>` + vWarm();
@@ -2046,17 +2047,18 @@ var ZEMA = (function(){
   function alertBox(msg) { draw(); if (root) root.insertAdjacentHTML("afterbegin", `<div class="card" style="background:var(--bad)">${esc(msg)}</div>`); }
 
   function onClick(e) {
-    const t = e.target.closest("[data-keb],[data-tsx],[data-wrx],[data-zm],[data-zk],[data-st],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zrs],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
+    const t = e.target.closest("[data-keb],[data-tsx],[data-wrx],[data-mdx],[data-zm],[data-zk],[data-st],[data-qrec],[data-q],[data-qplay],[data-fbopen],[data-fbrec],[data-fbcheck],[data-fbdrop],[data-fbplay],[data-fbsend],[data-zt],[data-zv],[data-z],[data-zg],[data-zrs],[data-zl],[data-zlg],[data-zw],[data-pm],[data-pg],[data-ptake],[data-pplay],[data-pdel],[data-pseg],[data-psend],[data-plive]"); if (!t) return;
     if ((z.sub === "practice" || z.sub === "mypriest") && (qClick(t) || fbClick(t))) return;
     if (z.sub === "known" && window.ZKNOWN && ZKNOWN.click(t)) return;
     if (z.sub === "tsige" && window.ZTSIGE && ZTSIGE.click(t)) return;
     if (window.ZWEREB && ZWEREB.click(t)) return;
+    if (z.sub === "mdb" && window.ZMDB && ZMDB.click(t)) return;
     if (z.sub === "studio" && window.STUDIO && t.dataset.st != null) { STUDIO.click(t); return; }
     if ((z.sub === "modes" || z.sub === "signs") && window.ZTRAIN && ZTRAIN.click(t)) return;
     if (priestClick(t)) return;
     if (libClick(t)) return;
     const d = t.dataset;
-    if (d.zt) { if (d.zt !== "tsige" && window.ZTSIGE) ZTSIGE.stop(); if (window.ZWEREB) { if (d.zt === "wref") ZWEREB.home(); else ZWEREB.stop(); } if (d.zwu != null) { z.wu = +d.zwu; wuMark(z.wu); } else z.wu = null;
+    if (d.zt) { if (d.zt !== "tsige" && window.ZTSIGE) ZTSIGE.stop(); if (window.ZWEREB) { if (d.zt === "wref") ZWEREB.home(); else ZWEREB.stop(); } if (d.zt !== "mdb" && window.ZMDB) ZMDB.stop(); if (d.zwu != null) { z.wu = +d.zwu; wuMark(z.wu); } else z.wu = null;
       if (d.zt !== z.sub && (d.zt === "wereb" || d.zt === "lib" || d.zt === "priest" || d.zt === "practice")) { L2.line = null; if (L2.unsubR) { L2.unsubR(); L2.unsubR = null; } } z.sub = d.zt; z.res = null; return draw(); }
     if (d.zv) { z.voice = d.zv; z.res = null; return draw(); }
     if (d.zrs != null) { if (z.rhythm.run) { z.rhythm.run = null; stopPlay(); } z.rhythm.stage = +d.zrs; z.rhythm.clip = 0; z.rhythm.res = null; return draw(); }
