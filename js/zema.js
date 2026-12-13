@@ -261,7 +261,7 @@ var ZEMA = (function(){
     const W = zSW[x.cat];
     if (!W) { if (W !== false) { zSW[x.cat] = false; fetch("data/zema/sing-" + x.cat + ".json").then(r => r.json()).then(j => { zSW[x.cat] = j; sRedraw(); }).catch(() => { delete zSW[x.cat]; }); } return `<p class="note" style="margin:0">Loading the words…</p>`; }
     const w = W[x.w]; if (!w) return "";
-    return `<div class="gz" style="font-size:20px;font-weight:700;margin-bottom:8px">${esc(x.t)}</div>` + w[1].map(l => l.trim() ? `<div class="gz" style="font-size:19px;line-height:1.6">${esc(l)}</div>` : `<div style="height:10px"></div>`).join("")
+    return `<div class="gz" style="font-size:20px;font-weight:700;margin-bottom:8px">${esc(x.t)}</div>` + (window.MLK ? MLK.use(x.k, w[1], sRedraw) : w[1].map(l => l.trim() ? `<div class="gz" style="font-size:19px;line-height:1.6">${esc(l)}</div>` : `<div style="height:10px"></div>`).join(""))
       + `<p class="note" style="margin:8px 0 0">Words: ${esc(w[0])}. Recording: ethiopianorthodox.org.</p>`;
   }
   function sRows() {

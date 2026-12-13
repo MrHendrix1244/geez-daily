@@ -91,7 +91,7 @@ var ZWEREB = (function(){
   }
 
   // ---------- one entry ----------
-  const marked = l => { const m = l.m || {}; return String(l.g || "").trim().split(/\s+/).map((w, k) => m[k] ? `<ruby>${esc(w)}<rt style="font-size:.8em;color:var(--red);font-weight:400">${esc(m[k])}</rt></ruby>` : esc(w)).join(" "); };
+  const marked = l => window.MLK ? MLK.line(l.g, l.m) : esc(l.g);   // book style: signs over their letters (js/milikit.js)
   const st = (x, f) => { const s = fstate(x, f); return s === "ok" ? `<span class="note" style="color:var(--green);font-weight:700">✓ verified</span>` : s === "draft" ? `<span class="note" style="color:var(--gold-ink)">entered, not verified</span>` : `<span class="note">not entered</span>`; };
   const field = (x, f, body) => `<div style="border-top:1px solid var(--line);padding:10px 0"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="flex:1">${FIELDS.find(F => F[0] === f)[1]}</b>${st(x, f)}</div>${body}</div>`;
   function lineList(x, r, show) {

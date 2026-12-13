@@ -116,10 +116,11 @@ t("zema sing list: every line has words, a valid place in its collection, and a 
   const key = q => Z.zSk(Z.zNorm(q));
   t("search: Latin and Ge'ez give the same sound key", () => { for (const [a, b] of [["selam", "ሰላም"], ["kidane mihret", "ኪዳነ ምሕረት"], ["mariam", "ማርያም"], ["hosanna", "ሆሣዕና"], ["meskel", "መስቀል"], ["giorgis", "ጊዮርጊስ"], ["tsion", "ጽዮን"]]) assert.equal(key(a), key(b), a); });
   t("search: short keys match whole words only", () => { const k = Z.zToks("selam")[0]; assert.ok(Z.zSkPad(Z.zNorm("በእንተ ሰላም")).includes(k.s)); assert.ok(!Z.zSkPad(Z.zNorm("ሰሎሞን ጥቀ")).includes(k.s)); assert.equal(Z.zToks("ሰላም")[0].s, ""); }); }
-{ const src = fs.readFileSync(new URL("../js/zema-known.js", import.meta.url), "utf8"), grab = a => { const i = src.indexOf(a); return src.slice(i, src.indexOf("\n", i)).trim(); };
-  const M = {}; new Function("M", [grab("const isMark"), grab("const mSplit"), grab("const wsplit"), grab("const cleanM")].join("\n") + "\nM.cleanM = cleanM;")(M);
-  t("milikit: letters and marks kept, junk and stray words dropped", () => assert.deepEqual(M.cleanM({g:"ለትሩጽ እግዚኦ ምሕረትከ", m:{0:"ጎፍ\u1390", 1:"ሌ", 2:"abc", 9:"ሌ", "0.5":"ሌ"}}), {0:"ጎፍ\u1390", 1:"ሌ"}));
-  t("milikit: at most 4 letters and 2 marks", () => assert.deepEqual(M.cleanM({g:"አ", m:{0:"ልዕዓኑሌ\u1391\u1392\u1396"}}), {0:"ልዕዓኑ\u1391\u1392"})); }
+{ const store = {}, ctx = load("js/milikit.js", {localStorage:{getItem:k => store[k] || null, setItem:(k, v) => { store[k] = v; }}, console}), MK = vm.runInContext("MLK", ctx);
+  t("milikit: letters and marks kept, junk and stray positions dropped", () => assert.deepEqual(JSON.parse(JSON.stringify(MK.clean("ለትሩጽ እግዚኦ ምሕረትከ", {0:"ጎፍ᎐", 1:"ሌ", 2:"abc", 9:"ሌ", "0.5":"ሌ", "2.3":"ዓ᎔"}))), {0:"ጎፍ᎐", 1:"ሌ", "2.3":"ዓ᎔"}));
+  t("milikit: at most 4 letters and 2 marks", () => assert.deepEqual(JSON.parse(JSON.stringify(MK.clean("አ", {0:"ልዕዓኑሌ᎑᎒᎖"}))), {0:"ልዕዓኑ᎑᎒"}));
+  t("milikit: drawn over its own letter, marks above letters", () => { const h = MK.line("እስመ፡ ቅንአተ", {"1.2":"ዓ᎔"}); assert.ok(/^እስመ <span/.test(h), h); const st = h.match(/<span class="mlk">(.*?)<span class="mlk-b">(.)<\/span><\/span>/); assert.equal(st[2], "አ"); assert.ok(st[1].indexOf("᎔") < st[1].indexOf("ዓ")); });
+  t("milikit: your own copy is kept per chant and line text, on the phone only", () => { MK.putMine("misbak:1:2", "እስመ፡ ቅንአተ፡", {"0.0":"ዓ"}); assert.deepEqual(JSON.parse(JSON.stringify(MK.mine("misbak:1:2", "እስመ ቅንአተ"))), {"0.0":"ዓ"}); assert.equal(MK.mine("misbak:1:3", "እስመ ቅንአተ"), null); MK.putMine("misbak:1:2", "እስመ ቅንአተ", {}); assert.equal(store["geez-ml-mine"], "{}"); }); }
 { const ctx = load("js/zema-tsige.js", {document:{addEventListener(){}}, localStorage:{getItem(){return null}, setItem(){}}, console}), TS = vm.runInContext("ZTSIGE", ctx);
   t("tsige: stage and opening words read from the source title only", () => { const a = TS._parse("12 - ጸናጽል = ናሁ አስተርአየ"); assert.equal(a.stage, "ጸናጽል"); assert.equal(a.inc, "ናሁ አስተርአየ");
     assert.equal(TS._parse("7 - የማኅለተ ጽጌ ማስገቢያ = ኀለፈ ክረምት").stage, ""); assert.equal(TS._parse("37 - ማኅ . ጽጌ").inc, ""); assert.equal(TS._parse("41 - ወረብ ዘበዓ = አመ ገቦሁ ቶማስ").stage, "ወረብ"); });
